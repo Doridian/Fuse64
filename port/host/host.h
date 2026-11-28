@@ -37,7 +37,8 @@ void host_frame_shot(const char *path); /* the shown picture to a BMP */
 int host_video_gl(void);
 
 /* vi.c: the VI's picture */
-extern int host_vi_raw;                 /* --vi-raw: the color image as it is, no VI */
+extern int host_vi_raw;
+extern int host_gfx_scale;               /* --scale N: gl-fast's images N times the N64's (1: its own) */                 /* --vi-raw: the color image as it is, no VI */
 /* the picture the VI shows at this retrace, XRGB (*w by *h); with
    --vi-raw the color image (320x240), or NULL while there is none */
 const uint32_t *host_vi_picture(int *w, int *h);

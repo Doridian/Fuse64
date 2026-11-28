@@ -60,6 +60,7 @@
 #ifdef PORT_HAVE_GL
 
 #include <epoxy/gl.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -79,6 +80,7 @@ typedef struct {
     float s, t, w, tex;
     int32_t e[3][4];            /* the RDP's edges (the coverage), as the exact shader's v_e0-v_e2 */
     uint32_t seq, pad[3];       /* the primitive's number (multisampled: the resolve's coverage) */
+    int32_t a[8][4];            /* the attributes' coefficients (start, x, e, y: the RDP's at the pixel) */
 } FVtx;
 
 /* a draw state: gfx_gl.c's uniforms and textures, and the GL state */
@@ -114,7 +116,15 @@ static const char *vs_src =
     "layout(location = 4) in ivec4 a_e1;\n"
     "layout(location = 5) in ivec4 a_e2;\n"
     "layout(location = 6) in uint a_seq;\n"
-    "flat out ivec4 v_e0, v_e1, v_e2;\n"
+    "layout(location = 7) in ivec4 a_a7;\n"
+    "layout(location = 8) in ivec4 a_a0;\n"
+    "layout(location = 9) in ivec4 a_a1;\n"
+    "layout(location = 10) in ivec4 a_a2;\n"
+    "layout(location = 11) in ivec4 a_a3;\n"
+    "layout(location = 12) in ivec4 a_a4;\n"
+    "layout(location = 13) in ivec4 a_a5;\n"
+    "layout(location = 14) in ivec4 a_a6;\n"
+    "flat out ivec4 v_e0, v_e1, v_e2, v_a0, v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_a7;\n"
     "flat out uint v_seq;\n"
     "noperspective out vec4 v_col;\n"
     "noperspective out vec4 v_stw;\n"
@@ -124,7 +134,8 @@ static const char *vs_src =
     "    v_col = a_col;\n"
     "    v_stw = a_stw;\n"
     "    v_dz = a_pos.w;\n"
-    "    v_e0 = a_e0; v_e1 = a_e1; v_e2 = a_e2;\n"
+    "    v_e0 = a_e0; v_e1 = a_e1; v_e2 = a_e2; v_a7 = a_a7;\n"
+    "    v_a0 = a_a0; v_a1 = a_a1; v_a2 = a_a2; v_a3 = a_a3; v_a4 = a_a4; v_a5 = a_a5; v_a6 = a_a6;\n"
     "    v_seq = a_seq;\n"
     "}\n";
 
@@ -132,15 +143,25 @@ static const char *fs_head =
     "noperspective in vec4 v_col;\n"
     "noperspective in vec4 v_stw;\n"
     "flat in float v_dz;\n"
-    "flat in ivec4 v_e0, v_e1, v_e2;\n"
+    "flat in ivec4 v_e0, v_e1, v_e2, v_a0, v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_a7;\n"
     "flat in uint v_seq;\n"
     /* (multisampled: the color and the memory's weight as its alpha, and
        the primitive's number and flags, the coverage it writes; else the
        weight as the second source's alpha) */
     "#ifdef MSAA\n"
     "layout(location = 0) out vec4 o_col;\n"
-    "layout(location = 1) out uvec2 o_id;\n"
-    "#define OUT(c, w, cv) { o_col = vec4((c).rgb, w); o_id = uvec2(v_seq, uint(u_st[17].y) | (uint(cv) << 1)); }\n"
+    "layout(location = 1) out uvec4 o_id;\n"
+    "layout(location = 2) out vec4 o_cnt;\n"
+    "uint g_fl = 0u;\nfloat g_z;\nvec4 g_cnt = vec4(1.0, 0.0, 0.0, 1.0);\n"
+    "#ifdef SAMPLE_MASK\n"
+    "uniform int u_map[MSAA];\n"
+    "#endif\n"
+    "bool g_m1 = false;\n"
+    /* (the color's alpha: the memory's weight for GL's blend (ONE,
+       SRC_ALPHA); else the coverage written, (cvg + 1) / 8, which a
+       FORCE_BL blend weighing the memory by its coverage takes as
+       DST_ALPHA) */
+    "#define OUT(c, w, cv) { o_col = vec4((c).rgb, g_m1 ? (w) : float((cv) + 1) / 8.0); o_id = uvec4(v_seq, uint(u_st[17].y) | (uint(cv) << 1) | g_fl, floatBitsToUint(g_z), 0u); o_cnt = g_cnt; }\n"
     "#else\n"
     "layout(location = 0, index = 0) out vec4 o_col;\n"
     "layout(location = 0, index = 1) out vec4 o_f;\n"
@@ -154,7 +175,14 @@ static const char *fs_head =
 static const char *fs_main =
     "#define EPS 0.002\n"
     "void main() {\n"
-    "    int X = int(gl_FragCoord.x), Y = int(gl_FragCoord.y);\n"
+    /* (the N64's pixel: scaled, each of its SCALE x SCALE) */
+    "    int X = int(gl_FragCoord.x) / SCALE, Y = int(gl_FragCoord.y) / SCALE;\n"
+    "#ifdef MSAA\n"
+    "    g_z = gl_FragCoord.z;\n"
+    "#endif\n"
+    "#ifdef SAMPLE_MASK\n"
+    "    gl_SampleMask[0] = -1;\n"
+    "#endif\n"
     "    int omh = u_st[0].x, l = u_st[0].y, cyc = u_st[0].z, flags = u_st[0].w;\n"
     "    nstate = noise_start(X, Y, uint(u_st[17].x));\n"
     "#ifdef FRAG_Z\n"
@@ -181,11 +209,105 @@ static const char *fs_main =
     "        OUT(vec3((c.rgb >> 3) << 3) / 255.0, 0.0, c.a != 0 ? 7 : 0);\n"
     "        return;\n"
     "    }\n"
+    /* coverage (full) and alpha */
+    "    int aa = (l >> 3) & 1, cvg = 8, nsamp = 8;\n"
+    "    bool ex = false;\n"
+    "    ivec4 shx = ivec4(0);\n"
+    "    int exs = 0, ext = 0, exw = 0;\n"
+    /* (a triangle's: the pixel's coverage from the RDP's edges, as the
+       exact shader's.  Multisampled, the coverage the resolve replays the
+       RDP's memory with, and the samples written those the RDP's are
+       mapped to (the polygon drawn a little larger: SAMPLE_MASK), so that
+       primitives share a pixel's samples as they share the RDP's; a
+       FORCE_BL triangle drawn over its pixels' box writes every sample of
+       a pixel it touches, as the RDP blends it whatever its coverage; not
+       multisampled, where GL draws it, its centre covered) */
+    "    if (v_e0.w != 0 && SCALE == 1) {\n"
+    "        int yl = v_e0.x, ym = v_e0.y, yh = v_e0.z;\n"
+    "        bool flip = (v_e0.w & 1) != 0;\n"
+    "        int xl = v_e1.x, dxldy = v_e1.y, xh = v_e1.z, dxhdy = v_e1.w, xm = v_e2.x, dxmdy = v_e2.y;\n"
+    "        int ylo = max(yh, u_st[10].z), yhi = min(yl, u_st[10].w), xlo = u_st[10].x, xhi = u_st[10].y;\n"
+    "        int yhb = yh & ~3;\n"
+    "        int cvgm = 0;\n"
+    "        for (int j = 0; j < 4; j++) {\n"
+    "            int ys = Y * 4 + j;\n"
+    "            int xhs = xh + (ys - yhb) * dxhdy, xms = xm + (ys - yhb) * dxmdy;\n"
+    "            int xls = ys < ym ? xms : xl + (ys - ym) * dxldy;\n"
+    "            xls = sxt(xls, 27);\n"
+    "            xhs = sxt(xhs, 27);\n"
+    "            int qh = (xhs >> 12) | ((xhs & 0xFFF) != 0 ? 1 : 0), ql = (xls >> 12) | ((xls & 0xFFF) != 0 ? 1 : 0);\n"
+    "            int lx = flip ? qh : ql, rx = flip ? ql : qh;\n"
+    "            bool inval = (lx >> 1) > (rx >> 1) || ys < ylo || ys >= yhi;\n"
+    "            lx = clamp(lx, xlo, xhi);\n"
+    "            rx = clamp(rx, xlo, xhi);\n"
+    "            if (!inval) {\n"
+    "                int s0 = X * 8 + ((j & 1) != 0 ? 2 : 0), s1 = s0 + 4;\n"
+    "                if (s0 >= lx && s0 < rx) cvgm |= 1 << (j * 2);\n"
+    "                if (s1 >= lx && s1 < rx) cvgm |= 2 << (j * 2);\n"
+    "            }\n"
+    "        }\n"
+    "        if (cvgm == 0 || (aa == 0 && (cvgm & 1) == 0)) discard;\n"
+    "        cvg = 0;\n"
+    "        for (int k = 0; k < 8; k++) cvg += (cvgm >> k) & 1;\n"
+    "#ifdef MSAA\n"
+    /* (the RDP's z at the pixel, as the exact shader's: the resolve's
+       depth test) */
+    "        {\n"
+    "            bool full = cvgm == 0xFF;\n"
+    "            int first = 0;\n"
+    "            while (((cvgm >> first) & 1) == 0) first++;\n"
+    "            int yoff = first >> 1, xoff = ((first & 1) << 1) + (yoff & 1);\n"
+    "            bool offset = (v_e0.w & 16) != 0;\n"
+    "            int dyr = Y - (yh >> 2);\n"
+    "            int xr = xh + dyr * (dxhdy << 2);\n"
+    "            if (offset) xr += 3 * dxhdy;\n"
+    "            int base_x = xr >> 15, xfrac = (xr >> 7) & 0xFF, dxp = X - base_x;\n"
+    "            ivec4 att[8] = ivec4[8](v_a0, v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_a7);\n"
+    "            int sp[8];\n"
+    "            for (int k = 0; k < 8; k++) {\n"
+    "                ivec4 a = att[k];\n"
+    "                int deh = a.z & ~0x1FF, dyh = a.w & ~0x1FF;\n"
+    "                int diff = offset ? deh - (deh >> 2) - dyh + (dyh >> 2) : 0;\n"
+    "                sp[k] = (((a.x + dyr * a.z) & ~0x1FF) + diff - xfrac * ((a.y >> 8) & ~1)) & ~0x3FF;\n"
+    "            }\n"
+    /* (the shade, s, t and w too, as the RDP steps them: the GPU's
+       interpolation at 1x is a pixel's fraction off where they change
+       fast, a texture's line) */
+    "            ex = true;\n"
+    "            for (int k = 0; k < 4; k++) {\n"
+    "                int cc = (sp[k] + (att[k].y & ~0x1F) * dxp) >> 14;\n"
+    "                int cx = sxt((att[k].y & ~0x1F) >> 14, 13), cy = sxt(att[k].w >> 14, 13);\n"
+    "                shx[k] = clamp9(full ? cc >> 2 : (cc * 4 + xoff * cx + yoff * cy) >> 4);\n"
+    "            }\n"
+    "            exs = (sp[4] + (att[4].y & ~0x1F) * dxp) >> 16;\n"
+    "            ext = (sp[5] + (att[5].y & ~0x1F) * dxp) >> 16;\n"
+    "            exw = (sp[6] + (att[6].y & ~0x1F) * dxp) >> 16;\n"
+    "            ivec4 a = v_a7;\n"
+    "            int zc = int((uint(sp[7] + a.y * dxp) >> 10) & 0x3FFFFFu);\n"
+    "            int cx7 = sxt(a.y >> 10, 22), cy7 = sxt(a.w >> 10, 22);\n"
+    "            zc = full ? zc >> 3 : (zc * 4 + xoff * cx7 + yoff * cy7) >> 5;\n"
+    "            int zt = (zc & 0x60000) >> 17;\n"
+    "            int zz = zt == 2 ? 0x3FFFF : zt == 3 ? 0 : zc & 0x3FFFF;\n"
+    "            if (((l >> 2) & 1) != 0) zz = u_st[9].y;\n"
+    "            g_z = float(zz) / 262143.0;\n"
+    "        }\n"
+    "#endif\n"
+    "#ifdef SAMPLE_MASK\n"
+    "        if ((v_e0.w & 4) == 0 && aa != 0) nsamp = cvg;\n"
+    "        if ((v_e0.w & 4) == 0) {\n"
+    "            int m = 0;\n"
+    "            for (int i = 0; i < MSAA; i++) m |= ((aa == 0 ? 1 : cvgm >> u_map[i]) & 1) << i;\n"
+    "            gl_SampleMask[0] = m;\n"
+    "        }\n"
+    "#endif\n"
+    "    }\n"
     "    ivec4 sh;\n"
     "    for (int k = 0; k < 4; k++) sh[k] = clamp9(int(floor(v_col[k] + EPS)));\n"
+    "    if (ex) sh = shx;\n"
     "    ivec4 t0 = ivec4(0), t1 = ivec4(0);\n"
     "    if (v_stw.w > 0.5) {\n"
     "        int ss = int(floor(v_stw.x + EPS)), st = int(floor(v_stw.y + EPS)), sw = int(floor(v_stw.z + EPS));\n"
+    "        if (ex) { ss = exs; st = ext; sw = exw; }\n"
     "        ivec2 c = ((omh >> 19) & 1) != 0 ? persp_div(ss, st, sw) : ivec2(ss, st);\n"
     "        bool point = ((omh >> 12) & 3) == 0;\n"
     "        if ((flags & 2) != 0) t0 = sample_tile(0, c.x, c.y, point);\n"
@@ -215,44 +337,6 @@ static const char *fs_main =
     "    if (ald == 3) ad = 0;\n"
     "    else if (ald == 2) ad = noise8() & 7;\n"
     "    else { int m = rgbd < 2 ? cd : (rgbd & 1) != 0 ? dbayer[di] : dmagic[di]; ad = ald == 1 ? ~m & 7 : m; }\n"
-    /* coverage (full) and alpha */
-    "    int aa = (l >> 3) & 1, cvg = 8;\n"
-    /* (the pixel's coverage from the RDP's edges, as the exact shader's:
-       not multisampled, where GL draws it, its centre covered; and a
-       FORCE_BL triangle's, drawn over its pixels' box, every sample of a
-       pixel it touches, as the RDP blends it whatever its coverage) */
-    "#ifdef MSAA\n"
-    "    if ((v_e0.w & 4) != 0) {\n"
-    "#else\n"
-    "    if (v_e0.w != 0) {\n"
-    "#endif\n"
-    "        int yl = v_e0.x, ym = v_e0.y, yh = v_e0.z;\n"
-    "        bool flip = (v_e0.w & 1) != 0;\n"
-    "        int xl = v_e1.x, dxldy = v_e1.y, xh = v_e1.z, dxhdy = v_e1.w, xm = v_e2.x, dxmdy = v_e2.y;\n"
-    "        int ylo = max(yh, u_st[10].z), yhi = min(yl, u_st[10].w), xlo = u_st[10].x, xhi = u_st[10].y;\n"
-    "        int yhb = yh & ~3;\n"
-    "        int cvgm = 0;\n"
-    "        for (int j = 0; j < 4; j++) {\n"
-    "            int ys = Y * 4 + j;\n"
-    "            int xhs = xh + (ys - yhb) * dxhdy, xms = xm + (ys - yhb) * dxmdy;\n"
-    "            int xls = ys < ym ? xms : xl + (ys - ym) * dxldy;\n"
-    "            xls = sxt(xls, 27);\n"
-    "            xhs = sxt(xhs, 27);\n"
-    "            int qh = (xhs >> 12) | ((xhs & 0xFFF) != 0 ? 1 : 0), ql = (xls >> 12) | ((xls & 0xFFF) != 0 ? 1 : 0);\n"
-    "            int lx = flip ? qh : ql, rx = flip ? ql : qh;\n"
-    "            bool inval = (lx >> 1) > (rx >> 1) || ys < ylo || ys >= yhi;\n"
-    "            lx = clamp(lx, xlo, xhi);\n"
-    "            rx = clamp(rx, xlo, xhi);\n"
-    "            if (!inval) {\n"
-    "                int s0 = X * 8 + ((j & 1) != 0 ? 2 : 0), s1 = s0 + 4;\n"
-    "                if (s0 >= lx && s0 < rx) cvgm |= 1 << (j * 2);\n"
-    "                if (s1 >= lx && s1 < rx) cvgm |= 2 << (j * 2);\n"
-    "            }\n"
-    "        }\n"
-    "        if (cvgm == 0 || (aa == 0 && (cvgm & 1) == 0)) discard;\n"
-    "        cvg = 0;\n"
-    "        for (int k = 0; k < 8; k++) cvg += (cvgm >> k) & 1;\n"
-    "    }\n"
     "    int x_alpha = (l >> 12) & 1, cvg_sel = (l >> 13) & 1;\n"
     "    int alpha = comb.a == 255 ? 256 : comb.a, prod = 0;\n"
     "    if (x_alpha != 0) { prod = (alpha * cvg + 4) >> 3; cvg = (prod >> 5) & 15; }\n"
@@ -295,6 +379,10 @@ static const char *fs_main =
        blend where it takes the memory; a pixel left the memory's is
        discarded) */
     "        glb = force != 0 && (pm == 1 || mm == 1);\n"
+    "#ifdef MSAA\n"
+    "        g_fl = (pm == 0 && mm == 1 ? 1u << 11 : 0u) | (uint(bm) << 12) | (uint((a >> 3) & 31) << 16) |\n"
+    "               (a >= 255 ? 1u << 23 : 0u);\n"
+    "#endif\n"
     "        float wp, wm;\n"
     "        if ((l & 0x80) != 0 && !wrap) { wp = 0.0; wm = 1.0; P = M = ivec3(0); mm = 1; }\n"
     "        else if (!blend || (am == 0 && bm == 0 && alpha >= 255)) { wp = 1.0; wm = 0.0; }\n"
@@ -307,6 +395,7 @@ static const char *fs_main =
     "        if (glb) {\n"
     "            srcf = own;\n"
     "            dstf = memw;\n"
+    "            g_m1 = !(bm == 1 && mm == 1 && pm != 1);\n"
     "        } else {\n"
     "            if (memw > 0.5) discard;\n"
     "            outi = min(ivec3(own), ivec3(255));\n"
@@ -318,6 +407,19 @@ static const char *fs_main =
     "    else if (cvd == 1) fcvg = (cvg + memcvg) & 7;\n"
     "    else if (cvd == 2) fcvg = 7;\n"
     "    else fcvg = memcvg;\n"
+    "#ifdef MSAA\n"
+    /* (for the resolve's replay of the RDP's coverage: the pixel's, the
+       antialiasing, CVG_DEST, COLOR_ON_CVG, the z compare and update, a
+       blend GL did) */
+    /* (a primitive that keeps the samples' primitives, CVG_DST wrap or
+       save: not a write the resolve counts; wrap's coverage added up over
+       its samples, which the resolve adds to the pixel's) */
+    "    if (cvd == 1 || cvd == 3) g_cnt = vec4(0.0, cvd == 1 ? float(cvg) / float(nsamp) : 0.0, 0.0, 1.0);\n"
+    "    int dze = v_dz > 0.0 ? clamp(int(round(log2(v_dz * 262143.0 / 8.0))), 0, 15) : 0;\n"
+    "    g_fl |= (uint(cvg) << 4) | (uint(aa) << 8) | (uint(cvd) << 9) | ((l & 0x80) != 0 ? 1u << 14 : 0u) |\n"
+    "            ((l & 0x10) != 0 ? 1u << 15 : 0u) | (uint((l >> 10) & 3) << 21) | (uint(dze) << 24) | ((l & 0x20) != 0 ? 1u << 28 : 0u) |\n"
+    "            (glb ? 1u << 29 : 0u);\n"
+    "#endif\n"
     "    if (glb) {\n"
     /* (the dither's rounding: the reads of the image take the top 5 bits;
        less half a unit, as the image keeps the sum rounded where the RDP
@@ -342,91 +444,254 @@ static const char *up_fs_src =
     "uniform int u_z;\n"
     "uniform uint u_seq;\n"
     "layout(location = 0) out vec4 o_col;\n"
-    "layout(location = 1) out uvec2 o_id;\n"
+    "layout(location = 1) out uvec4 o_id;\n"
+    "layout(location = 2) out vec4 o_cnt;\n"
     "void main() {\n"
-    "    vec4 t = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0);\n"
+    "    vec4 t = texelFetch(u_src, ivec2(gl_FragCoord.xy) / SCALE, 0);\n"
     "    gl_FragDepth = u_z != 0 ? t.r : 0.0;\n"
-    "    o_col = t;\n"
-    "    o_id = uvec2(u_seq, 1u | (uint(t.a * 7.0 + 0.5) << 1));\n"
+    "    o_col = vec4(t.rgb, (floor(t.a * 7.0 + 0.5) + 1.0) / 8.0);\n"
+    "    uint cv = uint(t.a * 7.0 + 0.5);\n"
+    "    o_id = uvec4(u_seq, 1u | (cv << 1) | (1u << 30), 0u, 0u);\n"
+    "    o_cnt = vec4(0.0);\n"
     "}\n";
 static GLuint up_prog, up_fbo, up_vao;
 static GLint up_u_z, up_u_seq;
 
-/* the multisampled color image resolved as the RDP would have left it: a
-   pixel all of one primitive's samples (or of primitives meeting inside a
-   surface, all at the front's depth) its samples' average and the
-   coverage it wrote; one on a silhouette the front primitive's color, the
-   coverage its samples' count less one (as the RDP writes a primitive's
-   edge over a full pixel, with no blend), which the VI's filter then
-   blends with the pixels around as it does the RDP's.  The front: the
-   last primitive's samples if it drew over (no depth compared or kept, or
-   no z image), else the samples nearest */
+/* the multisampled color image resolved as the RDP would have left it: the
+   primitives whose samples a pixel keeps, in the order they were drawn,
+   replayed as the RDP's pixel pipeline takes them over its memory (the
+   color and coverage, from the oldest: the image as uploaded, or taken as
+   full under the first), each with the coverage it had there (its samples
+   in the pixel when drawn, whatever was drawn over them since) and its
+   samples' color: antialiased, it blends with the memory where the two
+   coverages don't reach 8 and it isn't in front by more than the slopes
+   (the depths' tolerance here), else it is drawn over it; and the coverage
+   CVG_DEST gives.  So two triangles meeting inside a surface give their
+   blend and full coverage, and a silhouette's pixel the front primitive's
+   color and its coverage less one, which the VI's filter then blends with
+   the pixels around as it does the RDP's */
 static const char *rs_fs_src =
     "uniform sampler2DMS u_c;\n"
     "uniform usampler2DMS u_id;\n"
     "uniform sampler2DMS u_z;\n"
+    "uniform sampler2DMS u_cnt;\n"
     "uniform int u_n;\n"
     "uniform float u_tol;\n"
     "out vec4 o_col;\n"
     "void main() {\n"
     "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
-    "    vec4 c[8];\n"
-    "    uvec2 id[8];\n"
-    "    float d[8];\n"
-    "    uint L = 0u;\n"
+    /* (scaled: the samples' average, as DozerEncore's, full) */
+    "#if SCALE > 1\n"
+    "    vec3 a = vec3(0.0);\n"
+    "    for (int i = 0; i < u_n; i++) a += texelFetch(u_c, p, i).rgb;\n"
+    "    o_col = vec4(a / float(u_n), 1.0);\n"
+    "    return;\n"
+    "#endif\n"
+    "    uint ids[8], fl[8];\n"
+    "    vec3 cs[8];\n"
+    "    int nv[8];\n"
+    "    float dp[8];\n"
+    "    int np = 0;\n"
     "    for (int i = 0; i < u_n; i++) {\n"
-    "        c[i] = texelFetch(u_c, p, i);\n"
-    "        id[i] = texelFetch(u_id, p, i).xy;\n"
-    "        d[i] = texelFetch(u_z, p, i).r;\n"
-    "        if (i == 0 || int(id[i].x - L) > 0) L = id[i].x;\n"
+    "        vec3 c = texelFetch(u_c, p, i).rgb;\n"
+    "        uvec4 id = texelFetch(u_id, p, i);\n"
+    "        float d = (id.y & (1u << 30)) != 0u ? texelFetch(u_z, p, i).r : uintBitsToFloat(id.z);\n"
+    "        int j = 0;\n"
+    "        while (j < np && ids[j] != id.x) j++;\n"
+    "        if (j == np) { ids[j] = id.x; fl[j] = id.y; cs[j] = vec3(0.0); nv[j] = 0; dp[j] = d; np++; }\n"
+    "        cs[j] += c; nv[j]++; dp[j] = min(dp[j], d);\n"
     "    }\n"
-    "    bool one = true;\n"
-    "    uint lf = 0u;\n"
-    "    float dmin = 2.0;\n"
+    /* (in the order drawn: the numbers wrap) */
+    "    for (int i = 1; i < np; i++)\n"
+    "        for (int j = i; j > 0 && int(ids[j - 1] - ids[j]) > 0; j--) {\n"
+    "            uint t = ids[j]; ids[j] = ids[j - 1]; ids[j - 1] = t;\n"
+    "            t = fl[j]; fl[j] = fl[j - 1]; fl[j - 1] = t;\n"
+    "            vec3 tc = cs[j]; cs[j] = cs[j - 1]; cs[j - 1] = tc;\n"
+    "            int tn = nv[j]; nv[j] = nv[j - 1]; nv[j - 1] = tn;\n"
+    "            float td = dp[j]; dp[j] = dp[j - 1]; dp[j - 1] = td;\n"
+    "        }\n"
+    /* the memory: the image as uploaded, or under the first primitive its
+       color, full */
+    "    vec3 mc = floor(cs[0] / float(nv[0]) * 31.875 + 0.01) * 8.0;\n"
+    "    int mcv = 7, k0 = 0;\n"
+    "    float mz = 1.0;\n"
+    "    int mze = 0;\n"
+    "    if ((fl[0] & (1u << 30)) != 0u) { mcv = int((fl[0] >> 1) & 7u); k0 = 1; }\n"
+    /* the writes the samples don't show (each sample's writes counted,
+       less the one it shows): drawn before the primitives they show, one
+       layer for each, an opaque antialiased primitive over the samples
+       written more often than that, its color the memory's */
+    "    int lost[8], ml = 0;\n"
+    "    float wsum = 0.0;\n"
     "    for (int i = 0; i < u_n; i++) {\n"
-    "        if (id[i].x != L) one = false; else lf = id[i].y;\n"
-    "        dmin = min(dmin, d[i]);\n"
+    "        vec2 n = texelFetch(u_cnt, p, i).rg;\n"
+    "        lost[i] = max(int(n.r + 0.5) - 1, 0);\n"
+    "        wsum += n.g;\n"
+    "        ml = max(ml, lost[i]);\n"
     "    }\n"
-    "    bool over = (lf & 1u) != 0u;\n"
-    "    vec3 s = vec3(0.0);\n"
-    "    int nf = 0, mc = 7;\n"
-    "    for (int i = 0; i < u_n; i++) {\n"
-    "        bool f = one || (over ? id[i].x == L : d[i] <= dmin + u_tol);\n"
-    "        if (f) { s += c[i].rgb; nf++; mc = min(mc, int((id[i].y >> 1) & 7u)); }\n"
+    "    for (int n = 1; n <= ml && n <= 8; n++) {\n"
+    "        int c = 0;\n"
+    "        for (int i = 0; i < u_n; i++) c += lost[i] >= n ? 1 : 0;\n"
+    "        c = c * 8 / u_n;\n"
+    "        int fc = ((c + mcv) & 8) != 0 ? c - 1 : c + mcv;\n"
+    "        mcv = (fc & 8) != 0 ? 7 : fc & 7;\n"
     "    }\n"
-    "    int lc = int((lf >> 1) & 7u);\n"
-    "    int cvg = one ? lc : nf == u_n ? mc : min(nf * 8 / u_n - 1, lc);\n"
-    "    o_col = vec4(floor(s / float(nf) * 31.875 + 0.01) * 8.0 / 255.0, float(cvg) / 7.0);\n"
+    /* (their depth unknown: the next primitive's taken as theirs) */
+    "    bool mzu = ml > 0;\n"
+    "    for (int k = k0; k < np; k++) {\n"
+    "        uint f = fl[k];\n"
+    "        vec3 P = floor(cs[k] / float(nv[k]) * 31.875 + 0.01) * 8.0;\n"
+    "        int cvg = int((f >> 4) & 15u), cvd = int((f >> 9) & 3u);\n"
+    "        bool aa = (f & (1u << 8)) != 0u, glb = (f & (1u << 29)) != 0u, up = (f & (1u << 30)) != 0u;\n"
+    "        bool zc = (f & (1u << 15)) != 0u, zu = (f & (1u << 28)) != 0u;\n"
+    "        int dze = int((f >> 24) & 15u);\n"
+    "        if (up) { mc = P; mcv = int((f >> 1) & 7u); mz = dp[k]; mze = 0; continue; }\n"
+    "        bool wrap = ((cvg + mcv) & 8) != 0;\n"
+    "        float dzn = float(8 << max(dze, mze)) / 262143.0;\n"
+    "        bool farther = !zc || mzu || dp[k] + dzn >= mz;\n"
+    /* (the RDP's depth test, at the pixel: GL's at each sample let the
+       samples of a primitive behind through beside a nearer one's) */
+    "        if (zc && !mzu) {\n"
+    "            int zm = int((f >> 21) & 3u);\n"
+    "            bool front = dp[k] < mz, nearer = dp[k] - dzn <= mz, mx = mz >= 1.0;\n"
+    "            bool pass = zm == 2 ? front || mx : zm == 3 ? farther && nearer && !mx : mx || (wrap ? front : nearer);\n"
+    "            if (!pass) continue;\n"
+    "        }\n"
+    "        bool blend = glb || (aa && !wrap && farther);\n"
+    "        vec3 o = P;\n"
+    "        if (!glb) {\n"
+    "            if ((f & (1u << 14)) != 0u && !wrap) o = mc;\n"
+    "            else if (blend && (f & (1u << 11)) != 0u) {\n"
+    "                int a5 = int((f >> 16) & 31u), bm = int((f >> 12) & 3u);\n"
+    "                int b5 = bm == 0 ? ~a5 & 31 : bm == 1 ? mcv << 2 : bm == 2 ? 31 : 0;\n"
+    "                if (bm == 1) {\n"
+    "                    int s0 = zc ? clamp(dze - mze, 0, 4) : 0, s1 = zc ? clamp(mze - dze, 0, 4) : dze < 11 ? 4 : 15 - dze;\n"
+    "                    a5 = (a5 >> s0) & 0x3C; b5 = (b5 >> s1) | 3;\n"
+    "                }\n"
+    "                if (!(bm == 0 && (f & (1u << 23)) != 0u))\n"
+    "                    o = floor((P * float(a5) + mc * float(b5 + 1)) / float(a5 + b5 + 1) / 8.0 + 0.5) * 8.0;\n"
+    "            }\n"
+    "        }\n"
+    "        int fc;\n"
+    "        if (cvd == 0) { fc = blend ? cvg + mcv : cvg - 1; fc = (fc & 8) != 0 ? 7 : fc & 7; }\n"
+    "        else if (cvd == 1) fc = (cvg + mcv) & 7;\n"
+    "        else if (cvd == 2) fc = 7;\n"
+    "        else fc = mcv;\n"
+    "        mc = o; mcv = fc;\n"
+    "        if (zu) { mz = dp[k]; mze = dze; mzu = false; }\n"
+    "    }\n"
+    /* (the wrap primitives' coverage, after: the shadows over the scene) */
+    "    mcv = (mcv + int(wsum + 0.5)) & 7;\n"
+    "    o_col = vec4(min(mc, vec3(248.0)) / 255.0, float(mcv) / 7.0);\n"
     "}\n";
 static GLuint rs_prog;
 static GLint rs_u_n;
 
+/* Multisampled, whether the shader picks the samples it writes (GL 4.0's
+   gl_SampleMask, or ARB_sample_shading's): the RDP's eight samples mapped
+   to the driver's (sample_map[i]: the RDP's sample, as the coverage mask's
+   bit, that GL's sample i stands for), and the polygons drawn larger by
+   `grow` pixels, so that GL draws every pixel the RDP's coverage touches,
+   with its samples there */
+static int sample_mask, sample_map[16];
+static double grow;
+
+static void map_samples(void) {
+    sample_mask = 0;
+    const char *e = getenv("PORT_GL_SAMPLE_MASK");
+    if (gl_samples != 8 || (e && *e == '0') ||
+        !(epoxy_gl_version() >= 40 || epoxy_has_gl_extension("GL_ARB_sample_shading")))
+        return;
+    double rx[8], ry[8], gx[8], gy[8];
+    for (int k = 0; k < 8; k++) {
+        int j = k >> 1;
+        rx[k] = ((j & 1) ? 0.25 : 0.0) + ((k & 1) ? 0.5 : 0.0);
+        ry[k] = j * 0.25;
+    }
+    for (int i = 0; i < 8; i++) {
+        float p[2];
+        glGetMultisamplefv(GL_SAMPLE_POSITION, (GLuint)i, p);
+        gx[i] = p[0];
+        gy[i] = p[1];
+    }
+    /* (the pairing with the least largest distance, of the 8! ways, the
+       RDP's pattern's centre at the pixel's) */
+    int perm[8] = { 0, 1, 2, 3, 4, 5, 6, 7 }, best[8];
+    double bestd = 1e9;
+    for (;;) {
+        double d = 0;
+        for (int i = 0; i < 8 && d < bestd; i++) {
+            double dx = gx[i] - rx[perm[i]], dy = gy[i] - ry[perm[i]];
+            double q = dx * dx + dy * dy;
+            d = q > d ? q : d;
+        }
+        if (d < bestd) {
+            bestd = d;
+            memcpy(best, perm, sizeof best);
+        }
+        int i = 6;
+        while (i >= 0 && perm[i] > perm[i + 1])
+            i--;
+        if (i < 0)
+            break;
+        int j = 7;
+        while (perm[j] < perm[i])
+            j--;
+        int t = perm[i];
+        perm[i] = perm[j];
+        perm[j] = t;
+        for (int a = i + 1, b = 7; a < b; a++, b--) {
+            t = perm[a];
+            perm[a] = perm[b];
+            perm[b] = t;
+        }
+    }
+    for (int i = 0; i < 8; i++)
+        sample_map[i] = best[i];
+    grow = sqrt(bestd) + 0.25;
+    sample_mask = 1;
+    host_log("gl-fast: the RDP's samples mapped to the driver's, at most %.3f pixels apart\n", sqrt(bestd));
+}
+
 void glf_init(void) {
+    if (gl_samples)
+        map_samples();
     for (int k = 0; k < 2; k++) {
         const char *vsrc[1] = { vs_src };
-        const char *fsrc[5] = { k ? "#define FRAG_Z 1\n" : "", gl_samples ? "#define MSAA 1\n" : "", fs_head,
+        static char ms[128];
+        snprintf(ms, sizeof ms, "%s#define MSAA %d\n#define SCALE %d\n",
+                 sample_mask && gl_scale == 1 ? "#extension GL_ARB_sample_shading : enable\n#define SAMPLE_MASK 1\n" : "",
+                 gl_samples, gl_scale);
+        const char *fsrc[5] = { gl_samples ? ms : "#define SCALE 1\n", k ? "#define FRAG_Z 1\n" : "", fs_head,
                                 gl_fs_lib, fs_main };
         prog[k] = gl_link(gl_compile(GL_VERTEX_SHADER, 1, vsrc), gl_compile(GL_FRAGMENT_SHADER, 5, fsrc));
         u_st[k] = glGetUniformLocation(prog[k], "u_st");
         glUseProgram(prog[k]);
         glUniform1i(glGetUniformLocation(prog[k], "u_tex0"), 0);
         glUniform1i(glGetUniformLocation(prog[k], "u_tex1"), 1);
+        if (sample_mask)
+            glUniform1iv(glGetUniformLocation(prog[k], "u_map"), gl_samples, sample_map);
     }
     if (gl_samples) {
         const char *uv[1] = { up_vs_src }, *uf[1] = { up_fs_src };
-        up_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, uf));
+        static char sc[64];
+        snprintf(sc, sizeof sc, "#define SCALE %d\n", gl_scale);
+        const char *uf2[2] = { sc, up_fs_src };
+        (void)uf;
+        up_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 2, uf2));
         glUseProgram(up_prog);
         glUniform1i(glGetUniformLocation(up_prog, "u_src"), 5);
         up_u_z = glGetUniformLocation(up_prog, "u_z");
         up_u_seq = glGetUniformLocation(up_prog, "u_seq");
         glGenFramebuffers(1, &up_fbo);
         glGenVertexArrays(1, &up_vao);
-        const char *rf[1] = { rs_fs_src };
-        rs_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, rf));
+        const char *rf[2] = { sc, rs_fs_src };
+        rs_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 2, rf));
         glUseProgram(rs_prog);
         glUniform1i(glGetUniformLocation(rs_prog, "u_c"), 5);
         glUniform1i(glGetUniformLocation(rs_prog, "u_id"), 6);
         glUniform1i(glGetUniformLocation(rs_prog, "u_z"), 7);
+        glUniform1i(glGetUniformLocation(rs_prog, "u_cnt"), 8);
         rs_u_n = glGetUniformLocation(rs_prog, "u_n");
         glUniform1i(rs_u_n, gl_samples);
         /* (the depths one surface's samples may differ by: about 400 of the
@@ -437,29 +702,35 @@ void glf_init(void) {
     glBindVertexArray(vao);
     glGenBuffers(1, &vbo);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    for (int i = 0; i < 7; i++) {
-        glEnableVertexAttribArray((GLuint)i);
-        if (i < 3)
-            glVertexAttribPointer((GLuint)i, 4, GL_FLOAT, GL_FALSE, sizeof(FVtx), (const void *)(uintptr_t)(i * 16));
-        else if (i < 6)
-            glVertexAttribIPointer((GLuint)i, 4, GL_INT, sizeof(FVtx), (const void *)(uintptr_t)(i * 16));
-        else
-            glVertexAttribIPointer((GLuint)i, 1, GL_UNSIGNED_INT, sizeof(FVtx), (const void *)(uintptr_t)(i * 16));
-    }
+    /* (the shader's inputs: a_pos, a_col, a_stw, a_e0-a_e2, a_seq, then
+       a_a7 and a_a0-a_a6, the attributes' coefficients) */
+    static const size_t fl[3] = { offsetof(FVtx, x), offsetof(FVtx, c), offsetof(FVtx, s) };
+    for (GLuint i = 0; i < 15; i++)
+        glEnableVertexAttribArray(i);
+    for (GLuint i = 0; i < 3; i++)
+        glVertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, sizeof(FVtx), (const void *)fl[i]);
+    for (GLuint i = 0; i < 3; i++)
+        glVertexAttribIPointer(3 + i, 4, GL_INT, sizeof(FVtx), (const void *)(offsetof(FVtx, e) + i * sizeof(int32_t[4])));
+    glVertexAttribIPointer(6, 1, GL_UNSIGNED_INT, sizeof(FVtx), (const void *)offsetof(FVtx, seq));
+    for (GLuint k = 0; k < 8; k++)
+        glVertexAttribIPointer(k == 7 ? 7 : 8 + k, 4, GL_INT, sizeof(FVtx),
+                               (const void *)(offsetof(FVtx, a) + k * sizeof(int32_t[4])));
     glBindVertexArray(0);
     host_log("gl: the approximate path (the GPU's rasterizer, depth test and blending)\n");
     if (glGetError() != GL_NO_ERROR)
         host_fatal("gl: setting up the approximate path failed");
 }
 
-void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, int z) {
+void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) {
     glBindFramebuffer(GL_FRAMEBUFFER, up_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms_id, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms_cnt, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, z ? ms : 0, 0);
-    static const GLenum c01[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 }, none[1] = { GL_NONE };
-    glDrawBuffers(z ? 1 : 2, z ? none : c01);
-    glViewport(0, 0, TW, TH);
+    static const GLenum c012[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 },
+                        none[1] = { GL_NONE };
+    glDrawBuffers(z ? 1 : 3, z ? none : c012);
+    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
     glUseProgram(up_prog);
     glUniform1i(up_u_z, z);
     glUniform1ui(up_u_seq, ++seq);
@@ -479,18 +750,89 @@ void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, int z) {
     glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
 }
 
-void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_z) {
-    GLuint t[3] = { ms, ms_id, ms_z };
-    for (int k = 0; k < 3; k++) {
+/* PORT_GLF_PROBE=X,Y[,FROM]: each resolve (from retrace FROM) logs the
+   pixel's samples, as the resolve reads them (a debugging aid: what the
+   replay of a pixel that differs from soft's started from) */
+static void probe(GLuint ms, GLuint ms_id, GLuint ms_z) {
+    static int init, px = -1, py, from;
+    static GLuint pprog, pfbo, ptex;
+    static GLint pu;
+    if (!init) {
+        init = 1;
+        const char *e = getenv("PORT_GLF_PROBE");
+        if (!e || sscanf(e, "%d,%d,%d", &px, &py, &from) < 2)
+            px = -1;
+        if (px < 0)
+            return;
+        static const char *fs =
+            "uniform sampler2DMS u_c;\n"
+            "uniform usampler2DMS u_id;\n"
+            "uniform sampler2DMS u_z;\n"
+            "uniform ivec2 u_p;\n"
+            "uniform sampler2DMS u_cnt;\n"
+            "layout(location = 0) out uvec4 o;\n"
+            "void main() {\n"
+            "    int i = int(gl_FragCoord.x);\n"
+            "    if (int(gl_FragCoord.y) == 0) { o = texelFetch(u_id, u_p, i); o.w = uint(texelFetch(u_cnt, u_p, i).r + 0.5) | uint(texelFetch(u_cnt, u_p, i).g * 8.0 + 0.5) << 8; }\n"
+            "    else { o = uvec4(texelFetch(u_c, u_p, i) * 255.0 + 0.5); o.w = floatBitsToUint(texelFetch(u_z, u_p, i).r); }\n"
+            "}\n";
+        const char *uv[1] = { up_vs_src }, *uf[1] = { fs };
+        pprog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, uf));
+        glUseProgram(pprog);
+        glUniform1i(glGetUniformLocation(pprog, "u_c"), 5);
+        glUniform1i(glGetUniformLocation(pprog, "u_id"), 6);
+        glUniform1i(glGetUniformLocation(pprog, "u_z"), 7);
+        glUniform1i(glGetUniformLocation(pprog, "u_cnt"), 8);
+        pu =glGetUniformLocation(pprog, "u_p");
+        glGenTextures(1, &ptex);
+        glBindTexture(GL_TEXTURE_2D, ptex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32UI, 8, 2, 0, GL_RGBA_INTEGER, GL_UNSIGNED_INT, NULL);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glGenFramebuffers(1, &pfbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, pfbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ptex, 0);
+    }
+    if (px < 0 || (int)host_vi_count < from)
+        return;
+    (void)ms; (void)ms_id; (void)ms_z;
+    GLint fb;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+    glBindFramebuffer(GL_FRAMEBUFFER, pfbo);
+    static const GLenum c0[1] = { GL_COLOR_ATTACHMENT0 };
+    glDrawBuffers(1, c0);
+    glViewport(0, 0, 8, 2);
+    glUseProgram(pprog);
+    glUniform2i(pu, px, py);
+    glBindVertexArray(up_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    uint32_t o[2][8][4];
+    glReadPixels(0, 0, 8, 2, GL_RGBA_INTEGER, GL_UNSIGNED_INT, o);
+    host_log("probe %u (%d,%d):", host_vi_count, px, py);
+    for (int i = 0; i < 8; i++) {
+        float z0, z1;
+        memcpy(&z0, &o[0][i][2], 4);
+        memcpy(&z1, &o[1][i][3], 4);
+        host_log(" [%u %08x n%u z%.6f c%u,%u,%u d%.6f]", o[0][i][0], o[0][i][1], o[0][i][3], z0, o[1][i][0] >> 3,
+                 o[1][i][1] >> 3, o[1][i][2] >> 3, z1);
+    }
+    host_log("\n");
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb);
+    glViewport(0, 0, TW, TH);
+}
+
+void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z) {
+    GLuint t[4] = { ms, ms_id, ms_z, ms_cnt };
+    for (int k = 0; k < 4; k++) {
         glActiveTexture(GL_TEXTURE5 + (GLenum)k);
         glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, t[k]);
     }
-    glViewport(0, 0, TW, TH);
+    probe(ms, ms_id, ms_z);
+    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
     glUseProgram(rs_prog);
     glBindVertexArray(up_vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 4; k++) {
         glActiveTexture(GL_TEXTURE5 + (GLenum)k);
         glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
     }
@@ -515,12 +857,19 @@ static void apply(const FState *f, const FState *last) {
         }
     if (!last || last->blend != f->blend || last->akeep != f->akeep) {
         if (f->blend) {
-            glEnable(GL_BLEND);
             if (gl_samples)
+                glEnablei(GL_BLEND, 0);
+            else
+                glEnable(GL_BLEND);
+            if (gl_samples && f->blend == 2)
+                glBlendFuncSeparate(GL_ONE, GL_DST_ALPHA, GL_ONE, GL_ZERO);
+            else if (gl_samples)
                 glBlendFunc(GL_ONE, GL_SRC_ALPHA);
             else
                 glBlendFuncSeparate(GL_ONE, GL_SRC1_ALPHA, f->akeep ? GL_ZERO : GL_ONE, f->akeep ? GL_ONE : GL_ZERO);
-        } else
+        } else if (gl_samples)
+            glDisablei(GL_BLEND, 0);
+        else
             glDisable(GL_BLEND);
     }
     if (!last || last->cmask != f->cmask || last->akeep != f->akeep || last->blend != f->blend) {
@@ -543,19 +892,24 @@ static void apply(const FState *f, const FState *last) {
     if (!last || last->dmask != f->dmask)
         glDepthMask(f->dmask ? GL_TRUE : GL_FALSE);
     if (!last || memcmp(last->sc, f->sc, sizeof f->sc))
-        glScissor(f->sc[0], f->sc[1], f->sc[2], f->sc[3]);
+        glScissor(f->sc[0] * gl_scale, f->sc[1] * gl_scale, f->sc[2] * gl_scale, f->sc[3] * gl_scale);
 }
 
 void glf_flush(void) {
     if (!nruns)
         return;
     glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
-    glViewport(0, 0, TW, TH);
+    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)nv * (GLsizeiptr)sizeof(FVtx), vb, GL_STREAM_DRAW);
     glEnable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_CLAMP);
+    if (gl_samples) {
+        /* (the writes counted: ONE, SRC_ALPHA with alpha 1 adds) */
+        glBlendFunc(GL_ONE, GL_SRC_ALPHA);
+        glEnablei(GL_BLEND, 2);
+    }
     const FState *last = NULL;
     for (int i = 0; i < nruns; i++) {
         const FState *f = &fst[runs[i].state];
@@ -610,6 +964,10 @@ static FVtx *begin(int kind, int tile, int n) {
         int zmode = (int)(l >> 10) & 3;
         int zcmp = (d->st[S_MODE][3] & ST_ZCMP) != 0;
         f.blend = kind == K_TRI && (l >> 14 & 1) && (pm == 1 || mm == 1);
+        /* (multisampled, the memory weighed by its coverage: by the
+           color's alpha, the coverage written) */
+        if (f.blend && gl_samples && mm == 1 && pm != 1 && ((l >> (16 + last)) & 3) == 1)
+            f.blend = 2;
         f.akeep = kind == K_TRI && (((l >> 8) & 3) == 3 || (((l >> 8) & 3) == 1));
         f.cmask = d->cmask;
         f.dmask = d->zmask;
@@ -677,6 +1035,71 @@ static uint32_t top_bit(uint32_t v) {
     return 0;
 }
 
+/* a convex polygon's n corners (at most 6) moved out: each edge's line by
+   d, the corners where the moved lines meet, then the polygon clipped to
+   its box grown by d (a thin corner's point would reach far); gives the
+   corners' count (at most 16) */
+static int grow_poly(double *px, double *py, int n, double d) {
+    double area = 0, lo[2] = { px[0], py[0] }, hi[2] = { px[0], py[0] };
+    for (int i = 0; i < n; i++) {
+        int j = (i + 1) % n;
+        area += px[i] * py[j] - px[j] * py[i];
+        lo[0] = px[i] < lo[0] ? px[i] : lo[0];
+        lo[1] = py[i] < lo[1] ? py[i] : lo[1];
+        hi[0] = px[i] > hi[0] ? px[i] : hi[0];
+        hi[1] = py[i] > hi[1] ? py[i] : hi[1];
+    }
+    double sg = area < 0 ? -1.0 : 1.0;
+    double nx[6], ny[6], qx[16], qy[16];
+    for (int i = 0; i < n; i++) {
+        int j = (i + 1) % n;
+        double ex = px[j] - px[i], ey = py[j] - py[i], l = sqrt(ex * ex + ey * ey);
+        /* (outward: to the right of the edge when the corners go round
+           positively) */
+        nx[i] = l > 0 ? sg * ey / l : 0;
+        ny[i] = l > 0 ? -sg * ex / l : 0;
+    }
+    for (int i = 0; i < n; i++) {
+        int h = (i + n - 1) % n;
+        /* the moved lines of edges h and i meet at the corner plus
+           (n_h + n_i) * d / (1 + n_h . n_i) */
+        double c = nx[h] * nx[i] + ny[h] * ny[i];
+        double sx = nx[h] + nx[i], sy = ny[h] + ny[i];
+        double k = d / (1 + (c > -0.9999 ? c : -0.9999));
+        qx[i] = px[i] + sx * k;
+        qy[i] = py[i] + sy * k;
+    }
+    /* clipped to the box grown (x low, x high, y low, y high) */
+    double bx[4] = { lo[0] - d, hi[0] + d, lo[1] - d, hi[1] + d };
+    for (int e = 0; e < 4; e++) {
+        double ox[16], oy[16];
+        int m = 0;
+        for (int i = 0; i < n && m < 15; i++) {
+            int j = (i + 1) % n;
+            double vi = e < 2 ? qx[i] : qy[i], vj = e < 2 ? qx[j] : qy[j];
+            double lim = bx[e];
+            int ini = (e & 1) ? vi <= lim : vi >= lim, inj = (e & 1) ? vj <= lim : vj >= lim;
+            if (ini) {
+                ox[m] = qx[i];
+                oy[m++] = qy[i];
+            }
+            if (ini != inj) {
+                double t = (lim - vi) / (vj - vi);
+                ox[m] = qx[i] + (qx[j] - qx[i]) * t;
+                oy[m++] = qy[i] + (qy[j] - qy[i]) * t;
+            }
+        }
+        n = m;
+        memcpy(qx, ox, sizeof qx);
+        memcpy(qy, oy, sizeof qy);
+    }
+    for (int i = 0; i < n; i++) {
+        px[i] = qx[i];
+        py[i] = qy[i];
+    }
+    return n;
+}
+
 /* a triangle command: the polygon its edges bound, with its attributes'
    planes at the corners */
 void glf_tri(const uint32_t *w) {
@@ -703,6 +1126,8 @@ void glf_tri(const uint32_t *w) {
             ax[k * 2 + 1] = (int32_t)((p[2 + k] << 16) | (p[6 + k] & 0xFFFF));
             ae[k * 2] = (int32_t)((p[8 + k] & 0xFFFF0000u) | (p[12 + k] >> 16));
             ae[k * 2 + 1] = (int32_t)((p[8 + k] << 16) | (p[12 + k] & 0xFFFF));
+            ay[k * 2] = (int32_t)((p[10 + k] & 0xFFFF0000u) | (p[14 + k] >> 16));
+            ay[k * 2 + 1] = (int32_t)((p[10 + k] << 16) | (p[14 + k] & 0xFFFF));
         }
         p += 16;
     }
@@ -716,6 +1141,9 @@ void glf_tri(const uint32_t *w) {
         ae[4] = (int32_t)((p[8] & 0xFFFF0000u) | (p[12] >> 16));
         ae[5] = (int32_t)((p[8] << 16) | (p[12] & 0xFFFF));
         ae[6] = (int32_t)((p[9] & 0xFFFF0000u) | (p[13] >> 16));
+        ay[4] = (int32_t)((p[10] & 0xFFFF0000u) | (p[14] >> 16));
+        ay[5] = (int32_t)((p[10] << 16) | (p[14] & 0xFFFF));
+        ay[6] = (int32_t)((p[11] & 0xFFFF0000u) | (p[15] >> 16));
         p += 16;
     }
     if (op & 1) {
@@ -724,7 +1152,6 @@ void glf_tri(const uint32_t *w) {
         ae[7] = (int32_t)p[2];
         ay[7] = (int32_t)p[3];
     }
-    (void)ay;
     if (yh >= yl || yh >= gs.sc_yl || yl <= gs.sc_yh)
         return;
     /* the corners: the major edge (H) at the top and bottom, the middle
@@ -735,7 +1162,7 @@ void glf_tri(const uint32_t *w) {
 #define EM(y) ((xm + ((y) * 4.0 - yhb) * dxmdy) / 32768.0)
 #define EL(y) ((xl + ((y) * 4.0 - ym) * dxldy) / 32768.0)
     double yt = yh / 4.0, yc = ymc / 4.0, yb = yl / 4.0;
-    double px[6], py[6];
+    double px[16], py[16];
     int n = 0;
     px[n] = EH(yt); py[n++] = yt;
     if (ymc > yh) {
@@ -766,12 +1193,12 @@ void glf_tri(const uint32_t *w) {
     /* (the samples at the RDP's places: none; else a sixteenth, the
        driver's eight at odd sixteenths covered as the RDP's at quarters;
        0.125, the samples' centres together, gave more pixels off) */
-    double shift = gl_rdp_samples ? 0.0 : 0.0625;
+    double shift = gl_rdp_samples || gl_scale > 1 ? 0.0 : 0.0625;
     /* (multisampled, a FORCE_BL triangle that blends with the memory: the
        box of the pixels it may touch, the shader taking their coverage
        from the edges and writing all their samples) */
     int last = cyc == 1 ? 0 : 2, box = 0;
-    if (gl_samples && (gs.om_l >> 14 & 1) &&
+    if (gl_samples && gl_scale == 1 && (gs.om_l >> 14 & 1) &&
         (((gs.om_l >> (28 + last)) & 3) == 1 || ((gs.om_l >> (20 + last)) & 3) == 1)) {
         double lo = px[0], hi = px[0];
         for (int i = 1; i < m; i++) {
@@ -794,6 +1221,13 @@ void glf_tri(const uint32_t *w) {
         py[2] = py[3] = y1;
         shift = 0;
         box = 4;
+    } else if (gl_samples && sample_mask && gl_scale == 1) {
+        /* (the samples the shader picks: the polygon larger, each edge
+           moved out by grow, its corners kept within its box as large) */
+        m = grow_poly(px, py, m, grow);
+        if (m < 3)
+            return;
+        shift = 0;
     }
     /* the depth's slope, as gfx_soft.c's dz (the decal's slack) */
     int dzx = (ax[7] >> 16) & 0xFFFF, dzy = (ay[7] >> 16) & 0xFFFF;
@@ -809,7 +1243,7 @@ void glf_tri(const uint32_t *w) {
        its top left corner; GL's pixel is drawn where its centre is covered
        (the corners an eighth of a pixel down and right) and interpolates
        there */
-    FVtx c[6];
+    FVtx c[16];
     double y0 = (double)(yh >> 2);
     double shx = shift, shy = shift;
     for (int i = 0; i < m; i++) {
@@ -829,11 +1263,15 @@ void glf_tri(const uint32_t *w) {
         o->tex = (op & 2) ? 1.0f : 0.0f;
         o->z = prim_z ? (float)(gs.prim_z & 0x3FFFF) / 262143.0f : (float)(a[7] / 8192.0 / 262143.0);
         o->dz = slack;
-        o->e[0][0] = yl; o->e[0][1] = ym; o->e[0][2] = yh; o->e[0][3] = (int32_t)((w[0] >> 23) & 1) | 2 | box;
+        o->e[0][0] = yl; o->e[0][1] = ym; o->e[0][2] = yh;
+        o->e[0][3] = (int32_t)((w[0] >> 23) & 1) | 2 | box | (((w[0] >> 23) & 1) == (w[5] >> 31)) << 4;
         o->e[1][0] = xl; o->e[1][1] = dxldy; o->e[1][2] = xh; o->e[1][3] = dxhdy;
         o->e[2][0] = xm; o->e[2][1] = dxmdy; o->e[2][2] = 0; o->e[2][3] = 0;
         o->seq = seq;
         o->pad[0] = o->pad[1] = o->pad[2] = 0;
+        for (int k = 0; k < 8; k++) {
+            o->a[k][0] = at[k]; o->a[k][1] = ax[k]; o->a[k][2] = ae[k]; o->a[k][3] = ay[k];
+        }
     }
     for (int i = 1; i + 1 < m; i++) {
         *v++ = c[0];

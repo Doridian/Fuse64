@@ -60,6 +60,7 @@ extern GLuint gl_fbo;
 /* the approximate path's samples a pixel (0: not multisampled); the
    images drawn to resolved into their textures (at a flush's end) */
 extern int gl_samples;
+extern int gl_scale;            /* (the approximate path: its images' scale; 1, the N64's) */
 extern int gl_rdp_samples;      /* (the samples at the RDP's places: ARB_sample_locations) */
 void gl_resolve(void);
 /* the draw state of a primitive of this kind with gs's state now (its
@@ -78,8 +79,8 @@ void glf_reset(void);
 /* an image's texture (uploaded from RDRAM) into its multisampled copy (and
    its primitives' ids); the multisampled color image resolved into the
    framebuffer bound (its texture), the coverage as the RDP leaves it */
-void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, int z);
-void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_z);
+void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z);
+void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z);
 void glf_tri(const uint32_t *w);
 void glf_fill_rect(uint32_t w0, uint32_t w1);
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip);

@@ -303,6 +303,8 @@ static void usage(const char *argv0) {
             "  --wav FILE          the sound to a WAV file\n"
             "  --hash              print each retrace's picture hash\n"
             "  --vi-raw            show the color image as it is, without the VI's filters\n"
+            "  --scale N           gl-fast's internal resolution, N times the N64's (1 to 8; 1, the default:\n"
+            "                      within the thresholds of soft's; more: the picture drawn larger, without the VI's filters)\n"
             "  --renderer NAME     the renderer: soft (the game's microcode on the RSP, the RDP in software:\n"
             "                      exact, the default), hle-sw (the microcode's commands in C, the same RDP),\n"
             "                      gl (hle-sw's commands drawn by OpenGL, exact: docs/PORT.md, \"The OpenGL renderer\"),\n"
@@ -424,6 +426,13 @@ int main(int argc, char **argv) {
             print_hash = 1;
         else if (!strcmp(a, "--vi-raw"))
             host_vi_raw = 1;
+        else if (!strcmp(a, "--scale") && i + 1 < argc) {
+            host_gfx_scale = atoi(argv[++i]);
+            if (host_gfx_scale < 1 || host_gfx_scale > 8) {
+                fprintf(stderr, "fuse64: --scale %s: from 1 to 8\n", argv[i]);
+                exit(2);
+            }
+        }
         else if (!strcmp(a, "--renderer") && i + 1 < argc) {
             if (!host_gfx_renderer(argv[++i])) {
                 fprintf(stderr, "fuse64: --renderer %s: no such renderer (there are soft, hle-sw and, in a build with OpenGL, gl and gl-fast)\n", argv[i]);

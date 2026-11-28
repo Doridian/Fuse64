@@ -121,7 +121,7 @@ typedef struct {
     /* 0x30 */ s32 unk30;
     /* 0x34 */ u8 unk34[4];
     /* 0x38 */ s32 unk38;
-    /* 0x3C */ u8 unk3C[4];
+    /* 0x3C */ s32 unk3C; /* 0B_03: an index into its two strings (D_ovl0B_03_80048D00) */
     /* 0x40 */ s32 unk40[4];
     /* 0x50 */ s32 unk50[4][4];
     /* 0x90 */ s32 unk90[4];

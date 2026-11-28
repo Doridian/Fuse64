@@ -163,9 +163,10 @@ are 8 bytes.
 
 It also counts the byte offsets left in `src/` and `include/` (m2c's
 `M2C_FIELD`, common.h's `PORT_FIELD`, `PORT_ELEM` and `PORT_AT`, their
-`#define`s aside), per file, every run; `--check` fails if the total is
-above `OFFSET_BASELINE` in the script (189 on 2026-11-28, from 3163:
-6BBE0's, ovl_13_02's, 54E40's, 48600's, 80580's, 8A7A0's and 5E3F0's are fields now), and says to lower it when it is below, so
+`#define`s and comment lines aside), per file, every run; `--check` fails if the total is
+above `OFFSET_BASELINE` in the script (10 on 2026-11-28, from 3163:
+6BBE0's, ovl_13_02's, 54E40's, 48600's, 80580's, 8A7A0's, 5E3F0's and the
+overlays' (0B_02, 0B_03, 13_01, 14_01, 14_02, 15_01, 15_02) are fields now), and says to lower it when it is below, so
 that no file's count can rise. A file's offsets go by giving its
 objects their struct types: the base's variable or parameter typed (an
 `f32 *`, `u8 *` or `s32 *` that holds an object), each offset the field

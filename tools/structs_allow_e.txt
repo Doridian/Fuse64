@@ -86,7 +86,6 @@ func_80232AA8	ret	void-read-v0	us,eu,jp	int | void
 func_80232AC8	param 0	int-pointer	us,eu,jp	UnkStructA* | int
 func_80232AC8	param 1	int-pointer	us,eu,jp	UnkStructA* | int
 func_80232AC8	ret	void-read-v0	us,eu,jp	int | void
-func_80232B04	param 2	int-pointer	us,eu,jp	Step3C* | void*
 func_80232BA0	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | float* | void*
 func_80232D18	count	count	us,eu,jp	2 | 3
 func_80232D18	param 0	int-pointer	us,eu,jp	UnkStructA* | int

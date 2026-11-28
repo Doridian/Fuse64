@@ -71,8 +71,6 @@
 #define DRAW_TEXT func_ovl0B_02_800495B8
 #endif
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
-
 #define ANGLE_ADD(a, d) \
     (a) = ((a) + (d) >= 360.0f) ? (a) + (d) - 360.0f : ((a) + (d) < 0.0f) ? (a) + (d) + 360.0f : (a) + (d)
 #define ANGLE_SUB(a, d) \
@@ -719,7 +717,7 @@ void func_ovl0B_02_80047020(void) {
 /* A piece's display list (the callback of the objects 80043FC4 makes). */
 void func_ovl0B_02_80046EFC(UnkStructA_40 *arg0, Gfx_80225840 **arg1) {
     Gfx_80225840 *gfx = *arg1;
-    Piece_ovl0B_02 *p = PORT_FIELD(arg0, Piece_ovl0B_02 **, 0x40, UnkStructA_40, unk40);
+    Piece_ovl0B_02 *p = (Piece_ovl0B_02 *) arg0->unk40; /* a callback object's unk40 is its piece */
     u32 *e = (u32 *) (p->unk14 + p->unk18 * 12 + 12);
 
     { Gfx_80225840 *g = gfx++; g->w0 = 0xBC000806; g->w1 = p->unk14; }
@@ -1455,8 +1453,8 @@ static void func_ovl0B_02_80043FBC(Piece_ovl0B_02 *pieces, s32 n) {
         } else {
             obj = pieces[i].unk10 = func_ovl0B_02_80048D88(func_ovl0B_02_80046EFC, 0);
             pieces[i].unk14 = dl;
-            M2C_FIELD(obj, s32 *, 0x38) = pieces[i].unk18;
-            PORT_FIELD(obj, Piece_ovl0B_02 **, 0x40, UnkStructA_40, unk40) = &pieces[i];
+            obj->unk38 = pieces[i].unk18;
+            obj->unk40 = (struct UnkSkel *) &pieces[i];
         }
         obj->unk10 = pieces[i].unk4;
         obj->unk14 = pieces[i].unk8;
@@ -1504,7 +1502,7 @@ static UnkStructA_40 *func_ovl0B_02_80043F4C(s32 i) {
     UnkStructA_40 *obj;
 
     obj = func_ovl0B_02_80048D08(0x36, 0);
-    M2C_FIELD(obj, s32 *, 0x38) = i * 2;
+    obj->unk38 = i * 2;
     obj->unk10 = 186.0f;
     obj->unk14 = 186.0f;
     obj->unk1C = 186.0f;
@@ -1751,7 +1749,7 @@ static void func_ovl0B_02_80043150(Box_ovl0B_02 *boxes, s32 n) {
 
     for (i = 0; i < n; i++) {
         boxes[i].unk1C = func_ovl0B_02_80048D08(boxes[i].unk14, 0);
-        M2C_FIELD(boxes[i].unk1C, s32 *, 0x38) = boxes[i].unk18;
+        boxes[i].unk1C->unk38 = boxes[i].unk18;
         boxes[i].unk1C->unk28 = boxes[i].unk8;
         boxes[i].unk1C->unk2C = boxes[i].unkC;
         func_ovl0B_02_800430C4(&boxes[i], boxes[i].unk10);
@@ -1772,7 +1770,7 @@ static UnkStructA_40 *func_ovl0B_02_80043054(s32 i) {
     UnkStructA_40 *obj;
 
     obj = func_ovl0B_02_80048D08(0x28, 0);
-    M2C_FIELD(obj, s32 *, 0x38) = i * 2;
+    obj->unk38 = i * 2;
     obj->unk10 = 186.0f;
     obj->unk14 = 186.0f;
     obj->unk1C = 186.0f;

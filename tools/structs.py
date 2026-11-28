@@ -621,15 +621,16 @@ def allowed_e(func, role):
 
 
 OFFSET_RE = re.compile(r"\b(M2C_FIELD|PORT_FIELD|PORT_ELEM|PORT_AT)\(")
+COMMENT_RE = re.compile(r"\s*(/\*|//|\*(\s|/|$))")  # a comment line (not a `*p = ...` line)
 # byte-offset accesses (m2c's M2C_FIELD, common.h's PORT_FIELD, PORT_ELEM and
 # PORT_AT) left in src/ and include/: --check fails if the total rises above
 # this (CLAUDE.md, "Everything typed, every field a field"); lower it as
 # they go
-OFFSET_BASELINE = 189
+OFFSET_BASELINE = 10
 
 
 def offset_counts():
-    """{file: byte-offset macro uses} (their #define lines aside)"""
+    """{file: byte-offset macro uses} (their #define and comment lines aside)"""
     out = {}
     for top in ("src", "include"):
         for d, _, fs in os.walk(os.path.join(ROOT, top)):
@@ -641,7 +642,7 @@ def offset_counts():
                     continue
                 n = 0
                 for line in open(os.path.join(d, f), errors="replace"):
-                    if line.lstrip().startswith("#define"):
+                    if line.lstrip().startswith("#define") or COMMENT_RE.match(line):
                         continue
                     n += len(OFFSET_RE.findall(line))
                 if n:

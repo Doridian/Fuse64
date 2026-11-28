@@ -10,7 +10,7 @@
  * counter D_802A1368) and .rodata (802A3A70-802A3B50: constants and
  * jump tables) are its own and placed in data_split.txt, and so is its
  * .bss (D_802AD120-802AD680). The static counter is why the .data is in C: as an extern it
- * changes func_80266D8C's code. D_802A1288 is D_802A1278[4] and
+ * changes func_80266D8C's code. D_802A1288 is D_802A1278's outputRate and
  * D_802A12C0 a pair (the second word is the heap).
  *
  * The object is the same in all three versions. All 79 original
@@ -54,12 +54,9 @@
  */
 #include "common.h"
 #include "ultralib/ultra64.h"
-#include "m2c.h"
 #include "80580.h"
 #include "85A10.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
-#define M2C_BITWISE(type, expr) ((type)(expr))
 
 /* libultra's ALBankFile/ALBank/ALInstrument (libaudio.h), as the code reads them. */
 typedef struct SndInst {
@@ -291,6 +288,27 @@ typedef struct ChlState {
     /* 0x07 */ u8 prio;
 } ChlState;
 
+/* func_80269908 and func_8026984C (nothing calls them) copy the configs
+ * from and to a block of the N64's layout, the reverb parameters' address
+ * a 32-bit word in it. */
+typedef struct SndConfig {
+    /* 0x00 */ s32 maxVVoices;
+    /* 0x04 */ s32 maxPVoices;
+    /* 0x08 */ s32 maxUpdates;
+    /* 0x0C */ s32 outputRate;
+    /* 0x10 */ u8 fxType;
+    /* 0x14 */ u32 params;
+    /* 0x18 */ s32 seqpMaxVoices;
+    /* 0x1C */ s32 seqpMaxEvents;
+    /* 0x20 */ s32 unk20; /* D_802A12B4 */
+    /* 0x24 */ s32 unk24; /* D_802A12B8 */
+    /* 0x28 */ s32 sndpMaxEvents;
+    /* 0x2C */ u16 numDMABuffers;
+    /* 0x30 */ s32 dmaBufferLength;
+    /* 0x34 */ s32 framesPerField;
+    /* 0x38 */ s32 maxACMDSize;
+} SndConfig;
+
 extern SeqFile *D_802AD22C;
 extern SeqInfo *D_802AD230;
 extern SndBankFile *D_802AD21C;
@@ -330,11 +348,7 @@ void func_80297D80(void *, void *, s32);
 s32 func_80297D90(void *, void *, s32);
 void func_80298028(void *, s32, s32, s32, void *, s32, void *);
 void func_802983A8(u8);
-#ifdef TARGET_PC
-void func_802983D0(void *, u8 *, s32);
-#else
-void func_802983D0(void *, s32, s32);
-#endif
+void func_802983D0(ALHeap *, u8 *, s32);
 void func_802983E8(void *, void *);
 void func_802983F0(void *, void *);
 void func_80298510(void *, void *);
@@ -376,19 +390,13 @@ void func_80298738(void *, u8);
 s32 func_80298740(void *);
 f32 sinf(f32);
 
-typedef struct SndHeap { u8 *base; u8 *cur; s32 len; s32 count; } SndHeap;
-
 /* .bss (D_802AD120-802AD680), in address order before the first function,
  * as IDO lays it out (the order it numbers them). D_802AD3C8's elements
  * are the oscillators' free list (func_8026A164 links them). */
-SndHeap D_802AD120; /* (libaudio.h's ALHeap) */
+ALHeap D_802AD120;
 void *D_802AD130[50]; /* (OSMesg) */
 OSMesgQueue D_802AD1F8;
-#ifdef TARGET_PC
 u8 *D_802AD210; /* the heap's base */
-#else
-s32 D_802AD210;
-#endif
 s32 D_802AD214;
 u8 D_802AD218;
 SndBankFile *D_802AD21C;
@@ -484,44 +492,25 @@ s32 func_802697E0(void);
 s32 func_80269800(void);
 s32 func_80269820(void);
 s32 func_80269840(void);
-void func_8026984C(u8 *arg0);
-void func_80269908(u8 *arg0);
+void func_8026984C(SndConfig *arg0);
+void func_80269908(SndConfig *arg0);
 static s32 func_802699C8(void);
 static s32 func_80269A8C(s32 size);
 static s16 func_80269AFC(void);
 static s32 func_8026A108(s32 arg0);
 static s16 func_8026A164(void);
 s16 func_8026A5BC(void);
-#ifdef TARGET_PC
-s16 func_8026A754(s32 arg0, s32 arg1, void *arg2, u8 *arg3, s32 arg4);
-#else
-s16 func_8026A754(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
-#endif
+s16 func_8026A754(s32 arg0, s32 arg1, void *arg2, void *arg3, s32 arg4);
 s32 func_8026A8B4(void **oscState, f32 *initVal, u8 oscType, u8 oscRate, u8 oscDepth, u8 oscDelay);
 s32 func_8026ABF4(void *oscState, f32 *updateVal);
 void func_8026B1EC(void *oscState);
 
 s32 D_802A1250 = 0x7D00;
-#ifdef TARGET_PC
-/* The port: the configs as the structures they are, with native pointers
- * (IDO's are words at the N64's offsets, read and written as such below):
- * libaudio.h's ALSynConfig and audiomgr's amConfig (85A10.h's),
- * ALSeqpConfig, and a count with the heap. */
-typedef struct {
-    s32 maxVoices, maxEvents;
-    u8 maxChannels, debugFlags;
-    void *heap;
-    void *initOsc, *updateOsc, *stopOsc;
-} SeqpConfig80580;
+/* The configs: libaudio.h's ALSynConfig and audiomgr's amConfig (85A10.h's)
+ * and ALSeqpConfig. */
 UnkStruct_8026B9CC_0 D_802A1254 = { 0x10, 0x10, 0x15E, 0, NULL, &D_802AD120, 0, 1, NULL };
 UnkStruct_8026B9CC_1 D_802A1278 = { 0x18, 0x800, 1, 0x800, 0, NULL, 0, 0 };
-SeqpConfig80580 D_802A1298 = { 0x10, 0x80, 0x10, 0, &D_802AD120, func_8026A8B4, func_8026ABF4, func_8026B1EC };
-#else
-u32 D_802A1254[] = { 0x10, 0x10, 0x15E, 0, 0, (u32) &D_802AD120, 0, 0x01000000, 0 };
-s32 D_802A1278[] = { 0x180000, 0x800, 1, 0x800, 0, 0, 0, 0 };
-u32 D_802A1298[] = { 0x10, 0x80, 0x10000000, (u32) &D_802AD120,
-                     (u32) func_8026A8B4, (u32) func_8026ABF4, (u32) func_8026B1EC };
-#endif
+ALSeqpConfig D_802A1298 = { 0x10, 0x80, 0x10, 0, &D_802AD120, func_8026A8B4, func_8026ABF4, func_8026B1EC };
 s32 D_802A12B4 = 2;
 s32 D_802A12B8 = 6;
 #ifdef TARGET_PC
@@ -724,11 +713,7 @@ s32 func_8026A8B4(void **oscState, f32 *initVal, u8 oscType, u8 oscRate, u8 oscD
     return deltaTime;
 }
 
-#ifdef TARGET_PC
-s16 func_8026A754(s32 arg0, s32 arg1, void *arg2, u8 *arg3, s32 arg4) {
-#else
-s16 func_8026A754(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {
-#endif
+s16 func_8026A754(s32 arg0, s32 arg1, void *arg2, void *arg3, s32 arg4) {
     s16 temp_v0;
     s16 temp_v0_2;
     s16 temp_v0_3;
@@ -737,7 +722,6 @@ s16 func_8026A754(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {
     D_802AD210 = arg3;
     D_802AD214 = arg4;
     func_802983D0(&D_802AD120, D_802AD210, D_802AD214);
-#ifdef TARGET_PC
     D_802A1278.sched = arg2;
     D_802A1254.fxType = 6;
     D_802A1254.params = D_802A12C8;
@@ -745,15 +729,6 @@ s16 func_8026A754(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {
     D_802A1278.id = arg1;
     D_802A1278.outputRate = D_802A1250;
     temp_v0_3 = func_8026B9CC(&D_802A1254, &D_802A1278);
-#else
-    M2C_FIELD(D_802A1278, s32 *, 0x14) = arg2;
-    M2C_FIELD(D_802A1254, s8 *, 0x1C) = 6;
-    M2C_FIELD(D_802A1254, M2C_UNK **, 0x20) = D_802A12C8;
-    M2C_FIELD(D_802A1278, s32 *, 0x18) = arg0;
-    M2C_FIELD(D_802A1278, s32 *, 0x1C) = arg1;
-    M2C_FIELD(D_802A1278, s32 *, 0x10) = (s32) D_802A1250;
-    temp_v0_3 = func_8026B9CC((UnkStruct_8026B9CC_0 *) D_802A1254, (UnkStruct_8026B9CC_1 *) D_802A1278);
-#endif
     if (temp_v0_3 != 0) {
         return temp_v0_3;
     }
@@ -798,15 +773,9 @@ s16 func_8026A5BC() {
     func_8026B7A8(2);
     func_8026B7D4();
     func_802983D0(&D_802AD120, D_802AD210, D_802AD214);
-#ifdef TARGET_PC
     D_802A1278.sched = NULL;
     D_802A1278.outputRate = D_802A1250;
     temp_v0_3 = func_8026B9CC(&D_802A1254, &D_802A1278);
-#else
-    M2C_FIELD(D_802A1278, s32 *, 0x14) = 0;
-    M2C_FIELD(D_802A1278, s32 *, 0x10) = (s32) D_802A1250;
-    temp_v0_3 = func_8026B9CC((UnkStruct_8026B9CC_0 *) D_802A1254, (UnkStruct_8026B9CC_1 *) D_802A1278);
-#endif
     if (temp_v0_3 != 0) {
         return temp_v0_3;
     }
@@ -1207,89 +1176,56 @@ static s32 func_802699C8() {
     return 0;
 }
 
+void func_80269908(SndConfig *arg0) {
+    D_802A1254.maxVVoices = arg0->maxVVoices;
+    D_802A1254.maxPVoices = arg0->maxPVoices;
+    D_802A1254.maxUpdates = arg0->maxUpdates;
+    D_802A1254.fxType = arg0->fxType;
+    D_802A1254.params = (s32 *) (uintptr_t) arg0->params;
+    D_802A1298.maxVoices = arg0->seqpMaxVoices;
+    D_802A1298.maxEvents = arg0->seqpMaxEvents;
+    D_802A12B4 = arg0->unk20;
+    D_802A12B8 = arg0->unk24;
 #ifdef TARGET_PC
-/* func_80269908 and func_8026984C (nothing calls them) copy the configs
- * from and to a block of the N64's layout: its words at their offsets, the
- * reverb parameters' address at 0x14 (a 32-bit word there). */
-void func_80269908(u8 *arg0) {
-    D_802A1254.maxVVoices = M2C_FIELD(arg0, s32 *, 0);
-    D_802A1254.maxPVoices = M2C_FIELD(arg0, s32 *, 4);
-    D_802A1254.maxUpdates = M2C_FIELD(arg0, s32 *, 8);
-    D_802A1254.fxType = M2C_FIELD(arg0, u8 *, 0x10);
-    D_802A1254.params = (s32 *) (uintptr_t) M2C_FIELD(arg0, u32 *, 0x14);
-    D_802A1298.maxVoices = M2C_FIELD(arg0, s32 *, 0x18);
-    D_802A1298.maxEvents = M2C_FIELD(arg0, s32 *, 0x1C);
-    D_802A12B4 = M2C_FIELD(arg0, s32 *, 0x20);
-    D_802A12B8 = M2C_FIELD(arg0, s32 *, 0x24);
-    D_802A12C0.count = M2C_FIELD(arg0, s32 *, 0x28);
-    D_802A1278.numDMABuffers = M2C_FIELD(arg0, u16 *, 0x2C);
-    D_802A1278.dmaBufferLength = M2C_FIELD(arg0, s32 *, 0x30);
-    D_802A1278.framesPerField = M2C_FIELD(arg0, s32 *, 0x34);
-    D_802A1278.maxACMDSize = M2C_FIELD(arg0, s32 *, 0x38);
-    D_802A1250 = M2C_FIELD(arg0, s32 *, 0xC);
-}
-
-void func_8026984C(u8 *arg0) {
-    M2C_FIELD(arg0, s32 *, 0) = D_802A1254.maxVVoices;
-    M2C_FIELD(arg0, s32 *, 4) = D_802A1254.maxPVoices;
-    M2C_FIELD(arg0, s32 *, 8) = D_802A1254.maxUpdates;
-    M2C_FIELD(arg0, u8 *, 0x10) = D_802A1254.fxType;
-    M2C_FIELD(arg0, u32 *, 0x14) = (u32) (uintptr_t) D_802A1254.params;
-    M2C_FIELD(arg0, s32 *, 0x18) = D_802A1298.maxVoices;
-    M2C_FIELD(arg0, s32 *, 0x1C) = D_802A1298.maxEvents;
-    M2C_FIELD(arg0, s32 *, 0x20) = D_802A12B4;
-    M2C_FIELD(arg0, s32 *, 0x24) = D_802A12B8;
-    M2C_FIELD(arg0, s32 *, 0x28) = D_802A12C0.count;
-    M2C_FIELD(arg0, u16 *, 0x2C) = D_802A1278.numDMABuffers;
-    M2C_FIELD(arg0, s32 *, 0x30) = D_802A1278.dmaBufferLength;
-    M2C_FIELD(arg0, s32 *, 0x34) = D_802A1278.framesPerField;
-    M2C_FIELD(arg0, s32 *, 0x38) = D_802A1278.maxACMDSize;
-    M2C_FIELD(arg0, s32 *, 0xC) = D_802A1250;
-}
+    D_802A12C0.count = arg0->sndpMaxEvents;
 #else
-void func_80269908(u8 *arg0) {
-    M2C_FIELD(D_802A1254, s32 *, 0) = (s32) M2C_FIELD(arg0, s32 *, 0);
-    M2C_FIELD(D_802A1254, s32 *, 4) = (s32) M2C_FIELD(arg0, s32 *, 4);
-    M2C_FIELD(D_802A1254, s32 *, 8) = (s32) M2C_FIELD(arg0, s32 *, 8);
-    M2C_FIELD(D_802A1254, u8 *, 0x1C) = (u8) M2C_FIELD(arg0, u8 *, 0x10);
-    M2C_FIELD(D_802A1254, s32 *, 0x20) = (s32) M2C_FIELD(arg0, s32 *, 0x14);
-    M2C_FIELD(D_802A1298, s32 *, 0) = (s32) M2C_FIELD(arg0, s32 *, 0x18);
-    M2C_FIELD(D_802A1298, s32 *, 4) = (s32) M2C_FIELD(arg0, s32 *, 0x1C);
-    D_802A12B4 = M2C_FIELD(arg0, s32 *, 0x20);
-    D_802A12B8 = M2C_FIELD(arg0, s32 *, 0x24);
-    D_802A12C0[0] = M2C_FIELD(arg0, s32 *, 0x28);
-    M2C_FIELD(D_802A1278, u16 *, 0) = (u16) M2C_FIELD(arg0, u16 *, 0x2C);
-    M2C_FIELD(D_802A1278, s32 *, 4) = (s32) M2C_FIELD(arg0, s32 *, 0x30);
-    M2C_FIELD(D_802A1278, s32 *, 8) = (s32) M2C_FIELD(arg0, s32 *, 0x34);
-    M2C_FIELD(D_802A1278, s32 *, 0xC) = (s32) M2C_FIELD(arg0, s32 *, 0x38);
-    D_802A1250 = M2C_FIELD(arg0, s32 *, 0xC);
+    D_802A12C0[0] = arg0->sndpMaxEvents;
+#endif
+    D_802A1278.numDMABuffers = arg0->numDMABuffers;
+    D_802A1278.dmaBufferLength = arg0->dmaBufferLength;
+    D_802A1278.framesPerField = arg0->framesPerField;
+    D_802A1278.maxACMDSize = arg0->maxACMDSize;
+    D_802A1250 = arg0->outputRate;
 }
 
-void func_8026984C(u8 *arg0) {
-    M2C_FIELD(arg0, s32 *, 0) = (s32) M2C_FIELD(D_802A1254, s32 *, 0);
-    M2C_FIELD(arg0, s32 *, 4) = (s32) M2C_FIELD(D_802A1254, s32 *, 4);
-    M2C_FIELD(arg0, s32 *, 8) = (s32) M2C_FIELD(D_802A1254, s32 *, 8);
-    M2C_FIELD(arg0, u8 *, 0x10) = (u8) M2C_FIELD(D_802A1254, u8 *, 0x1C);
-    M2C_FIELD(arg0, s32 *, 0x14) = (s32) M2C_FIELD(D_802A1254, s32 *, 0x20);
-    M2C_FIELD(arg0, s32 *, 0x18) = (s32) M2C_FIELD(D_802A1298, s32 *, 0);
-    M2C_FIELD(arg0, s32 *, 0x1C) = (s32) M2C_FIELD(D_802A1298, s32 *, 4);
-    M2C_FIELD(arg0, s32 *, 0x20) = (s32) D_802A12B4;
-    M2C_FIELD(arg0, s32 *, 0x24) = (s32) D_802A12B8;
-    M2C_FIELD(arg0, s32 *, 0x28) = (s32) D_802A12C0[0];
-    M2C_FIELD(arg0, u16 *, 0x2C) = (u16) M2C_FIELD(D_802A1278, u16 *, 0);
-    M2C_FIELD(arg0, s32 *, 0x30) = (s32) M2C_FIELD(D_802A1278, s32 *, 4);
-    M2C_FIELD(arg0, s32 *, 0x34) = (s32) M2C_FIELD(D_802A1278, s32 *, 8);
-    M2C_FIELD(arg0, s32 *, 0x38) = (s32) M2C_FIELD(D_802A1278, s32 *, 0xC);
-    M2C_FIELD(arg0, s32 *, 0xC) = (s32) D_802A1250;
-}
+void func_8026984C(SndConfig *arg0) {
+    arg0->maxVVoices = D_802A1254.maxVVoices;
+    arg0->maxPVoices = D_802A1254.maxPVoices;
+    arg0->maxUpdates = D_802A1254.maxUpdates;
+    arg0->fxType = D_802A1254.fxType;
+    arg0->params = (uintptr_t) D_802A1254.params;
+    arg0->seqpMaxVoices = D_802A1298.maxVoices;
+    arg0->seqpMaxEvents = D_802A1298.maxEvents;
+    arg0->unk20 = D_802A12B4;
+    arg0->unk24 = D_802A12B8;
+#ifdef TARGET_PC
+    arg0->sndpMaxEvents = D_802A12C0.count;
+#else
+    arg0->sndpMaxEvents = D_802A12C0[0];
 #endif
+    arg0->numDMABuffers = D_802A1278.numDMABuffers;
+    arg0->dmaBufferLength = D_802A1278.dmaBufferLength;
+    arg0->framesPerField = D_802A1278.framesPerField;
+    arg0->maxACMDSize = D_802A1278.maxACMDSize;
+    arg0->outputRate = D_802A1250;
+}
 
 s32 func_80269840() {
     return 0x640013;
 }
 
 s32 func_80269820() {
-    SndHeap *h;
+    ALHeap *h;
     s32 used;
 
     h = &D_802AD120;
@@ -2248,11 +2184,7 @@ static void func_8026706C(s16 num, SndDef *def) {
     def->vol = 0x7FFF;
     def->pan = 0x40;
     def->prio = e->unk3;
-#ifdef TARGET_PC
     def->pitch = (f32) e->unk6 / (f32) D_802A1278.outputRate;
-#else
-    def->pitch = (f32) e->unk6 / (f32) D_802A1278[4];
-#endif
     def->script = -1;
     def->unkF = 0;
     switch (D_802AD650->magic) {

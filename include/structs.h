@@ -114,7 +114,7 @@ typedef struct UnkStructA {
 typedef struct {
     /* 0x00 */ s32 unk0;
     /* 0x04 */ s32 unk4[4];
-    /* 0x14 */ u8 unk14[0x10];
+    /* 0x14 */ s32 unk14[4];
     /* 0x24 */ s32 unk24;
     /* 0x28 */ s32 unk28;
     /* 0x2C */ s32 unk2C;
@@ -345,22 +345,40 @@ typedef struct {
     /* 0x0E */ u16 unkE;
 } UnkStruct_802ACF08;
 
+/* func_8026DCAC's result: the grid cell and the position within it */
+typedef struct {
+    /* 0x00 */ s32 i[3];
+    /* 0x0C */ f32 f[3];
+} Unk8026DCAC;
+
 /* D_800BCFE8 (6BBE0's .bss, 4 of them): a player's state, what
  * func_8025E0DC (ZeroJump 0x2D03) returns (0D_07, 10_13, 12_05, 12_06).
- * 6BBE0 reaches it by offset (port_types.h's Port_800BCFE8 on the port). */
+ * unk38 is the player's grid cell, unkA4 the last five (unk11C the
+ * newest), unk98 6BBE0's Seq (malloc'd). */
 typedef struct {
     /* 0x000 */ s32 unk0;
-    /* 0x004 */ u8 unk4[0x14];
+    /* 0x004 */ s32 unk4;
+    /* 0x008 */ s32 unk8;
+    /* 0x00C */ s32 unkC;
+    /* 0x010 */ s32 unk10;
+    /* 0x014 */ s32 unk14;
     /* 0x018 */ UnkStructA *unk18;
     /* 0x01C */ UnkStructA *unk1C;
-    /* 0x020 */ u8 unk20[0xC];
+    /* 0x020 */ Vec3f unk20;
     /* 0x02C */ Vec3f unk2C;
-    /* 0x038 */ u8 unk38[0x50];
+    /* 0x038 */ Unk8026DCAC unk38;
+    /* 0x050 */ Unk8026DCAC unk50;
+    /* 0x068 */ Vec3f unk68;
+    /* 0x074 */ f32 unk74;
+    /* 0x078 */ f32 unk78;
+    /* 0x07C */ f32 unk7C;
+    /* 0x080 */ f32 unk80;
+    /* 0x084 */ s32 unk84;
     /* 0x088 */ s32 unk88;
-    /* 0x08C */ u8 unk8C[4];
+    /* 0x08C */ s32 unk8C;
     /* 0x090 */ s32 unk90;
-    /* 0x094 */ u8 unk94[4];
-    /* 0x098 */ void *unk98; /* malloc'd (port_types.h's Port_800BCFE8_98) */
+    /* 0x094 */ s32 unk94;
+    /* 0x098 */ struct Seq *unk98;
     /* 0x09C */ UnkStruct_802ACF08 *unk9C;
     /* 0x0A0 */ union {
         s32 w;
@@ -369,7 +387,9 @@ typedef struct {
             /* (the task id's halves in the host's order) */
         } h;
     } unkA0;
-    /* 0x0A4 */ u8 unkA4[0x80];
+    /* 0x0A4 */ Unk8026DCAC unkA4[5];
+    /* 0x11C */ s32 unk11C;
+    /* 0x120 */ s32 unk120;
     /* 0x124 */ s32 unk124;
 } UnkStruct_800BCFE8; /* size 0x128 */
 

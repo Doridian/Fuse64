@@ -5,11 +5,7 @@
 
 #include "common.h"
 
-/* func_8026DCAC's result: the grid cell and the position within it */
-typedef struct {
-    /* 0x00 */ s32 i[3];
-    /* 0x0C */ f32 f[3];
-} Unk8026DCAC;
+/* (func_8026DCAC's result, Unk8026DCAC, is structs.h's) */
 
 /* A row of cells (D_800B15D8's and D_800B5F20's). */
 typedef struct {

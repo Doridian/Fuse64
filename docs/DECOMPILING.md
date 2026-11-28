@@ -161,6 +161,27 @@ line keeps the class it has, which can be bettered by hand; several are what a m
 argument), and proto_check.py checks the ones that matter where pointers
 are 8 bytes.
 
+It also counts the byte offsets left in `src/` and `include/` (m2c's
+`M2C_FIELD`, common.h's `PORT_FIELD`, `PORT_ELEM` and `PORT_AT`, their
+`#define`s aside), per file, every run; `--check` fails if the total is
+above `OFFSET_BASELINE` in the script (1106 on 2026-11-28, from 3163:
+6BBE0's 2057 are fields now), and says to lower it when it is below, so
+that no file's count can rise. A file's offsets go by giving its
+objects their struct types: the base's variable or parameter typed (an
+`f32 *`, `u8 *` or `s32 *` that holds an object), each offset the field
+at it (added to the one definition where it was a pad), a different
+type at the same offset a cast on the value where that gives the same
+code (`switch ((u32) p->unk14)`), and a register-family local that
+holds several objects (m2c merges them, and the frame keeps one slot)
+the majority's type, the others through casts. 6BBE0's typing changed
+its code in a few places, each fixed in C: an `s32` field for unk94
+(`= -1` shares its constant with a later compare; the `u32` switches are
+`(u32)` casts), the operand order of two compares (typed, the
+other operand was loaded first),
+one local for func_8025DC60's two objects (a second moves the frame),
+and an unsigned read of unk4 twice as `*(u32 *) &p->unk4` (a cast on an
+`s32` read is merged with the others).
+
 The overlays' shared structures are in `src/overlays/common/types.h`,
 each under the name the first overlay that has it gave it (its address
 there), with a comment saying which overlays use it: the handler's state
@@ -229,7 +250,9 @@ sound and its count; five overlays' views), with 48300's `Rect40` a
 model object (`UnkStructA_40`); 0x1834's return and 0x1836's list are
 pool objects (`UnkStructA`, 10_01..06's views gone); `UnkStruct_800BCFE8`,
 a player's state (6BBE0's D_800BCFE8 entry, what func_8025E0DC, ZeroJump
-0x2D03, returns; 0D_07's, 10_13's, 12_05's and 12_06's views); every
+0x2D03, returns; 0D_07's, 10_13's, 12_05's and 12_06's views; every
+field typed from 6BBE0's offsets, its grid cells grid.h's
+`Unk8026DCAC`, now structs.h's, and unk98 6BBE0's `Seq`); every
 overlay's and 87730's, 9BFD0's and B11F0's copy of the display-list
 command is `Gfx_80225840`, and the draw callbacks (func_8026D4B0, 0x1510,
 and func_8022A328) take the model object 426E0's func_802289C0 calls

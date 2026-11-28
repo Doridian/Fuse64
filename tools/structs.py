@@ -620,6 +620,35 @@ def allowed_e(func, role):
     return next((why for (f, r), why in ALLOW_E.items() if f == func and (r is None or r == role)), None)
 
 
+OFFSET_RE = re.compile(r"\b(M2C_FIELD|PORT_FIELD|PORT_ELEM|PORT_AT)\(")
+# byte-offset accesses (m2c's M2C_FIELD, common.h's PORT_FIELD, PORT_ELEM and
+# PORT_AT) left in src/ and include/: --check fails if the total rises above
+# this (CLAUDE.md, "Everything typed, every field a field"); lower it as
+# they go
+OFFSET_BASELINE = 1106
+
+
+def offset_counts():
+    """{file: byte-offset macro uses} (their #define lines aside)"""
+    out = {}
+    for top in ("src", "include"):
+        for d, _, fs in os.walk(os.path.join(ROOT, top)):
+            rel = os.path.relpath(d, ROOT) + "/"
+            if rel.startswith(SKIP_DIRS):
+                continue
+            for f in fs:
+                if not f.endswith((".c", ".h")):
+                    continue
+                n = 0
+                for line in open(os.path.join(d, f), errors="replace"):
+                    if line.lstrip().startswith("#define"):
+                        continue
+                    n += len(OFFSET_RE.findall(line))
+                if n:
+                    out[os.path.join(rel, f)] = n
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("files", nargs="*")
@@ -779,7 +808,18 @@ def main():
         print("  resolved (remove its line, or --update-allow): %s %s" % k)
     for k in bad_cls:
         print("  unknown class %r: %s %s" % ((allow[k][0],) + k))
-    if a.check and (dup_a or conf_c or open_b or open_d or open_e or new_e or gone_e or bad_cls):
+    offs = offset_counts()
+    total = sum(offs.values())
+    print("\nbyte-offset accesses (M2C_FIELD, PORT_FIELD, PORT_ELEM, PORT_AT): %d (baseline %d)"
+          % (total, OFFSET_BASELINE))
+    for f, n in sorted(offs.items(), key=lambda kv: (-kv[1], kv[0])):
+        print("  %5d %s" % (n, f))
+    if total > OFFSET_BASELINE:
+        print("  more than the baseline: type them (CLAUDE.md, \"Everything typed\")")
+    elif total < OFFSET_BASELINE:
+        print("  fewer than the baseline: lower OFFSET_BASELINE in %s to %d" % (os.path.relpath(__file__, ROOT), total))
+    if a.check and (dup_a or conf_c or open_b or open_d or open_e or new_e or gone_e or bad_cls
+                    or total > OFFSET_BASELINE):
         return 1
     return 0
 

@@ -814,14 +814,14 @@ static void func_ovl0A_04_800432F8(s32 flag) {
 #include "statics.h"
 
 void func_ovl0A_04_80043124(void) {
-    UnkStructA *self;
+    Vec3f *self;
     UnkStructA *obj;
     s32 i;
     f32 t;
 
     self = func_ovl0A_04_80045E80();
     obj = func_ovl0A_04_80045D30(0x2CF, 0x01080000, 0xD0, NULL);
-    func_ovl0A_04_80045DE0(self, obj);
+    func_ovl0A_04_80045DE0(&self->x, obj);
     obj->unk40->unk2C = 1.0f;
     obj->unk40->unk28 = 0.25f;
     obj->unk40->unk30 = obj->unk40->unk28;
@@ -838,14 +838,14 @@ void func_ovl0A_04_80043124(void) {
 }
 
 void func_ovl0A_04_80043010(void) {
-    UnkStructA *self;
+    Vec3f *self;
     UnkStructA *obj;
     s32 i;
     f32 scale;
 
     self = func_ovl0A_04_80045E80();
     obj = func_ovl0A_04_80045D30(0x2C7, 0x01080000, 0xD0, NULL);
-    func_ovl0A_04_80045DE0(self, obj);
+    func_ovl0A_04_80045DE0(&self->x, obj);
     obj->unk40->unk30 = 0.5f;
     obj->unk40->unk28 = obj->unk40->unk2C = obj->unk40->unk30;
     obj->unk40->unk36 = 0xC8;

@@ -119,7 +119,7 @@ void func_ovl0D_02_80046358(f32, f32, f32, s32 *, s32); /* 0x0D09, kept: its cal
 s32 func_ovl0D_02_80046D70(UnkStructA *, f32 *, f32 *, f32 *); /* 0x1820, kept: its callers pass f32 * (the header's PORT_IP(s32)) */
 #define ZJ_1821 func_ovl0D_02_80046D78
 void func_ovl0D_02_80046DC8(UnkStructA *, f32 *); /* 0x182B, kept: its callers pass f32 * (the header's Vec3f *) */
-void func_ovl0D_02_80046DD0(void *, UnkStructA *); /* 0x182C, kept: its callers pass Vec3f * (the header's UnkStructA *) */
+void func_ovl0D_02_80046DD0(Vec3f *, UnkStructA *); /* 0x182C, kept: its callers pass Vec3f * (the header's f32 *) */
 #define ZJ_1900 func_ovl0D_02_80046E48
 #define ZJ_1902 func_ovl0D_02_80046E58
 #define ZJ_1904 func_ovl0D_02_80046E68

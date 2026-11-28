@@ -106,7 +106,7 @@ void func_ovl14_02_8004D640(UnkStructA *obj) {
             spark = func_ovl14_02_8004F630(-1, 0x800, 0x60, NULL);
             dir.z = 10.0f;
             func_ovl14_02_8004F5A0(&dir, &pos2);
-            func_ovl14_02_8004F6E0((UnkStructA *) &D_ovl14_02_80050270, spark);
+            func_ovl14_02_8004F6E0(&D_ovl14_02_80050270, spark);
             spark->unk40->unk10 += pos2.x;
             spark->unk40->unk18 += pos2.z;
             func_ovl14_02_8004F5B8(spark, 1);

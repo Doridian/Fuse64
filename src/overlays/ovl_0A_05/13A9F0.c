@@ -416,7 +416,7 @@ void func_ovl0A_05_80047608(void) {
     func_ovl0A_05_80048D48(obj, pos);
     func_ovl0A_05_80049240(obj);
     obj = func_ovl0A_05_80048CA0(0, 0x01000000, 0xD0, NULL);
-    func_ovl0A_05_80048D50((UnkStructA *) pos, obj);
+    func_ovl0A_05_80048D50(pos, obj);
     func_ovl0A_05_80048E10();
     func_ovl0A_05_80048BC0(dst);
     dst[1] -= 60.0f;
@@ -563,7 +563,7 @@ void func_ovl0A_05_80046DFC(void) {
     D_ovl0A_05_80049950[2] = D_ovl0A_05_80049948;
     D_ovl0A_05_80049950[3] = D_ovl0A_05_8004994C;
     for (i = 0; i < 4; i++) {
-        func_ovl0A_05_80048D50((UnkStructA *) D_ovl0A_05_8004959C[i], D_ovl0A_05_80049950[i]);
+        func_ovl0A_05_80048D50(D_ovl0A_05_8004959C[i], D_ovl0A_05_80049950[i]);
     }
     func_ovl0A_05_80048DC8(func_ovl0A_05_80046A1C, NULL, 0, 0, 0x150);
 }
@@ -768,16 +768,16 @@ void func_ovl0A_05_80046248(void) {
     f32 pos[3];
     f32 t;
     f32 from[3];
-    f32 *src;
+    Vec3f *src;
     UnkStructA *obj;
     s32 i;
     f32 d;
     f32 a;
 
-    src = (f32 *)(func_ovl0A_05_80048DF0());
-    pos[0] = src[0];
-    pos[1] = src[1];
-    pos[2] = src[2];
+    src = func_ovl0A_05_80048DF0();
+    pos[0] = src->x;
+    pos[1] = src->y;
+    pos[2] = src->z;
     obj = func_ovl0A_05_80048CA0(0x1CB, 0x01480000, 0xD0, NULL);
     obj->unk40->unk30 = 0.4f;
     obj->unk40->unk28 = obj->unk40->unk30;
@@ -788,7 +788,7 @@ void func_ovl0A_05_80046248(void) {
     pos[1] += d;
     func_ovl0A_05_80049220(7, pos, 0);
     pos[1] -= d;
-    func_ovl0A_05_80048D50((UnkStructA *) from, obj);
+    func_ovl0A_05_80048D50(from, obj);
     for (i = 0; i < 30; i++) {
         t = (f32) i / 30.0f;
         a = (1.0f - t) * 191.25f;
@@ -959,7 +959,7 @@ void func_ovl0A_05_800459C8(void) {
             a[1] = b[1] += 60.0f;
             a[0] = b[0] += 150.0f * s;
             func_ovl0A_05_800458DC(objs[i], b, a);
-            func_ovl0A_05_80048D50((UnkStructA *) b, objs[i]);
+            func_ovl0A_05_80048D50(b, objs[i]);
             s *= -1.0f;
             objs[i]->unk40->unk36--;
             if (objs[i]->unk40->unk36 < 0) {
@@ -1412,7 +1412,7 @@ void func_ovl0A_05_800438A0(void) {
     s32 *flag;
     f32 cx;
 
-    flag = (s32 *)(func_ovl0A_05_80048DF0());
+    flag = func_ovl0A_05_80048DF0();
     x = 200.0f;
     y = 55.0f;
     D_ovl0A_05_8004990C->unkC &= ~1;

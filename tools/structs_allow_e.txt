@@ -87,7 +87,7 @@ func_80232AC8	param 0	int-pointer	us,eu,jp	UnkStructA* | int
 func_80232AC8	param 1	int-pointer	us,eu,jp	UnkStructA* | int
 func_80232AC8	ret	void-read-v0	us,eu,jp	int | void
 func_80232B04	param 2	int-pointer	us,eu,jp	Step3C* | void*
-func_80232BA0	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | float* | void*
+func_80232BA0	param 0	vec3f-f32	us,eu,jp	Vec3f* | float*
 func_80232D18	count	count	us,eu,jp	2 | 3
 func_80232D18	param 0	int-pointer	us,eu,jp	UnkStructA* | int
 func_80233C80	param 0	vec3f-f32	us,eu,jp	Vec3f* | float*
@@ -162,7 +162,7 @@ func_80271BB8	param 0	narrow-int	us,eu,jp	int | short
 func_80271BB8	ret	void-read-v0	us,eu,jp	int | void
 func_80271F74	param 0	int-pointer	us,eu,jp	int | int*
 func_80271F74	ret	void-read-v0	us,eu,jp	int | void
-func_802734BC	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | unsigned char* | void*
+func_802734BC	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | unsigned char*
 func_802741D8	ret	void-read-v0	us,eu,jp	int | void
 func_80274F64	param 0	narrow-int	us,eu,jp	int | short
 func_80274F64	ret	narrow-int	us,eu,jp	int | short

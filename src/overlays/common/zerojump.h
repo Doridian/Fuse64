@@ -713,11 +713,11 @@ UnkStructA *ZJ_1823(UnkStructA *, s32);
 #ifdef ZJ_182B
 void ZJ_182B(UnkStructA *, Vec3f *);
 #endif
-/* 0x182C: func_80232BA0 (48600); the overlays' view: UnkStructA * for parameter 0's u8 *;
- * UnkStructA * for parameter 1's u8 *
- * (definition: void func_80232BA0(u8 *arg0, u8 *arg1)) */
+/* 0x182C: func_80232BA0 (48600): the position parameter 0 points to into parameter 1's
+ * unk40 (overlays whose positions are Vec3fs keep their own declaration)
+ * (definition: void func_80232BA0(f32 *arg0, UnkStructA *arg1)) */
 #ifdef ZJ_182C
-void ZJ_182C(UnkStructA *, UnkStructA *);
+void ZJ_182C(f32 *arg0, UnkStructA *arg1);
 #endif
 /* 0x182D: func_8022FEA0 (48600) */
 #ifdef ZJ_182D

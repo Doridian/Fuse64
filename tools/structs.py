@@ -625,11 +625,22 @@ OFFSET_RE = re.compile(r"\b(M2C_FIELD|PORT_FIELD|PORT_ELEM|PORT_AT)\(")
 # PORT_AT) left in src/ and include/: --check fails if the total rises above
 # this (CLAUDE.md, "Everything typed, every field a field"); lower it as
 # they go
-OFFSET_BASELINE = 189
+OFFSET_BASELINE = 183
 
 
-def offset_counts():
-    """{file: byte-offset macro uses} (their #define lines aside)"""
+# pointer casts that stand in for a type: an object cast to (u8 *), (s16 *),
+# (f32 *), (void *) and the like (a cast's operand follows it, so a
+# prototype's `(void *)` parameter doesn't count).  What's left is mostly
+# genuine: an integer passed as a task's word (ZeroJump 0x1900's void *), a
+# float's bits, osVirtualToPhysical's argument, a `/* fake: */` that matches.
+# --check fails above CAST_BASELINE, like the offsets; lower it as they go
+CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);]")
+CAST_BASELINE = 496
+
+
+def macro_counts(regex, skip_comments=False):
+    """{file: matches of regex} in src/ and include/ (#define lines aside, and
+    comment lines with skip_comments)"""
     out = {}
     for top in ("src", "include"):
         for d, _, fs in os.walk(os.path.join(ROOT, top)):
@@ -641,12 +652,23 @@ def offset_counts():
                     continue
                 n = 0
                 for line in open(os.path.join(d, f), errors="replace"):
-                    if line.lstrip().startswith("#define"):
+                    t = line.lstrip()
+                    if t.startswith("#define") or (skip_comments and t.startswith(("//", "/*", "*"))):
                         continue
-                    n += len(OFFSET_RE.findall(line))
+                    n += len(regex.findall(line))
                 if n:
                     out[os.path.join(rel, f)] = n
     return out
+
+
+def offset_counts():
+    """{file: byte-offset macro uses} (their #define lines aside)"""
+    return macro_counts(OFFSET_RE)
+
+
+def cast_counts():
+    """{file: pointer casts} (#define and comment lines aside)"""
+    return macro_counts(CAST_RE, skip_comments=True)
 
 
 def main():
@@ -818,8 +840,18 @@ def main():
         print("  more than the baseline: type them (CLAUDE.md, \"Everything typed\")")
     elif total < OFFSET_BASELINE:
         print("  fewer than the baseline: lower OFFSET_BASELINE in %s to %d" % (os.path.relpath(__file__, ROOT), total))
+    casts = cast_counts()
+    ctotal = sum(casts.values())
+    print("\npointer casts ((u8 *), (s16 *), (s32 *), (f32 *), (void *), ...): %d (baseline %d)"
+          % (ctotal, CAST_BASELINE))
+    for f, n in sorted(casts.items(), key=lambda kv: (-kv[1], kv[0])):
+        print("  %5d %s" % (n, f))
+    if ctotal > CAST_BASELINE:
+        print("  more than the baseline: give the objects their types (CLAUDE.md, \"Everything typed\")")
+    elif ctotal < CAST_BASELINE:
+        print("  fewer than the baseline: lower CAST_BASELINE in %s to %d" % (os.path.relpath(__file__, ROOT), ctotal))
     if a.check and (dup_a or conf_c or open_b or open_d or open_e or new_e or gone_e or bad_cls
-                    or total > OFFSET_BASELINE):
+                    or total > OFFSET_BASELINE or ctotal > CAST_BASELINE):
         return 1
     return 0
 

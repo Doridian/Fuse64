@@ -3148,7 +3148,7 @@ s32 func_80270438(u8 *arg0, s32 *arg1) {
 
     e = func_802703B4((UnkStructA *) arg0);
     if (e->unk10 & 0x100) {
-        func_80232A34((u8 *) e->obj, 0x90);
+        func_80232A34(e->obj, 0x90);
     }
     func_8027036C(&e->unk64, 0x10);
     func_80270354(&e->unk64, 0x200);

@@ -34,7 +34,7 @@ typedef struct {
 /* 99F40.c's blocks of cells, which follow D_800B15D8 on the N64 */
 typedef struct {
     /* 0x00 */ s32 unk0;
-    /* 0x04 */ u8 *unk4;
+    /* 0x04 */ u8 *unk4; /* the resource's bytes, read as a stream */
     /* 0x08 */ s32 unk8;
     /* 0x0C */ s32 unkC;
     /* 0x10 */ UnkCell_800B15D8 unk10[24];

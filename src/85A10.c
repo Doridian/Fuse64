@@ -161,7 +161,7 @@ u32 D_802AF958;
 u32 D_802AF95C;
 OSIoMesg D_802AF960[0x18];
 UnkStruct_802AD868 D_802AFBA0;
-void *D_802AFBB8[0x18];
+OSMesg D_802AFBB8[0x18];
 
 static void func_8026B584(void *arg);
 static PORT_IP(s32) func_8026B804(s32 addr, s32 len, void *state);

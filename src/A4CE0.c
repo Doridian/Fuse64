@@ -75,10 +75,10 @@ PORT_FIXED UnkStruct_800BC770 D_800BC770[16];
 #define SPAWN1(n, k, x, y, z) { s32 kind; f32 px, py, pz; s32 pad[2]; f32 pos[3]; s32 pad2; if (pos == (f32 *) (n * n) || n == 5) {} func_8028A978(); kind = k; px = x; py = y; pz = z; pos[0] = px; pos[1] = py; pos[2] = pz; func_8028A5C4(func_8028A690(kind), kind, pos, 0, 1); do {} while (0); }
 #define SPAWN(k, x, y, z) { s32 kind; f32 px, py, pz; s32 pad[3]; f32 pos[3]; func_8028A978(); kind = k; px = x; py = y; pz = z; pos[0] = px; pos[1] = py; pos[2] = pz; func_8028A5C4(func_8028A690(kind), kind, pos, 0, 1); do {} while (0); }
 
-static s32 func_8028A5C4(s32 slot, s32 kind, f32 *pos, PORT_IP(s32) arg4, s32 arg3);
+static s32 func_8028A5C4(s32 slot, s32 kind, f32 *pos, UnkStructA *arg4, s32 arg3);
 static s32 func_8028A690(s32 kind);
-PORT_RET(void, s32) func_8028A7CC(s32 kind, f32 *pos, PORT_IP(s32) arg2);
-PORT_RET(void, s32) func_8028A81C(s32 kind, f32 x, f32 y, f32 z, PORT_IP(s32) arg4);
+PORT_RET(void, s32) func_8028A7CC(s32 kind, f32 *pos, UnkStructA *arg2);
+PORT_RET(void, s32) func_8028A81C(s32 kind, f32 x, f32 y, f32 z, UnkStructA *arg4);
 void func_8028A87C(void);
 static void func_8028A978();
 static void func_8028A980(UnkStructA *m, f32 d);
@@ -147,7 +147,7 @@ void func_8028A8A4(void) {
         D_800BC528[i].unk10 = 0.0f;
         D_800BC528[i].unk14 = 0.0f;
         D_800BC528[i].unk18 = 0.0f;
-        D_800BC528[i].unk1C = 0;
+        D_800BC528[i].unk1C = NULL;
         D_800BC528[i].unk20 = NULL;
     }
     D_800BC768 = 0;
@@ -160,7 +160,7 @@ void func_8028A87C(void) {
     func_80297D30(0x26, D_802A1CE4);
 }
 
-PORT_RET(void, s32) func_8028A81C(s32 kind, f32 x, f32 y, f32 z, PORT_IP(s32) arg4) {
+PORT_RET(void, s32) func_8028A81C(s32 kind, f32 x, f32 y, f32 z, UnkStructA *arg4) {
     f32 pos[3];
 
     pos[0] = x;
@@ -169,7 +169,7 @@ PORT_RET(void, s32) func_8028A81C(s32 kind, f32 x, f32 y, f32 z, PORT_IP(s32) ar
     PORT_V0(func_8028A5C4(func_8028A690(kind), kind, pos, arg4, 0));
 PORT_ONLY(return (s32)port_v0;) }
 
-PORT_RET(void, s32) func_8028A7CC(s32 kind, f32 *pos, PORT_IP(s32) arg2) {
+PORT_RET(void, s32) func_8028A7CC(s32 kind, f32 *pos, UnkStructA *arg2) {
     PORT_V0(func_8028A5C4(func_8028A690(kind), kind, pos, arg2, 0));
 PORT_ONLY(return (s32)port_v0;) }
 
@@ -200,7 +200,7 @@ s32 func_8028A4E0(s32 arg0) {
     return 1;
 }
 
-static s32 func_8028A5C4(s32 slot, s32 kind, f32 *pos, PORT_IP(s32) arg4, s32 arg3) {
+static s32 func_8028A5C4(s32 slot, s32 kind, f32 *pos, UnkStructA *arg4, s32 arg3) {
     UnkStruct_800BC528 *e;
 
     if (slot == -1) {
@@ -271,12 +271,12 @@ static void func_8028A9D4(UnkStructA **out, s32 kind, UnkStruct_800BC528 *e, s32
     UnkStructA *m;
 
     if (mode == 0) {
-        *out = func_80230E6C(kind, e->unk1C);
+        *out = func_80230E6C(kind, (PORT_IP(s32)) e->unk1C);
     } else if (mode == 1) {
-        *out = m = func_80230CB4(kind, -1, 0, 0x20, PORT_PTR(e->unk1C));
+        *out = m = func_80230CB4(kind, -1, 0, 0x20, e->unk1C);
         m->unk38 = 0.0f;
     }
-    if (e->unk1C == 0) {
+    if (e->unk1C == NULL) {
         func_80231408(*out, 0x03000000);
         (*out)->unk40->unk10 = e->unk10;
         (*out)->unk40->unk14 = e->unk14;

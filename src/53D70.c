@@ -65,7 +65,7 @@ extern void *D_802A015C[];
  * EEPROM reads and writes use it too) and its buffer (one message used),
  * their status and reads, the rings of inputs */
 OSMesgQueue D_802AC3E0;
-void *D_802AC3F8[2];
+OSMesg D_802AC3F8[2];
 UnkStruct_802AC400 D_802AC400[4];
 UnkStruct_802AC410 D_802AC410[4];
 UnkStruct_802AC428 D_802AC428[4][16];

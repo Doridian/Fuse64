@@ -231,7 +231,7 @@ extern s32 *D_802A54F8;
 extern UnkChan *D_802A54FC;
 extern UnkAnim *D_802A5500;
 extern UnkTrack *D_802A5504;
-void *func_80227678(s32);
+Gfx_80225840 *func_80227678(s32);
 void func_8026437C(Gfx_80225840 **, UnkModel *, f32, f32, f32, f32, f32, f32, f32, f32, s32);
 void guMtxCatF(f32 mf[4][4], f32 nf[4][4], f32 res[4][4]);
 void guMtxF2L(f32 mf[4][4], UnkStruct_802A53D8 *m);

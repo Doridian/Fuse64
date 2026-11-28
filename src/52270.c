@@ -15,7 +15,7 @@ typedef struct {
     /* 0x000 */ s32 unk0;
     /* 0x004 */ u16 unk4;
     /* 0x008 */ OSMesgQueue unk8;
-    /* 0x020 */ void *unk20;
+    /* 0x020 */ OSMesg unk20;
     /* 0x024 */ u8 unk24[4];
 #ifdef TARGET_PC
     /* 0x028 */ u64 unk28[PORT_SIZEOF_OSTHREAD / 8]; /* an OSThread: the host's, 8-aligned */
@@ -51,17 +51,17 @@ typedef struct {
 /* .bss (0x802A5A60-0x802AB200), in address order: IDO lays it out in the
  * order it first sees each variable */
 UnkStruct_802A5A60 D_802A5A60[8];
-void *D_802A8920;
+OSThread *D_802A8920; /* the thread that called func_8023876C (main_code's entry's) */
 s32 D_802A8924;
 s32 D_802A8928;
 s32 D_802A892C;
 s32 D_802A8930;
 s32 D_802A8934;
 OSMesgQueue D_802A8938;
-void *D_802A8950;
+OSMesg D_802A8950;
 s32 D_802A8954;
 OSMesgQueue D_802A8958;
-void *D_802A8970[16];
+OSMesg D_802A8970[16];
 /* func_8023876C passes its end (D_802AAC38's address) as the second
  * argument: written as &D_802AAC38, IDO keeps that address in a register
  * for the store that follows. */
@@ -87,7 +87,7 @@ static UnkStruct_802A5A60 *func_802382C0(u16 arg0) {
     return &D_802A5A60[i];
 }
 
-void func_8023876C(void *arg0, s32 arg1, s32 arg2) {
+void func_8023876C(OSThread *arg0, s32 arg1, s32 arg2) {
     s32 i;
     UnkStruct_802A5A60 *p;
     s32 mode;

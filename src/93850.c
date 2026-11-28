@@ -40,7 +40,7 @@ void func_80277D60(s32, s32);
 void *malloc(s32);
 void free(void *);
 UnkStructA *func_802443F4(s32);
-PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
+PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, UnkStructA *);
 PORT_RET(void, s32) func_8029217C(UnkStructA *, s32, f32, void (*)());
 
 void func_802797BC(UnkStructA *arg0, UnkStruct_800BB4A8 *arg1);

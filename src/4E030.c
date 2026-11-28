@@ -24,8 +24,8 @@ void func_80239094(void);
 PORT_IP(s32) func_802391F0(void);
 PORT_RET(void, s32) func_8027B7C4(s32, f32, f32, f32);
 PORT_RET(void, s32) func_8027BA80(s32, f32, f32, f32, s32, s32);
-PORT_RET(void, s32) func_8028A7CC(s32, f32 *, PORT_IP(s32));
-PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
+PORT_RET(void, s32) func_8028A7CC(s32, f32 *, UnkStructA *);
+PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, UnkStructA *);
 void func_80297D00(s32);
 void func_80297D20(void);
 f32 fcos(f32);
@@ -53,7 +53,7 @@ s32 func_80234528(f32 arg0, f32 arg1);
 /* The object's .bss: IDO puts the array 8-aligned, past a 4-byte gap */
 s32 D_802A5A30;
 UnkStructA_40 *D_802A5A38[4];
-void *D_802A5A48;
+struct UnkModel *D_802A5A48;
 extern s32 D_802AC5CC;
 
 /* The object's .data: the table it passes func_80297D30, then a flag */

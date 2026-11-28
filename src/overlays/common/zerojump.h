@@ -1175,13 +1175,13 @@ void ZJ_250D(s32 arg0, u8 *arg1, s32 arg2);
 #endif
 /* 0x2600: func_8028A81C (A4CE0) */
 #ifdef ZJ_2600
-PORT_RET(void, s32) ZJ_2600(s32 kind, f32 x, f32 y, f32 z, PORT_IP(s32) arg4);
+PORT_RET(void, s32) ZJ_2600(s32 kind, f32 x, f32 y, f32 z, UnkStructA *arg4);
 #endif
 /* 0x2601: func_8028A7CC (A4CE0); returns s32, as the overlays' callers read it (the
  * definition's is PORT_RET(void, s32))
- * (definition: PORT_RET(void, s32) func_8028A7CC(s32 kind, f32 *pos, PORT_IP(s32) arg2)) */
+ * (definition: PORT_RET(void, s32) func_8028A7CC(s32 kind, f32 *pos, UnkStructA *arg2)) */
 #ifdef ZJ_2601
-s32 ZJ_2601(s32 kind, f32 *pos, PORT_IP(s32) arg2);
+s32 ZJ_2601(s32 kind, f32 *pos, UnkStructA *arg2);
 #endif
 /* 0x2602: func_8028A4E0 (A4CE0) */
 #ifdef ZJ_2602

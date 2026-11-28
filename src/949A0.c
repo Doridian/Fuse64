@@ -33,7 +33,7 @@ void func_80277DA8(s16, s32);
 UnkStructA *func_802443F4(s32);
 UnkStruct_800BB4A8 *func_8027AA74(s16, f32, f32, f32, s32, s32, s32);
 void func_8027A950(void);
-PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
+PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, UnkStructA *);
 
 #ifdef TARGET_PC
 /* the list's head is D_800BB4A0[0]'s link (its own name on the N64) */

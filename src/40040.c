@@ -22,7 +22,7 @@
 #include "78CA0.h"
 #include "AD5B0.h"
 
-PORT_UP(u32) func_80227678(s32);
+Gfx_80225840 *func_80227678(s32);
 PORT_RET(void, s32) func_80238A10(void (*)(void), PORT_IP(s32), void *, s32, s32);
 void func_8025E1D4(Gfx_80225840 **);
 void func_80297D20(void);
@@ -56,7 +56,7 @@ void func_80225840(PORT_RET(s32, void *) arg0) {
     Gfx_80225840 *gfx;
     s32 sp3C;
     void *stack;
-    PORT_UP(u32) dl;
+    Gfx_80225840 *dl;
 
     count = 8;
     func_80297D20();
@@ -124,7 +124,7 @@ void func_80225840(PORT_RET(s32, void *) arg0) {
             /* gSPDisplayList(gfx++, dl) */
             Gfx_80225840 *g = gfx++;
 
-            g->w1 = dl;
+            g->w1 = (PORT_UP(u32)) dl;
             g->w0 = 0x06000000;
         }
         func_8025E1D4(&gfx);

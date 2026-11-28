@@ -23,7 +23,7 @@ typedef struct {
     /* 0x08 */ UnkStruct_8029F800 l[2];
 } UnkStruct_8029F7F8; /* size 0x28 */
 
-void *func_80227678(s32);
+Gfx_80225840 *func_80227678(s32);
 void guPerspective(UnkStruct_802A53D8 *, u16 *, f32, f32, f32, f32, f32);
 void guLookAt(UnkStruct_802A53D8 *, f32, f32, f32, f32, f32, f32, f32, f32, f32);
 void guMtxL2F(void *, UnkStruct_802A53D8 *);

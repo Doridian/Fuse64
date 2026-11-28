@@ -59,7 +59,7 @@ typedef struct UnkStructA_40 {
  * (func_8022A6C4's); 5E3F0's entry -1 reaches [2] under TARGET_PC. */
 typedef struct {
     /* 0x00 */ UnkStructA_40 *unk0;
-    /* 0x04 */ void *unk4;
+    /* 0x04 */ struct UnkModel *unk4;
     /* 0x08 */ s32 unk8;
 } UnkStruct_800AED78; /* size 0xC */
 
@@ -233,7 +233,7 @@ typedef struct {
  * returns): its pixels, their width and height, the model object that
  * draws it. */
 typedef struct {
-    /* 0x000 */ void *unk0;
+    /* 0x000 */ void *unk0; /* [0..3] 16-bit pixels, [4] a whole picture (B11F0's UnkStruct_80296D4C) */
     /* 0x004 */ s32 unk4;
     /* 0x008 */ s32 unk8;
     /* 0x00C */ UnkStructA_40 *unkC;
@@ -302,7 +302,7 @@ typedef struct {
     /* 0x10 */ f32 unk10;
     /* 0x14 */ f32 unk14;
     /* 0x18 */ f32 unk18;
-    /* 0x1C */ PORT_IP(s32) unk1C;
+    /* 0x1C */ UnkStructA *unk1C; /* the object it follows, or NULL */
     /* 0x20 */ UnkStructA *unk20;
 } UnkStruct_800BC528; /* size 0x24 */
 

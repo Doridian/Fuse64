@@ -207,8 +207,8 @@ void func_8027F820(void *);
 void func_8027F858(PORT_IP(s32), s32);
 UnkStruct_80288040 *func_802867E4(s32, f32, f32, f32);
 PORT_RET(s32, void) func_80287008(s32, s32, s32);
-s32 func_8028A7CC(s32, f32 *, PORT_IP(s32));
-PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
+s32 func_8028A7CC(s32, f32 *, UnkStructA *);
+PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, UnkStructA *);
 void func_80291944(UnkStructA *, s32, f32);
 void func_80297D30(s32, void *);
 void * malloc(s32);
@@ -3160,7 +3160,7 @@ void func_8024946C(s32 arg0, s32 arg1) {
         pos[1] = 80.0f;
         pos[2] = 0.0f;
         if (D_802AC8E8[arg0] == -1) {
-            D_802AC8E8[arg0] = func_8028A7CC(5, pos, (PORT_IP(s32))o);
+            D_802AC8E8[arg0] = func_8028A7CC(5, pos, o);
         }
         func_8022979C(o->unk40, 4, 12);
         func_8022979C(o->unk40, 5, 13);

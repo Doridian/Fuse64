@@ -106,8 +106,8 @@ void *D_8029F7C8[] = { func_802276FC, func_802276E0, func_802276D4, func_802276C
  * variables of the file's own .bss (func_80226D80), not between externs. */
 OSMesgQueue D_802A5330;
 OSMesgQueue D_802A5348;
-void *D_802A5360;
-void *D_802A5364;
+OSMesg D_802A5360;
+OSMesg D_802A5364;
 s32 D_802A5368;
 u8 D_802A536C[4];
 s32 D_802A5370[4];
@@ -119,7 +119,7 @@ s32 D_802A5394;
 PORT_IP(s32) D_802A5398; /* (a message: a pointer's size) */
 u8 D_802A539C[4];
 OSMesgQueue D_802A53A0;
-void *D_802A53B8;
+OSMesg D_802A53B8;
 s32 D_802A53BC;
 s32 D_802A53C0;
 s32 D_802A53C4;
@@ -171,14 +171,14 @@ s32 func_8022769C(s32 i) {
     return D_802A5370[i];
 }
 
-void *func_80227678(s32 n) {
+Gfx_80225840 *func_80227678(s32 n) {
 #ifdef TARGET_PC
     if (D_802A538C == NULL) {
         /* before the first frame (426E0.c's func_802290CC, which drops
          * them): the N64 computes the area's address through NULL, a
          * number nothing uses; the same number, without host arithmetic
          * on NULL (docs/PORT.md, "The scattered layout") */
-        return (void *) (uintptr_t) (0x10000 + n * 0x5000);
+        return (Gfx_80225840 *) (uintptr_t) (0x10000 + n * 0x5000);
     }
 #endif
     return D_802A538C->unk10000[n];

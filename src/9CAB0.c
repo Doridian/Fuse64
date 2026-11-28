@@ -936,7 +936,7 @@ static s32 func_80285658(UnkStruct_800BA900 *arg0, UnkStruct_800BB340 *arg1) {
     a->unk40 = 0;
     func_80231408(a->unk0, func_80282524(a));
     arg0->unk0 = 1;
-    arg0->unk14.unk8C = (PORT_IP(s32)) arg1;
+    arg0->unk14.unk8C = arg1;
     a->unk0->unkC = 0x26E57;
     if (D_800BA8E8[a->unk84].unk0 == 0x1C) {
         a->unk0->unkC |= 8;
@@ -2323,7 +2323,7 @@ static void func_80282598(UnkStruct_800BB340 *arg0, s32 arg1) {
     func_80282588();
     obj = arg0->unk10;
     obj->unk0 = 2;
-    obj->unk14.unk8C = 0;
+    obj->unk14.unk8C = NULL;
     act = &obj->unk14;
     if (((u8) (obj->unk14.unk7A & 0xF)) == 1) {
         if (act->unk79 != -1) {
@@ -2487,7 +2487,7 @@ static void func_80282340(UnkStruct_800BA900 *arg0) {
     arg0->unk14.unk88 = 0;
     arg0->unk0 = 0;
     arg0->unk4 = 0;
-    arg0->unk14.unk8C = 0;
+    arg0->unk14.unk8C = NULL;
     arg0->unk14.unk34 = 0.0f;
     arg0->unk14.unk38 = 0.0f;
     arg0->unk8.x = 0.0f;

@@ -95,6 +95,9 @@ ALLOW_D = [
     (("UnkStruct_802B01B8", "UnkStruct_ovl0E_01_80046D20"),
      "four halfwords: 97610's D_802B01B8[3] (unk0 an id func_8026CCBC takes), types.h's a 0E/17 "
      "task's argument (a tile)"),
+    (("UnkStruct_800BCDE8", "UnkStruct_802B0320"),
+     "a word and a model object: 87730's D_800BCDE8 a loaded resource's id and the object made from it, "
+     "AFBF0's D_802B0320 a text slot (9A5F0's) and the object drawing it"),
 ]
 
 
@@ -636,7 +639,7 @@ OFFSET_BASELINE = 0
 # float's bits, osVirtualToPhysical's argument, a `/* fake: */` that matches.
 # --check fails above CAST_BASELINE, like the offsets; lower it as they go
 CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);]")
-CAST_BASELINE = 229
+CAST_BASELINE = 228
 
 
 def macro_counts(regex):

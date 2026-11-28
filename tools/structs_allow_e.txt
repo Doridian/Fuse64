@@ -28,7 +28,6 @@ func_80001488	param 1	m2c-placeholder	us,eu,jp	OSScClient* | void*
 func_80225B90	count	count	us,eu,jp	0 | 1
 func_80225B90	ret	int-sign	us,eu,jp	int | unsigned int
 func_802268F4	count	count	us,eu,jp	0 | 1
-func_80227678	ret	int-pointer	us,eu,jp	unsigned int | void*
 func_80227BAC	param 0	narrow-int	us,eu,jp	int | signed char
 func_80227BAC	param 1	narrow-int	us,eu,jp	int | signed char
 func_80227BAC	param 2	narrow-int	us,eu,jp	int | signed char
@@ -204,7 +203,6 @@ func_80287440	ret	void-read-v0	us,eu,jp	int | void
 func_8028A060	count	count	us,eu,jp	0 | 1
 func_8028A060	ret	m2c-placeholder	us,eu,jp	int* | int[4]* | void*
 func_8028A7CC	ret	void-read-v0	us,eu,jp	int | void
-func_8028A81C	param 4	int-pointer	us,eu,jp	UnkStructA* | int
 func_8028A81C	ret	void-read-v0	us,eu,jp	int | void
 func_8028E8E0	ret	void-read-v0	us,eu,jp	int | void
 func_802909FC	param 1	callback	us,eu,jp	int (*)(int) | void (*)()

@@ -2372,9 +2372,10 @@ same build-port32 build-port64`; "The matrix").
   objects, 8A7A0's slots); a name past the work area that grows is an
   object of its own (`D_8014C8D0`'s frames). A size the C allocates by an
   N64 literal is `PORT_HOST(n, sizeof(T))` (the libaudio players), a
-  stride `PORT_HOST(0xC8, sizeof(UnkStruct_800AEDF0))`, a display list's byte
-  area `PORT_GFX_BYTES(n)` (412F0's areas the models' lists are built in:
-  the host's commands are 16 bytes), the audio heap twice its size
+  stride `PORT_HOST(0xC8, sizeof(UnkStruct_800AEDF0))`, a display list's
+  area as commands (412F0's areas the models' lists are built in,
+  `Gfx_80225840 [0x5000 / 8]`: the host's commands are 16 bytes;
+  `PORT_GFX_BYTES(n)` for one kept as bytes), the audio heap twice its size
   (`port_audio_heap`), gmalloc's sbrk arena too (40300.c's limit
   `PORT_SBRK_SIZE`, 2 MiB from 0x80300000 in `port_rdram`: with the
   N64's 1 MiB the credits' shots 116:28 and 126:30 ran out of it, where

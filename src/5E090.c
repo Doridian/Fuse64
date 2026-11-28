@@ -68,7 +68,7 @@ void func_80243A30(void) {
 }
 
 void func_80243A50(s32 arg0, f32 arg1, f32 arg2, f32 arg3, s32 arg4, s16 arg5) {
-    void *temp = func_8026CE28(arg0);
+    struct UnkModel *temp = func_8026CE28(arg0);
 
     D_800AED78[D_802AC884].unk4 = temp;
     D_800AED78[D_802AC884].unk0 = func_8022A6C4(temp, arg4);

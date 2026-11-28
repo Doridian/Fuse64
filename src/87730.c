@@ -8,7 +8,7 @@
 
 typedef struct {
     /* 0x00 */ s32 unk0;
-    /* 0x04 */ void *unk4;
+    /* 0x04 */ UnkStructA_40 *unk4;
 } UnkStruct_800BCDE8; /* size 0x8 */
 
 #include "gfx.h"
@@ -32,7 +32,7 @@ void func_80229F74(void *, s32);
 s32 func_80229C90(void *, s32, s16, s16, s16, s16);
 void func_8022979C(void *, s32, s32);
 
-void *D_802A13E0 = NULL;
+struct UnkModel *D_802A13E0 = NULL;
 /* ZeroJump module 21's table (func_8026CF30); the zeros end it, as in
    87190's */
 void *D_802A13E4[] = {

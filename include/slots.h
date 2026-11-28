@@ -61,7 +61,7 @@ typedef struct {
     /* 0x80 */ s32 unk80;
     /* 0x84 */ s32 unk84;
     /* 0x88 */ s16 unk88;
-    /* 0x8C */ PORT_IP(s32) unk8C; /* its task (D_800BB340[i]), written only */
+    /* 0x8C */ struct UnkStruct_800BB340 *unk8C; /* its task (D_800BB340[i]), written only */
 } UnkStruct_80288040; /* size 0x90 */
 
 typedef struct {
@@ -76,7 +76,7 @@ typedef struct {
     /* 0x14 */ UnkStruct_80288040 unk14;
 } UnkStruct_800BA900; /* size 0xA4 */
 
-typedef struct {
+typedef struct UnkStruct_800BB340 {
     /* 0x00 */ s32 unk0;
     /* 0x04 */ s32 unk4;
     /* 0x08 */ s32 unk8;

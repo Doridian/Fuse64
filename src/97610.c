@@ -39,7 +39,7 @@ PORT_RET(s32, u8) func_8026DC74(s32);
 /* A4CE0's func_8028A7CC returns nothing, but here it was called as an
  * int function (undeclared, most likely): with void, func_8027DFAC's first
  * loop counts in v0 instead of v1. */
-s32 func_8028A7CC(s32, f32 *, PORT_IP(s32));
+s32 func_8028A7CC(s32, f32 *, UnkStructA *);
 
 PORT_FIXED UnkStruct_80090440 D_80090440[50];
 #ifdef TARGET_PC
@@ -62,12 +62,12 @@ UnkStruct_802B0190 D_802B0190[3];
 UnkStruct_802B01B8 D_802B01B8[3];
 UnkStructA *D_802B01D0;
 s32 D_802B01D4;
-void *D_802B01D8;
-void *D_802B01DC;
-void *D_802B01E0;
-void *D_802B01E4;
-void *D_802B01E8;
-void *D_802B01EC;
+struct UnkModel *D_802B01D8;
+struct UnkModel *D_802B01DC;
+struct UnkModel *D_802B01E0;
+struct UnkModel *D_802B01E4;
+struct UnkModel *D_802B01E8;
+struct UnkModel *D_802B01EC;
 
 void func_8027DCB8(void);
 void func_8027DFAC(void);
@@ -213,8 +213,8 @@ void func_8027EB1C(UnkStruct_802B01B8 *arg0) {
 }
 
 s32 func_8027E8EC(s16 arg0, s16 arg1, s16 arg2, s16 arg3) {
-    void *model;
-    void *model2;
+    struct UnkModel *model;
+    struct UnkModel *model2;
     s16 kind;
     UnkStruct_80090440 *node;
 

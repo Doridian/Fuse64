@@ -1657,9 +1657,9 @@ void func_ovl13_01_80046C2C(void) {
         sp50.x = func_ovl13_01_8004B938((f32) func_ovl13_01_8004B940() * 360.0f) * 100.0f;
         sp50.y = func_ovl13_01_8004B938((f32) func_ovl13_01_8004B940() * 360.0f) * 100.0f;
         sp50.z = func_ovl13_01_8004B938((f32) func_ovl13_01_8004B940() * 360.0f) * 100.0f;
-        func_ovl13_01_8004BBE0(8, &sp50.x, (PORT_IP(s32)) obj);
+        func_ovl13_01_8004BBE0(8, &sp50.x, obj);
         if (hp == 0) {
-            func_ovl13_01_8004BBE0(8, &sp50.x, (PORT_IP(s32)) obj);
+            func_ovl13_01_8004BBE0(8, &sp50.x, obj);
         }
         func_ovl13_01_8004B7A8(0xF);
     }

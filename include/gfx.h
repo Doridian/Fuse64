@@ -35,7 +35,7 @@ typedef union {
  * hands out, the display list */
 typedef struct {
     /* 0x00000 */ UnkStruct_802A53D8 mtx[0x400];
-    /* 0x10000 */ u8 unk10000[4][PORT_GFX_BYTES(0x5000)];
+    /* 0x10000 */ Gfx_80225840 unk10000[4][0x5000 / 8];
     /* 0x24000 */ Gfx_80225840 gfx[0x600];
 } UnkStruct_802A538C; /* size 0x27000 */
 

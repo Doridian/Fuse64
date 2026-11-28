@@ -15,7 +15,7 @@ typedef struct {
     /* 0x10 */ s32 unk10;
     /* 0x14 */ s32 unk14;
     /* 0x18 */ UnkStruct_802A53D8 unk18;
-    /* 0x58 */ void *unk58;
+    /* 0x58 */ Gfx_80225840 *unk58;
     /* 0x5C */ f32 unk5C;
     /* 0x60 */ f32 unk60;
     /* 0x64 */ f32 unk64;

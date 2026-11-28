@@ -6,7 +6,7 @@
 typedef struct {
     /* 0x00 */ UnkStructA_40 *unk0;
     /* 0x04 */ UnkStruct_8027F0C4 *unk4;
-    /* 0x08 */ void *unk8;
+    /* 0x08 */ struct UnkModel *unk8;
     /* 0x0C */ s32 (*unkC)(u8, u16);
     /* 0x10 */ u16 unk10;
     /* 0x12 */ u16 unk12;

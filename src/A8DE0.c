@@ -79,7 +79,7 @@ static void func_8028FB04(UnkStruct_800BC770 *o, s32 arg1, f32 *pos);
 static void func_8028FB98(UnkStruct_800BC770 *o, s32 arg1, f32 *pos);
 static void func_8028FC2C(UnkStruct_800BC770 *o, s32 arg1, f32 *pos);
 static void func_8028FCE4(UnkStruct_800BC770 *o, s32 arg1, f32 *pos);
-PORT_RET(void, s32) func_8028A81C(s32 kind, f32 x, f32 y, f32 z, PORT_IP(s32) arg4);
+PORT_RET(void, s32) func_8028A81C(s32 kind, f32 x, f32 y, f32 z, UnkStructA *arg4);
 
 extern void (*D_802A1D08[])(UnkStruct_800BC770 *);
 extern void (*D_802A1D30[])(UnkStruct_800BC770 *, s32, f32 *);

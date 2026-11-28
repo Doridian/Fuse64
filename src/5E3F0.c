@@ -38,7 +38,7 @@
  * func_80246D74 passes the s16 index unextended, so func_80246D74 has
  * only a `()` prototype; it copies its argument into a local first
  * (`move s0,a0`, then `sll/sra` for func_80270770's s16). In case 4,
- * obj takes s0 because each `obj = *D_802ACF58` web whose call it is
+ * obj takes s0 because each `obj = D_802ACF58->unk0` web whose call it is
  * passed to is still live after it (a dead `!obj->unk40` read); with
  * that, `hit` gets no saved register, so it lives in its home and only
  * its tests share a0, as in the original.
@@ -86,7 +86,7 @@
  * placeholders): 802500D4's dead read of r is `r >= 4` (tbl's size; any
  * single test of r matches; its frame pad holds the 50.0f spawn
  * distance, a guess among held values), 8024E088's of spA0 a range
- * check of the stick angle, 80246F00 case 4's final `*D_802ACF58` read
+ * check of the stick angle, 80246F00 case 4's final `D_802ACF58->unk0` read
  * a check of D_802ACF58, 8024C334's `e->unk28` read in the t2 branch a
  * check of the object and its model (it must read twice: no single test
  * moves the spill slot). 8024D8C4's dx dead read: the diagonal cases set
@@ -107,6 +107,7 @@
 #include "m2c.h"
 #include "grid.h"
 #include "player.h"
+#include "slots.h"
 #include "48600.h"
 #include "4DE50.h"
 #include "4E030.h"
@@ -126,8 +127,6 @@
 #include "ACA00.h"
 #include "AA580.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
-#define M2C_BITWISE(type, expr) ((type)(expr))
 #define FLAG_SET(x, f) ((((x) & (f)) == (f)) ? 1 : 0)
 #define FLAG_CLEAR(x, f) (!((x) & (f)) ? 1 : 0)
 
@@ -147,70 +146,8 @@ PORT_FIXED UnkStruct_800AEDF0 D_800AEDF0[5];
  * index reaches other words; a host reaches the N64's (on a 32-bit host
  * the same words as the original's index).
  */
-typedef struct {
-    /* 0x00 */ void *unk0;
-    /* 0x04 */ void *unk4;
-    /* 0x08 */ s32 unk8;
-} Port_800AED78;
-extern Port_800AED78 D_800AED78[];
+extern UnkStruct_800AED78 D_800AED78[];
 #endif
-
-typedef struct {
-    /* 0x00 */ u8 unk0[0xC];
-    /* 0x0C */ f32 unkC;
-#ifdef TARGET_PC
-    /* the s32 at 0x18 (the players' unk18, stored whole elsewhere), whose
-       low half IDO's code reads: the word in the host's order */
-    /* 0x10 */ u8 unk10[0x18 - 0x10];
-    /* 0x18 */ s32 unk1A;
-#else
-    /* 0x10 */ u8 unk10[0x1A - 0x10];
-    /* 0x1A */ s16 unk1A;
-#endif
-    /* 0x1C */ u8 unk1C[0x24 - 0x1C];
-    /* 0x24 */ s32 unk24;
-#ifdef TARGET_PC
-    /* (UnkStruct_800AEDF0's pointers, as wide as the host's) */
-    /* 0x28 */ void *unk28;
-    /* 0x2C */ UnkStructA *unk2C;
-    /* 0x30 */ intptr_t unk30;
-    /* 0x34 */ u8 unk34[0x40 - 0x34];
-    /* 0x40 */ intptr_t unk40;
-    /* 0x44 */ u8 unk44[4];
-    /* 0x48 */ s32 unk48;
-    /* 0x4C */ intptr_t unk4C;
-#else
-    /* 0x28 */ u8 unk28[4];
-    /* 0x2C */ UnkStructA *unk2C;
-    /* 0x30 */ u8 unk30[0x40 - 0x30];
-    /* 0x40 */ s32 unk40;
-    /* 0x44 */ u8 unk44[4];
-    /* 0x48 */ s32 unk48;
-    /* 0x4C */ s32 unk4C;
-#endif
-    /* 0x50 */ s32 unk50;
-    /* 0x54 */ u8 unk54[0x60 - 0x54];
-    /* 0x60 */ f32 unk60;
-    /* 0x64 */ f32 unk64;
-    /* 0x68 */ u8 unk68[0xA4 - 0x68];
-    /* 0xA4 */ s32 unkA4;
-    /* 0xA8 */ s32 unkA8;
-#ifdef TARGET_PC
-    /* 0xAC */ u8 unkAC[4];
-    /* 0xB0 */ intptr_t unkB0;
-    /* 0xB4 */ intptr_t unkB4;
-    /* 0xB8 */ u8 unkB8[0xC8 - 0xB8];
-#else
-    /* 0xAC */ u8 unkAC[0xC8 - 0xAC];
-#endif
-} E88;
-
-typedef struct {
-    /* 0x00 */ f32 unk0;
-    /* 0x04 */ s32 unk4;
-    /* 0x08 */ f32 unk8;
-    /* 0x0C */ f32 unkC;
-} Res58;
 
 typedef struct {
     /* 0x00 */ f32 unk0;
@@ -241,12 +178,12 @@ typedef struct { s32 x, y, z, w; f32 h; PORT_PAD(4) } Cell5_5E3F0; /* (func_8026
 
 
 void free(void *);
-PORT_RET(s32, void) func_8022979C(PORT_RET(s32, void *), s32, s32);
-PORT_RET(s32, void) func_8022984C(PORT_RET(s32, void *), s32);
-PORT_RET(s32, void) func_80229F74(PORT_RET(s32, void *), s32);
+void func_8022979C(UnkStructA_40 *, s32, s32);
+void func_8022984C(UnkStructA_40 *, s32);
+void func_80229F74(UnkStructA_40 *, s32);
 UnkStructA *func_8022F550(UnkStructA *arg0, s32 arg1);
-PORT_RET(void, s32) func_8022FC90(void *);
-void * func_80231274(s32, s32, s32, void *);
+s32 func_8022FC90(UnkStructA *);
+UnkStructA *func_80231274(s32, s32, s32, UnkStructA *);
 PORT_RET(s32, void) func_80232AA8(PORT_RET(s32, void *));
 PORT_RET(s32, void) func_80232AC8(PORT_RET(s32, void *), PORT_RET(s32, void *));
 s32 func_80232D18(UnkStructA *arg0, s32 arg1);
@@ -260,25 +197,25 @@ PORT_RET(s32, u8) func_8026DC74(s32);
 f32 func_8026E938(UnkStructA_40 *arg0);
 PORT_IP(s32) func_80270714(s32);
 PORT_IP(s32) func_80270770(s16, s16);
-PORT_RET(s32, s16) func_802712A8(s32 *, s32);
+PORT_RET(s32, s16) func_802712A8(s16 *, s32);
 PORT_RET(s32, void) func_802712C4(PORT_RET(s32, void *));
 PORT_RET(s32, void) func_80271BB8(s32);
 PORT_RET(s32, void) func_802741D8(s16);
 PORT_RET(s32, s16) func_80274F64(s32);
-PORT_IP(s32) func_80274F8C(s16, f32, f32, f32, s32);
+Ent88 *func_80274F8C(s16, f32, f32, f32, s32);
 PORT_RET(s32, void) func_80275C7C(s32, PORT_RET(s32, void *), s32);
 PORT_RET(s32, void) func_8027750C(s32);
-PORT_RET(s32, void) func_802775D8(PORT_RET(s32, void *));
+void func_802775D8(f32 *);
 PORT_RET(s32, void *) func_8027799C(s32);
 PORT_RET(s32, void) func_80278E84(s32, s32);
 PORT_RET(s32, void) func_8027B0BC(s16);
 void func_8027F820(void *);
 void func_8027F858(PORT_IP(s32), s32);
-void * func_802867E4(s32, f32, f32, f32);
+UnkStruct_80288040 *func_802867E4(s32, f32, f32, f32);
 PORT_RET(s32, void) func_80287008(s32, s32, s32);
 s32 func_8028A7CC(s32, f32 *, PORT_IP(s32));
 PORT_RET(void, s32) func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
-void func_80291944(void *, s32, f32);
+void func_80291944(UnkStructA *, s32, f32);
 void func_80297D30(s32, void *);
 void * malloc(s32);
 
@@ -355,8 +292,8 @@ f32 D_802ACEC4;
 s32 D_802ACEC8[5][3];
 void *D_802ACF04;
 UnkStruct_802ACF08 D_802ACF08[5];
-UnkStructA **D_802ACF58;
-void *D_802ACF5C;
+UnkStruct_80288040 *D_802ACF58;
+UnkStruct_8023A834 *D_802ACF5C;
 UnkStruct_802AC610 *D_802ACF60;
 f32 D_802ACF68[5][3];
 
@@ -371,7 +308,7 @@ void func_80243F2C(s32 arg0, s32 arg1);
 s32 func_80243F50(f32 arg0);
 s32 func_802442D0(s32 arg0);
 s32 func_802442F8(void);
-void func_80244308(void *arg0);
+void func_80244308(UnkStructA *arg0);
 void func_80244354(s32 arg0, s32 arg1, s32 arg2);
 void func_802443A0(s32 arg0);
 s32 func_802443CC(s32 arg0);
@@ -437,7 +374,7 @@ void func_8024AF24(s32 arg0, f32 *arg1);
 void func_8024AFD4(s32 arg0);
 void func_8024B028(s32 arg0);
 void func_8024B1CC(s32 arg0);
-void func_8024B444(s32 arg0, f32 *arg1);
+void func_8024B444(s32 arg0, Ctl58 *arg1);
 void func_8024BBA4(s32 arg0);
 void func_8024BC20(s32 arg0);
 void func_8024BC94(s32 arg0);
@@ -451,7 +388,7 @@ void func_8024C29C(s32 arg0);
 void func_8024C314(s32 arg0);
 void func_8024C334(s32 arg0, PORT_IP(s32) arg1, u16 arg2, f32 *arg3);
 PORT_IP(s32) func_8024C4EC(UnkStructA *obj, s32 arg1);
-void func_8024C53C(s32 arg0, void *arg1);
+void func_8024C53C(s32 arg0, f32 *arg1);
 void func_8024C804(s32 arg0);
 void func_8024C884(s32 arg0, f32 arg1, s32 arg2);
 void func_8024CC58(s32 arg0);
@@ -460,8 +397,8 @@ void func_8024D108(s32 arg0, s32 arg1);
 void func_8024D20C(s32 arg0);
 void func_8024D374(s32 arg0);
 s32 func_8024D41C(f32 key);
-s32 func_8024D50C(void *arg0);
-void func_8024D540(s32 arg0, f32 *arg1);
+s32 func_8024D50C(UnkStructA *arg0);
+void func_8024D540(s32 arg0, Ctl58 *arg1);
 void func_8024D5D0(Ctl58 *arg0);
 void func_8024D8C4(Ctl58 *arg0);
 void func_8024E088(s32 arg0);
@@ -520,10 +457,10 @@ s32 func_802513BC() {
 }
 
 void func_80251368(s32 arg0) {
-    void *temp_v0;
+    UnkStructA_40 *temp_v0;
 
-    temp_v0 = PORT_FIELD((func_802443F4(arg0)), void **, 0x40, Port_UnkStructA, unk40);
-    func_8026EF50(M2C_FIELD(temp_v0, f32 *, 0x10), M2C_FIELD(temp_v0, f32 *, 0x14), M2C_FIELD(temp_v0, f32 *, 0x18));
+    temp_v0 = func_802443F4(arg0)->unk40;
+    func_8026EF50(temp_v0->unk10, temp_v0->unk14, temp_v0->unk18);
 }
 
 void func_802512F8() {
@@ -913,13 +850,15 @@ s32 func_80250398(s32 arg0) {
     return ret;
 }
 
+/* arg1: callers pass an f32[3] or a Vec3f */
 void func_80250338(s32 arg0, void *arg1) {
-    void *temp_v1;
+    UnkStructA *temp_v1;
+    f32 *out = arg1;
 
-    temp_v1 = (func_802443F4(arg0));
-    M2C_FIELD(arg1, f32 *, 0) = (f32) M2C_FIELD(PORT_FIELD(temp_v1, void **, 0x40, Port_UnkStructA, unk40), f32 *, 0x10);
-    M2C_FIELD(arg1, f32 *, 4) = (f32) M2C_FIELD(PORT_FIELD(temp_v1, void **, 0x40, Port_UnkStructA, unk40), f32 *, 0x14);
-    M2C_FIELD(arg1, f32 *, 8) = (f32) M2C_FIELD(PORT_FIELD(temp_v1, void **, 0x40, Port_UnkStructA, unk40), f32 *, 0x18);
+    temp_v1 = func_802443F4(arg0);
+    out[0] = temp_v1->unk40->unk10;
+    out[1] = temp_v1->unk40->unk14;
+    out[2] = temp_v1->unk40->unk18;
 }
 
 void func_802502BC(s32 arg0) {
@@ -936,7 +875,7 @@ void func_802500D4() {
     UnkStructA *o;
     s32 kind;
     UnkStructA *objs[4];
-    void * made;
+    UnkStructA *made;
     f32 dist = 50.0f; /* the spawn distance (its frame slot; a guess among held values) */
     Tbl4_5E3F0 tbl;
     f32 pos[3];
@@ -961,11 +900,11 @@ void func_802500D4() {
                 func_8022FEAC(pos, &off.x);
                 kind = tbl.v[r];
                 made = func_80231274(-1, kind, 0x60, NULL);
-                objs[i] = (UnkStructA *)made;
+                objs[i] = made;
                 objs[i]->unk40->unk10 = obj->unk40->unk10 + off.x;
                 objs[i]->unk40->unk14 = obj->unk40->unk14 + off.y;
                 objs[i]->unk40->unk18 = obj->unk40->unk18 + off.z;
-                func_8022E884((PORT_RET(s32, void *)) objs[i], (PORT_RET(s32, void *)) obj);
+                func_8022E884(objs[i], obj);
             }
         }
     }
@@ -996,7 +935,6 @@ void func_8024FFF0() {
     }
 }
 
-#define EN ((E88 *)&D_800AEDF0[arg0])
 void func_8024E088(s32 arg0) {
     u16 sp126;
     u16 sp124;
@@ -1048,7 +986,7 @@ void func_8024E088(s32 arg0) {
     UnkStructA *obj;
     UnkStructA *sp6C;
     s32 *sp68;
-    Res58 sp58;
+    Ctl58 sp58;
     UnkStructA *r;
 
     obj = func_802443F4(arg0);
@@ -1063,7 +1001,7 @@ void func_8024E088(s32 arg0) {
                 }
             }
         }
-        EN->unkC = obj->unk40->unk20;
+        D_800AEDF0[arg0].unkC = obj->unk40->unk20;
         if (func_80244BA4(arg0, 0x200000)) {
             func_802733C8(obj);
         }
@@ -1071,7 +1009,7 @@ void func_8024E088(s32 arg0) {
         sp10C = func_8026DC74(spD8.i[1]);
         D_802AC8A4 = sp10C;
         sp11C = func_8026D7D8(spD8.i[0], spD8.i[1], spD8.i[2]);
-        if (func_80244BA4(arg0, 0x400) && EN->unk48 == 0) {
+        if (func_80244BA4(arg0, 0x400) && D_800AEDF0[arg0].unk48 == 0) {
             sp11C = 1;
         }
         if ((obj->unk10 & 0x20) && !func_80244BA4(arg0, 0x10000)) {
@@ -1085,7 +1023,7 @@ void func_8024E088(s32 arg0) {
         }
         sp108 = D_802AC5D0 & 4;
         D_802ACF5C = func_8023A834();
-        if (sp108 && ((s32 *)D_802ACF5C)[0x2C / 4] == 0 && ((s32 *)D_802ACF5C)[0x30 / 4] == 0x3B &&
+        if (sp108 && D_802ACF5C->unk2C == 0 && D_802ACF5C->unk30 == 0x3B &&
             func_80243EB4(arg0, 0x200)) {
             if (obj->unk44 != NULL && !func_80244BA4(arg0, 0x1000)) {
                 sp100 = func_802441AC(obj->unk44);
@@ -1103,15 +1041,15 @@ void func_8024E088(s32 arg0) {
 #if VERSION_JP
         {
 #else
-        if (EN->unk24 != 3) {
+        if (D_800AEDF0[arg0].unk24 != 3) {
 #endif
             sp126 = 0;
             sp124 = 0;
             spFC = arg0;
             spB4[2] = 0.0f;
             if (func_80243EB4(arg0, 0x2000)) {
-                spFC = EN->unkA4;
-                if (EN->unk24 == 1) {
+                spFC = D_800AEDF0[arg0].unkA4;
+                if (D_800AEDF0[arg0].unk24 == 1) {
                     func_80239880(arg0, 0, sp90);
                 } else {
                     sp90[2] = D_802ACF08[arg0].unk8;
@@ -1141,16 +1079,16 @@ void func_8024E088(s32 arg0) {
                     if ((sp124 & 0x8000) && !(sp126 & 0x4000) && func_802452AC(arg0, 0x4000C3) &&
                         !func_80243EB4(arg0, 8) && !func_80243EB4(arg0, 0x80) && !func_80243EB4(arg0, 0x200)) {
                         sp74 = func_8022F550(obj, 2);
-                        if (sp74 != NULL && (PORT_IP(s32))sp74 == EN->unk4C) {
+                        if (sp74 != NULL && (PORT_IP(s32))sp74 == D_800AEDF0[arg0].unk4C) {
                             if (obj->unk6C == 0.0f) {
                                 sp74 = func_8022F550(obj, 2);
                                 func_80249810(arg0, (PORT_IP(s32))sp74, 2);
                             }
                         } else {
-                            r = (UnkStructA *)func_80274F8C(EN->unk1A, obj->unk40->unk10, obj->unk40->unk14,
+                            r = (UnkStructA *)func_80274F8C(D_800AEDF0[arg0].unk18, obj->unk40->unk10, obj->unk40->unk14,
                                                        obj->unk40->unk18, arg0);
                             if (r != NULL) {
-                                func_80247928(arg0, PORT_HOST(r->unk1C, (PORT_IP(s32)) ((Port_Ent88 *) r)->unk1C));
+                                func_80247928(arg0, (PORT_IP(s32)) ((Ent88 *) r)->obj); /* (r: the local's other objects are UnkStructAs) */
                                 func_8026C660(0xA);
                             }
                         }
@@ -1190,7 +1128,7 @@ void func_8024E088(s32 arg0) {
             sp120 = 1;
             spD4 = 0.0f;
             if (func_80244BA4(arg0, 0x400) && func_802452AC(arg0, 0x1C0)) {
-                func_8024D8C4((Ctl58 *)&sp58);
+                func_8024D8C4(&sp58);
                 spD4 = sp58.unk0;
                 sp120 = sp58.unk4;
                 if ((D_802AC968[arg0] & 1) == 1 && D_802AC97C == 0) {
@@ -1200,7 +1138,7 @@ void func_8024E088(s32 arg0) {
                 }
             }
             if (func_80244BA4(arg0, 2)) {
-                func_8024D540(arg0, (f32 *)&sp58);
+                func_8024D540(arg0, &sp58);
                 spD4 = sp58.unk0;
                 sp120 = sp58.unk4;
             }
@@ -1269,7 +1207,7 @@ void func_8024E088(s32 arg0) {
                         if (func_80243EB4(arg0, 0x200)) {
                             spD4 *= 0.8f;
                         }
-                        if (func_8024D50C((void *)EN->unk2C)) {
+                        if (func_8024D50C(D_800AEDF0[arg0].unk2C)) {
                             spD4 *= 0.8f;
                         }
                     }
@@ -1290,10 +1228,10 @@ void func_8024E088(s32 arg0) {
                 }
             }
             if (obj->unk40->unk14 - func_8026E938(obj->unk40) > 500.0f) {
-                if (!func_80244BA4(arg0, 0x400000) && obj->unk6C > 2.0f && EN->unk50 == 0 &&
+                if (!func_80244BA4(arg0, 0x400000) && obj->unk6C > 2.0f && D_800AEDF0[arg0].unk50 == 0 &&
                     (obj->unk8 & 0x1000000)) {
                     func_8026C660(0x1B);
-                    EN->unk50 = 1;
+                    D_800AEDF0[arg0].unk50 = 1;
                 }
             }
             if (obj->unk6C > 32.0f && func_802452AC(arg0, 0x60000A)) {
@@ -1354,7 +1292,7 @@ void func_8024E088(s32 arg0) {
                 func_8024CEB8(arg0);
             }
             if (obj->unk8 & 0x20000) {
-                func_802727D8(PORT_PTR(EN->unk40));
+                func_802727D8(PORT_PTR(D_800AEDF0[arg0].unk40));
             } else {
                 if (func_80244BA4(arg0, 0x80)) {
                     func_8024CC58(arg0);
@@ -1402,7 +1340,7 @@ void func_8024E088(s32 arg0) {
                     func_8024BBA4(arg0);
                 }
                 if (func_80243EB4(arg0, 2)) {
-                    func_8024B444(arg0, (f32 *)&sp58);
+                    func_8024B444(arg0, &sp58);
                     spD4 = sp58.unk0;
                     sp120 = sp58.unk4;
                 }
@@ -1431,7 +1369,7 @@ void func_8024E088(s32 arg0) {
                     func_80249AD4(D_802AC980[arg0]);
                 }
                 if (func_80243EB4(arg0, 0x2000)) {
-                    sp6C = func_802443F4(EN->unkA8);
+                    sp6C = func_802443F4(D_800AEDF0[arg0].unkA8);
                 }
                 if (func_802452AC(arg0, 0x600000) && sp120 != 1) {
                     func_80291944(obj, sp120, spD4);
@@ -1440,35 +1378,35 @@ void func_8024E088(s32 arg0) {
                 if (spF4) {
                     func_8027F858((PORT_IP(s32))obj, spF4 >> 10);
                 }
-                if (func_802452AC(arg0, 0x600000) && EN->unk48 == 1) {
+                if (func_802452AC(arg0, 0x600000) && D_800AEDF0[arg0].unk48 == 1) {
                     func_80230914(obj);
                 }
-                if (EN->unk2C != NULL) {
-                    func_80231434(EN->unk2C);
+                if (D_800AEDF0[arg0].unk2C != NULL) {
+                    func_80231434(D_800AEDF0[arg0].unk2C);
                 }
                 if (func_80243EB4(arg0, 0x2000)) {
                     func_80231434(sp6C);
                 }
                 sp110 = 0;
                 D_802AC9E4 = arg0;
-                if (EN->unk2C != NULL) {
-                    func_8022F808(EN->unk2C, sp84);
+                if (D_800AEDF0[arg0].unk2C != NULL) {
+                    func_8022F808(D_800AEDF0[arg0].unk2C, sp84);
                     sp114 = 0;
-                    if (EN->unk2C->unk8 & 1) {
-                        sp114 = func_802909FC(EN->unk2C, func_80245150);
+                    if (D_800AEDF0[arg0].unk2C->unk8 & 1) {
+                        sp114 = func_802909FC(D_800AEDF0[arg0].unk2C, func_80245150);
                     }
-                    if (EN->unk2C->unk8 & 2) {
-                        sp114 = func_802909FC(EN->unk2C, func_80277378);
+                    if (D_800AEDF0[arg0].unk2C->unk8 & 2) {
+                        sp114 = func_802909FC(D_800AEDF0[arg0].unk2C, func_80277378);
                     }
-                    if (EN->unk2C->unk8 & 4) {
-                        sp114 = func_802909FC(EN->unk2C, func_80245150);
+                    if (D_800AEDF0[arg0].unk2C->unk8 & 4) {
+                        sp114 = func_802909FC(D_800AEDF0[arg0].unk2C, func_80245150);
                     }
-                    if (EN->unk2C->unk8 & 8) {
-                        sp114 = func_802909FC(EN->unk2C, func_8027B480);
+                    if (D_800AEDF0[arg0].unk2C->unk8 & 8) {
+                        sp114 = func_802909FC(D_800AEDF0[arg0].unk2C, func_8027B480);
                     }
                     if (sp114 != 0) {
-                        obj->unk40->unk10 += EN->unk2C->unk40->unk10 - sp84[0];
-                        obj->unk40->unk18 += EN->unk2C->unk40->unk18 - sp84[2];
+                        obj->unk40->unk10 += D_800AEDF0[arg0].unk2C->unk40->unk10 - sp84[0];
+                        obj->unk40->unk18 += D_800AEDF0[arg0].unk2C->unk40->unk18 - sp84[2];
                         spC0 = func_8026EAF8(obj);
                         if (obj->unk40->unk14 < spC0) {
                             func_80244354(arg0, 8, 0);
@@ -1484,14 +1422,14 @@ void func_8024E088(s32 arg0) {
                                 func_80244C30(arg0, 1);
                                 func_802444B8(arg0, 0);
                             }
-                            obj->unk40->unk20 = EN->unkC;
+                            obj->unk40->unk20 = D_800AEDF0[arg0].unkC;
                             func_80244354(arg0, 0x8000000, 0);
                         }
                         sp110 = 1;
                     }
                 }
                 if (func_80243EB4(arg0, 0x2000)) {
-                    sp6C = func_802443F4(EN->unkA8);
+                    sp6C = func_802443F4(D_800AEDF0[arg0].unkA8);
                     func_8022F808(sp6C, sp84);
                     spF0 = func_802909FC(sp6C, func_80245150);
                     if (spF0 != 0) {
@@ -1508,7 +1446,7 @@ void func_8024E088(s32 arg0) {
                             func_80232BA0(&obj->unk58, obj);
                         }
                         if (func_802909FC(obj, func_80245150)) {
-                            obj->unk40->unk20 = EN->unkC;
+                            obj->unk40->unk20 = D_800AEDF0[arg0].unkC;
                             func_80244354(arg0, 0x8000000, 0);
                         }
                         sp110++;
@@ -1535,18 +1473,18 @@ void func_8024E088(s32 arg0) {
                     func_80270770((s16)arg0, 1);
                 }
 #endif
-                r = func_8022F4AC(obj, 2, PORT_PTR(EN->unk4C));
+                r = func_8022F4AC(obj, 2, PORT_PTR(D_800AEDF0[arg0].unk4C));
                 if (r != NULL && r->unk44 == NULL && !func_80244BA4(arg0, 1) && obj->unk6C == 0.0f) {
                     func_802497D8(arg0);
                 }
-                sp118 = func_8022F4AC(obj, 0x1E00, PORT_PTR(EN->unk4C));
+                sp118 = func_8022F4AC(obj, 0x1E00, PORT_PTR(D_800AEDF0[arg0].unk4C));
                 if (sp118 != NULL) {
                     func_80249648(arg0, (UnkStructA *)sp118, sp118->unk8);
                 }
                 func_8024891C(arg0);
-                sp74 = func_8022F4AC(obj, 0x10, PORT_PTR(EN->unk4C));
+                sp74 = func_8022F4AC(obj, 0x10, PORT_PTR(D_800AEDF0[arg0].unk4C));
                 if (func_80243EB4(arg0, 0x2000)) {
-                    sp6C = func_802443F4(EN->unkA8);
+                    sp6C = func_802443F4(D_800AEDF0[arg0].unkA8);
                     if (sp74 == sp6C) {
                         sp74 = NULL;
                     }
@@ -1563,15 +1501,15 @@ void func_8024E088(s32 arg0) {
                     }
                     if (obj->unk6C > 0.0f && obj->unk44 == NULL && sp74->unk40->unk14 < obj->unk40->unk14) {
                         if (func_80244BA4(arg0, 2)) {
-                            spCC = EN->unkC + 180.0f;
+                            spCC = D_800AEDF0[arg0].unkC + 180.0f;
                             if (spCC >= 360.0f) {
                                 spCC -= 360.0f;
                             }
                         } else {
-                            spCC = EN->unkC;
+                            spCC = D_800AEDF0[arg0].unkC;
                         }
                         spB0 = func_80243F50(spCC);
-                        EN->unk40 = (PORT_IP(s32)) func_802700EC(obj, sp74, spB0, 8.0f);
+                        D_800AEDF0[arg0].unk40 = (PORT_IP(s32)) func_802700EC(obj, sp74, spB0, 8.0f);
                         func_80244354(arg0, 0x2100, 0);
                         if (func_80244BA4(arg0, 0x80) || func_80244BA4(arg0, 0x40)) {
                             func_80244C30(arg0, 1);
@@ -1589,22 +1527,22 @@ void func_8024E088(s32 arg0) {
                     if ((func_80244BA4(arg0, 0x8000) && sp114 != 0) || (func_80243EB4(arg0, 0x2000) && spF0 != 0)) {
                         if (func_80244BA4(arg0, 0x8000000)) {
                             func_80244354(arg0, 0x8000000, 0);
-                            obj->unk40->unk20 = EN->unk64;
+                            obj->unk40->unk20 = D_800AEDF0[arg0].unk64;
                         }
                     }
                 }
-                if (EN->unk2C != NULL && (EN->unk2C->unk8 & 0x10)) {
-                    func_80231434(EN->unk2C);
-                    sp74 = func_8022F4AC(EN->unk2C, 0x10, obj);
+                if (D_800AEDF0[arg0].unk2C != NULL && (D_800AEDF0[arg0].unk2C->unk8 & 0x10)) {
+                    func_80231434(D_800AEDF0[arg0].unk2C);
+                    sp74 = func_8022F4AC(D_800AEDF0[arg0].unk2C, 0x10, obj);
                     if (func_80244BA4(arg0, 0x400)) {
                         sp74 = NULL;
                     }
                     if (sp74 != NULL) {
-                        func_80232BA0(&EN->unk2C->unk58, EN->unk2C);
+                        func_80232BA0(&D_800AEDF0[arg0].unk2C->unk58, D_800AEDF0[arg0].unk2C);
                         func_80232BA0(&obj->unk58, obj);
                         if (func_80244BA4(arg0, 0x8000000)) {
                             func_80244354(arg0, 0x8000000, 0);
-                            obj->unk40->unk20 = EN->unk64;
+                            obj->unk40->unk20 = D_800AEDF0[arg0].unk64;
                         }
                         if (obj->unk6C > 0.0f) {
                             func_80244C30(arg0, 0);
@@ -1612,7 +1550,7 @@ void func_8024E088(s32 arg0) {
                     }
                 }
                 if (func_80243EB4(arg0, 0x2000)) {
-                    sp6C = func_802443F4(EN->unkA8);
+                    sp6C = func_802443F4(D_800AEDF0[arg0].unkA8);
                     func_80231434(sp6C);
                     sp74 = func_8022F4AC(sp6C, 0x10, obj);
                     if (func_80244BA4(arg0, 0x400)) {
@@ -1626,7 +1564,7 @@ void func_8024E088(s32 arg0) {
                             func_80232BA0(&obj->unk58, obj);
                             if (func_80244BA4(arg0, 0x8000000)) {
                                 func_80244354(arg0, 0x8000000, 0);
-                                obj->unk40->unk20 = EN->unk64;
+                                obj->unk40->unk20 = D_800AEDF0[arg0].unk64;
                                 if (obj->unk6C > 0.0f) {
                                     func_80247F90(arg0);
                                 }
@@ -1643,11 +1581,10 @@ void func_8024E088(s32 arg0) {
             if (!func_80244BA4(arg0, 0x400) && !func_80244BA4(arg0, 8) && !func_80244BA4(arg0, 0x2000)) {
                 func_8024857C(arg0);
             }
-            EN->unk64 = EN->unk60;
+            D_800AEDF0[arg0].unk64 = D_800AEDF0[arg0].unk60;
         }
     }
 }
-#undef EN
 
 void func_8024D8C4(Ctl58 *arg0) {
     f32 dist;
@@ -1819,7 +1756,7 @@ void func_8024D8C4(Ctl58 *arg0) {
         func_8022F808(obj, pos);
         D_802ACF60 = func_8023A840();
         if (!(D_802ACF60->unk0 & 2)) {
-            func_802775D8((PORT_RET(s32, void *)) pos);
+            func_802775D8(pos);
         }
         func_80282934();
     }
@@ -1917,23 +1854,23 @@ void func_8024D5D0(Ctl58 *arg0) {
     arg0->unkC = y;
 }
 
-void func_8024D540(s32 arg0, f32 *arg1) {
+void func_8024D540(s32 arg0, Ctl58 *arg1) {
     UnkStructA *obj;
 
-    arg1[0] = D_802ACA44;
-    ((s32 *)arg1)[1] = D_800AEDF0[arg0].unkA0;
+    arg1->unk0 = D_802ACA44;
+    arg1->unk4 = D_800AEDF0[arg0].unkA0;
     obj = func_802443F4(arg0);
     if (obj->unk68 == 0.0f && obj->unk6C == 0.0f) {
         func_8024878C(arg0);
     }
 }
 
-s32 func_8024D50C(void *arg0) {
+s32 func_8024D50C(UnkStructA *arg0) {
     s32 ret = 0;
 
     if (arg0 != NULL) {
         s32 v = D_802AC5D0 & 4;
-        if ((M2C_FIELD(arg0, s32 *, 8) & 4) && v) {
+        if ((arg0->unk8 & 4) && v) {
             ret = 1;
         }
     }
@@ -1986,7 +1923,7 @@ void func_8024D20C(s32 arg0) {
     }
     obj = func_802443F4(arg0);
     func_8028A81C(0xC, obj->unk40->unk10, obj->unk40->unk14 + 20.0f, obj->unk40->unk18, 0);
-    if (M2C_FIELD(obj, s32 *, 8) & 0x01000000) {
+    if (obj->unk8 & 0x01000000) {
         func_8026C660(0x1C);
     }
     D_800AEDF0[arg0].unk50 = 0;
@@ -2019,7 +1956,7 @@ void func_8024D108(s32 arg0, s32 arg1) {
     }
     if (anim != -1) {
         len = func_80229D3C(o->unk40, anim);
-        t = PORT_FIELD(PORT_FIELD(PORT_FIELD(o->unk40, void **, 0x48, Port_UnkStructA_40, unk48), PORT_IP(s32) *, 4, Port_UnkStructA_40_48, unk4) + anim * PORT_HOST(0xC, sizeof(Port_UnkStructA_40_48_4) / 2), f32 *, 4, Port_UnkStructA_40_48_4, unk4[0]) + 1.0f;
+        t = o->unk40->unk48->unk4[anim].unk4 + 1.0f;
         if (len <= t) {
             t -= len;
         }
@@ -2097,7 +2034,7 @@ void func_8024CC58(s32 arg0) {
             r = func_80271540((s16)arg0);
             if (r != 0) {
                 func_80271BB8((s16)arg0);
-                D_800AEDF0[arg0].unk2C = r;
+                D_800AEDF0[arg0].unk2C = (UnkStructA *) r;
             } else {
                 func_80244354(arg0, 0xA0, 0);
                 func_802444B8(arg0, 0);
@@ -2105,7 +2042,7 @@ void func_8024CC58(s32 arg0) {
             }
         } else {
             func_802741D8((s16)arg0);
-            D_800AEDF0[arg0].unk2C = func_80270714((s16)arg0);
+            D_800AEDF0[arg0].unk2C = (UnkStructA *) func_80270714((s16)arg0);
             if (D_800AEDF0[arg0].unk2C == 0) {
                 func_80244354(arg0, 0xA0, 0);
                 func_802444B8(arg0, 0);
@@ -2118,7 +2055,7 @@ void func_8024CC58(s32 arg0) {
         func_80244354(arg0, 0x8000, 1);
         func_802444B8(arg0, 0xC);
     }
-    if (D_800AEDF0[arg0].unk2C != 0 && (PORT_IP(s32))obj != PORT_FIELD(D_800AEDF0[arg0].unk2C, PORT_IP(s32) *, 0x44, Port_UnkStructA, unk44)) {
+    if (D_800AEDF0[arg0].unk2C != NULL && obj != D_800AEDF0[arg0].unk2C->unk44) {
         func_80244C30(arg0, 0);
     }
 }
@@ -2203,7 +2140,7 @@ void func_8024C804(s32 arg0) {
     }
 }
 
-void func_8024C53C(s32 arg0, void *arg1) {
+void func_8024C53C(s32 arg0, f32 *arg1) {
     Tbl5_5E3F0 tbl;
     UnkStructA *obj;
     PORT_IP(s32) r;
@@ -2214,9 +2151,9 @@ void func_8024C53C(s32 arg0, void *arg1) {
     if (obj->unk40->unk48->unk4[0].unk4 == 11.0f && !(D_800AEDF0[arg0].unk38 & 0x100)) {
         func_8022F808(obj, pos);
         if (D_800AEDF0[arg0].unkBC == 1) {
-            obj->unk40->unk10 += ((f32 *)arg1)[0];
-            obj->unk40->unk14 += ((f32 *)arg1)[1];
-            obj->unk40->unk18 += ((f32 *)arg1)[2];
+            obj->unk40->unk10 += arg1[0];
+            obj->unk40->unk14 += arg1[1];
+            obj->unk40->unk18 += arg1[2];
         }
         r = func_8024C4EC((UnkStructA *)obj, 2);
         if (r != 0) {
@@ -2251,9 +2188,9 @@ void func_8024C53C(s32 arg0, void *arg1) {
 PORT_IP(s32) func_8024C4EC(UnkStructA *obj, s32 arg1) {
     PORT_IP(s32) r;
 
-    M2C_FIELD(obj, s32 *, 0xC) &= ~0x1E00;
+    obj->unkC &= ~0x1E00;
     r = (PORT_IP(s32)) func_8022F550(obj, 2);
-    M2C_FIELD(obj, s32 *, 0xC) |= 0x1E00;
+    obj->unkC |= 0x1E00;
     return r;
 }
 
@@ -2353,7 +2290,7 @@ void func_8024C04C(s32 arg0) {
 }
 
 void func_8024BFE0(s32 arg0) {
-    if (PORT_FIELD(PORT_FIELD(PORT_FIELD(PORT_FIELD((func_802443F4(arg0)), void **, 0x40, Port_UnkStructA, unk40), void **, 0x48, Port_UnkStructA_40, unk48), void **, 4, Port_UnkStructA_40_48, unk4), s32 *, 8, Port_UnkStructA_40_48_4, unk4[4]) & 0x40) {
+    if (func_802443F4(arg0)->unk40->unk48->unk4[0].unk8 & 0x40) {
         func_80244354(arg0, 0x04000020, 0);
     }
 }
@@ -2363,8 +2300,8 @@ void func_8024BF04(s32 arg0) {
     UnkStructA *obj = func_802443F4(arg0);
 
     if (p->unk2C != 0) {
-        if (func_80274F8C(M2C_FIELD(p, s16 *, 0x1A), obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, arg0) == 0) {
-            if (func_802712A8((s32 *)PORT_AT(func_802703B4(PORT_PTR(p->unk2C)), 0x64, Port_Ent88, unk3C[40]), 0x80) != 0) {
+        if (func_80274F8C(p->unk18, obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, arg0) == NULL) {
+            if (func_802712A8(&func_802703B4(p->unk2C)->unk64, 0x80) != 0) {
                 func_80243D90(arg0, 0x400, 0);
                 func_80244354(arg0, 0x20, 0);
             }
@@ -2402,13 +2339,13 @@ void func_8024BD1C(s32 arg0) {
         }
         func_80244354(arg0, 0x8000000, 0);
     }
-    if ((void *)D_800AEDF0[arg0].unk2C != 0) {
-        func_80231434((void *)D_800AEDF0[arg0].unk2C);
+    if (D_800AEDF0[arg0].unk2C != NULL) {
+        func_80231434(D_800AEDF0[arg0].unk2C);
     }
 }
 
 void func_8024BC94(s32 arg0) {
-    if (PORT_FIELD(PORT_FIELD(PORT_FIELD(PORT_FIELD((func_802443F4(arg0)), void **, 0x40, Port_UnkStructA, unk40), void **, 0x48, Port_UnkStructA_40, unk48), void **, 4, Port_UnkStructA_40_48, unk4), s32 *, 8, Port_UnkStructA_40_48_4, unk4[4]) & 0x40) {
+    if (func_802443F4(arg0)->unk40->unk48->unk4[0].unk8 & 0x40) {
         func_80244354(arg0, 0x20, 0);
         func_80243D90(arg0, 0x10000, 0);
         func_802444B8(arg0, 0);
@@ -2417,20 +2354,20 @@ void func_8024BC94(s32 arg0) {
 
 void func_8024BC20(s32 arg0) {
     if (--D_800AEDF0[arg0].unkB8 == 0) {
-        func_8022FC90((void *)D_800AEDF0[arg0].unkB4);
+        func_8022FC90(D_800AEDF0[arg0].unkB4);
         D_800AEDF0[arg0].unkB4 = 0;
         func_80243D90(arg0, 0x20000, 0);
     }
 }
 
 void func_8024BBA4(s32 arg0) {
-    if (PORT_FIELD(PORT_FIELD(PORT_FIELD(PORT_FIELD((func_802443F4(arg0)), void **, 0x40, Port_UnkStructA, unk40), void **, 0x48, Port_UnkStructA_40, unk48), void **, 4, Port_UnkStructA_40_48, unk4), s32 *, 8, Port_UnkStructA_40_48_4, unk4[4]) & 0x40) {
+    if (func_802443F4(arg0)->unk40->unk48->unk4[0].unk8 & 0x40) {
         func_80244354(arg0, 0x20, 0);
         func_80243D90(arg0, 0x200000, 0);
     }
 }
 
-void func_8024B444(s32 arg0, f32 *arg1) {
+void func_8024B444(s32 arg0, Ctl58 *arg1) {
     s32 t1;
     s32 blocked;
     UnkStructA *o2;
@@ -2448,8 +2385,8 @@ void func_8024B444(s32 arg0, f32 *arg1) {
     s32 i;
     s32 j;
 
-    M2C_FIELD(arg1, s32 *, 4) = 0;
-    arg1[0] = 0.0f;
+    arg1->unk4 = 0;
+    arg1->unk0 = 0.0f;
     e = &D_800AEDF0[arg0];
     o = e->unk28;
     t1 = func_80243EB4(arg0, 0x2000);
@@ -2498,9 +2435,9 @@ void func_8024B444(s32 arg0, f32 *arg1) {
                 func_80291944(o, i << 5, vec[2]);
                 blocked = func_802909FC(o, func_80245150);
                 if (!blocked && !func_8022F4AC(o, 0x10, PORT_PTR(e->unk4C))) {
-                    PORT_FIELD(o, f32 *, 0x58, Port_UnkStructA, unk48[16]) = o->unk40->unk10;
-                    PORT_FIELD(o, f32 *, 0x5C, Port_UnkStructA, unk48[20]) = o->unk40->unk14;
-                    PORT_FIELD(o, f32 *, 0x60, Port_UnkStructA, unk48[24]) = o->unk40->unk18;
+                    o->unk58 = o->unk40->unk10;
+                    o->unk5C = o->unk40->unk14;
+                    o->unk60 = o->unk40->unk18;
                     goto found;
                 }
             }
@@ -2514,7 +2451,7 @@ void func_8024B444(s32 arg0, f32 *arg1) {
     found:
         func_8022F808(o, posB);
         dist = func_8022DF68(posA, posB);
-        arg1[0] = dist;
+        arg1->unk0 = dist;
         t3 = func_80243EB4(arg0, 0x2000);
         if (t3) {
             D_800AEDF0[other].unkC0 = old;
@@ -2525,14 +2462,14 @@ void func_8024B444(s32 arg0, f32 *arg1) {
             func_80231434(o2);
         }
     }
-    PORT_FIELD(e->unkB0, f32 *, 0x4C, Port_UnkStructA, unk48[4]) = o->unk40->unk28;
-    PORT_FIELD(e->unkB0, f32 *, 0x54, Port_UnkStructA, unk48[12]) = o->unk40->unk30;
+    e->unkB0->unk4C = o->unk40->unk28;
+    e->unkB0->unk54 = o->unk40->unk30;
     if ((e->unk6C > 0.0f && e->unk70 <= o->unk40->unk28) || (e->unk6C < 0.0f && o->unk40->unk28 <= e->unk70)) {
         o->unk40->unk28 = e->unk70;
         o->unk40->unk2C = e->unk70;
         o->unk40->unk30 = e->unk70;
-        PORT_FIELD(e->unkB0, f32 *, 0x4C, Port_UnkStructA, unk48[4]) = o->unk40->unk28;
-        PORT_FIELD(e->unkB0, f32 *, 0x54, Port_UnkStructA, unk48[12]) = o->unk40->unk30;
+        e->unkB0->unk4C = o->unk40->unk28;
+        e->unkB0->unk54 = o->unk40->unk30;
         if (e->unk6C > 0.0f) {
             func_80243D90(arg0, 2, 0);
             if (o->unk40->unk28 == 1.0f) {
@@ -2915,16 +2852,15 @@ void func_8024A0DC(s32 arg0) {
             D_800AEDF0[id].unk4C = 0;
             func_80249810(id, (PORT_IP(s32)) func_8022F550(obj, 2), 2);
         } else {
-            func_80247928(id, PORT_HOST(((UnkStructA *)func_80274F8C(((E88 *)&D_800AEDF0[id])->unk1A, obj->unk40->unk10,
-                                                           obj->unk40->unk14, obj->unk40->unk18, 0))->unk1C, (PORT_IP(s32)) ((Port_Ent88 *) func_80274F8C(((E88 *)&D_800AEDF0[id])->unk1A, obj->unk40->unk10,
-                                                           obj->unk40->unk14, obj->unk40->unk18, 0))->unk1C));
+            func_80247928(id, (PORT_IP(s32)) func_80274F8C(D_800AEDF0[id].unk18, obj->unk40->unk10,
+                                                           obj->unk40->unk14, obj->unk40->unk18, 0)->obj);
         }
         break;
     case 0x80:
         sid = id;
         t2 = func_80270714(sid);
         if (!t2) {
-            D_800AEDF0[id].unk2C = func_80271540(sid);
+            D_800AEDF0[id].unk2C = (UnkStructA *) func_80271540(sid);
             if (D_800AEDF0[id].unk2C != 0) {
                 func_80249FD4(id, 0);
                 func_80244354(id, 0x90000, 1);
@@ -3069,10 +3005,10 @@ void func_80249D74(s32 arg0) {
         o = func_802443F4(arg0);
         func_80243D90(arg0, 0x20000, 1);
         D_800AEDF0[arg0].unkB8 = 60;
-        D_800AEDF0[arg0].unkB4 = (PORT_IP(s32))func_80231274(0x4E, 0x11200000, 0xD0, o);
-        PORT_FIELD(D_800AEDF0[arg0].unkB4, f32 *, 0x4C, Port_UnkStructA, unk48[4]) = 0.0f;
-        PORT_FIELD(D_800AEDF0[arg0].unkB4, f32 *, 0x50, Port_UnkStructA, unk48[8]) = 200.0f;
-        PORT_FIELD(D_800AEDF0[arg0].unkB4, f32 *, 0x54, Port_UnkStructA, unk48[12]) = 0.0f;
+        D_800AEDF0[arg0].unkB4 = func_80231274(0x4E, 0x11200000, 0xD0, o);
+        D_800AEDF0[arg0].unkB4->unk4C = 0.0f;
+        D_800AEDF0[arg0].unkB4->unk50 = 200.0f;
+        D_800AEDF0[arg0].unkB4->unk54 = 0.0f;
     }
 }
 
@@ -3095,7 +3031,7 @@ void func_80249AD4(s32 arg0) {
             }
             break;
         case 0x100000:
-            if (PORT_FIELD(func_802443F4(cur), f32 *, 0x68, Port_UnkStructA, unk48[32]) == 0.0f) {
+            if (func_802443F4(cur)->unk68 == 0.0f) {
                 flag = D_802AC980[cur] | 0x80020;
                 func_80244354(cur, flag, 0);
                 t1 = func_80244BA4(cur, 0x2000000);
@@ -3184,7 +3120,7 @@ void func_80249648(s32 arg0, UnkStructA *arg1, s32 arg2) {
 
     if (func_802452AC(arg0, 0x610400)) {
         obj = func_802443F4(arg0);
-        if (!(D_802A01B0 & 2) && (arg2 & 0x1E00) && PORT_FIELD(obj, PORT_IP(s32) *, 0x44, Port_UnkStructA, unk44) == 0) {
+        if (!(D_802A01B0 & 2) && (arg2 & 0x1E00) && obj->unk44 == NULL) {
             if ((D_802AC5D0 & 4) || arg0 == 0) {
                 func_8026C660(0x196);
             }
@@ -3232,8 +3168,8 @@ void func_8024946C(s32 arg0, s32 arg1) {
         if (D_802AC8E8[arg0] == -1) {
             D_802AC8E8[arg0] = func_8028A7CC(5, pos, (PORT_IP(s32))o);
         }
-        func_8022979C((PORT_RET(s32, void *)) o->unk40, 4, 12);
-        func_8022979C((PORT_RET(s32, void *)) o->unk40, 5, 13);
+        func_8022979C(o->unk40, 4, 12);
+        func_8022979C(o->unk40, 5, 13);
         D_802ACA30[arg0] = 0.0f;
     }
     func_80244354(arg0, 0x1C0, 0);
@@ -3505,8 +3441,8 @@ void func_80248148(s32 arg0, s32 arg1) {
         if (D_802AC8E8[arg0] != -1) {
             func_8028A4E0(D_802AC8E8[arg0]);
             D_802AC8E8[arg0] = -1;
-            func_8022979C((PORT_RET(s32, void *)) obj->unk40, 4, 4);
-            func_8022979C((PORT_RET(s32, void *)) obj->unk40, 5, 5);
+            func_8022979C(obj->unk40, 4, 4);
+            func_8022979C(obj->unk40, 5, 5);
         }
         func_80247848(arg0, 0);
         if (D_800AEDF0[arg0].unk14 == 0) {
@@ -3682,7 +3618,7 @@ void func_80247A54(s32 arg0, PORT_IP(s32) arg1, s32 arg2, s32 arg3) {
     tbl = *(Tbl3_5E3F0 *)D_802A0D88;
     obj = func_802443F4(arg0);
     if (func_80244BA4(arg0, 0x200000)) {
-        other = func_802441AC(PORT_FIELD(obj, void **, 0x44, Port_UnkStructA, unk44));
+        other = func_802441AC(obj->unk44);
         func_80244BE0(other, 1);
         D_800AEDF0[arg0].unk2C = 0;
     }
@@ -3701,8 +3637,8 @@ void func_80247A54(s32 arg0, PORT_IP(s32) arg1, s32 arg2, s32 arg3) {
         func_8028A4E0(D_802AC8E8[arg0]);
         D_802AC8E8[arg0] = -1;
     }
-    func_8022979C((PORT_RET(s32, void *)) obj->unk40, 4, 4);
-    func_8022979C((PORT_RET(s32, void *)) obj->unk40, 5, 5);
+    func_8022979C(obj->unk40, 4, 4);
+    func_8022979C(obj->unk40, 5, 5);
     func_80247848(arg0, 0);
 }
 
@@ -3722,9 +3658,9 @@ void func_802479F0(s32 *arg0) {
 }
 
 void func_8024796C(s32 arg0, s32 arg1) {
-    void *sp1C;
+    UnkStructA *sp1C;
 
-    sp1C = (func_802443F4(arg0));
+    sp1C = func_802443F4(arg0);
     func_80244354(arg0, 0x108, 0);
     func_80244354(arg0, 0x10000, 1);
     D_802AC918[arg0] = arg1;
@@ -3873,26 +3809,26 @@ void func_80246F00(s32 arg0, s32 arg1) {
                 func_8026E338(x, t2, t3 + 10, pos, 0);
                 D_802ACF58 = func_802867E4(3, pos[0], pos[1], pos[2]);
                 if (D_802ACF58 != NULL) {
-                    obj = *D_802ACF58;
-                    flags = M2C_FIELD(obj, s32 *, 8);
+                    obj = D_802ACF58->unk0;
+                    flags = obj->unk8;
                     while (1) {
-                        (*D_802ACF58)->unk40->unk14 = func_8026E938(obj->unk40);
-                        func_802313DC(*D_802ACF58, flags);
-                        func_80231408(*D_802ACF58, 0x10);
-                        hit = func_80232D18(*D_802ACF58, 0x10);
-                        r = func_8026DF74((*D_802ACF58)->unk40->unk10, (*D_802ACF58)->unk40->unk14, (*D_802ACF58)->unk40->unk18);
+                        D_802ACF58->unk0->unk40->unk14 = func_8026E938(obj->unk40);
+                        func_802313DC(D_802ACF58->unk0, flags);
+                        func_80231408(D_802ACF58->unk0, 0x10);
+                        hit = func_80232D18(D_802ACF58->unk0, 0x10);
+                        r = func_8026DF74(D_802ACF58->unk0->unk40->unk10, D_802ACF58->unk0->unk40->unk14, D_802ACF58->unk0->unk40->unk18);
                         if (hit) {
-                            M2C_FIELD(*D_802ACF58, s32 *, 0x10) = 0;
-                            M2C_FIELD(*D_802ACF58, s32 *, 0x14) = 0;
-                            PORT_FIELD(*D_802ACF58, PORT_IP(s32) *, 0x24, UnkStructA, unk24) = 0;
+                            D_802ACF58->unk0->unk10 = 0;
+                            D_802ACF58->unk0->unk14 = 0;
+                            D_802ACF58->unk0->unk24 = NULL;
                         }
                         if (!(r & 0x2000) && !(r & 0x60) && (r & 0xF) == 1) {
-                            obj = *D_802ACF58;
+                            obj = D_802ACF58->unk0;
                             if (obj->unk40->unk14 != 20000.0f && !hit) {
                                 func_80231408(obj, flags | 0x80000);
-                                obj = *D_802ACF58;
-                                func_8022F808(obj, (f32 *)&obj->unk58);
-                                if (!obj->unk40 && !obj->unk40) {} /* fake: obj crosses the call, so it takes s0 (p10: DEBUG_PRINT checks of obj, here or after the case; obj for *D_802ACF58 in the loop's calls: no) */
+                                obj = D_802ACF58->unk0;
+                                func_8022F808(obj, &obj->unk58);
+                                if (!obj->unk40 && !obj->unk40) {} /* fake: obj crosses the call, so it takes s0 (p10: DEBUG_PRINT checks of obj, here or after the case; obj for D_802ACF58->unk0 in the loop's calls: no) */
                                 func_8026C660(0x1EA);
                                 break;
                             }
@@ -3901,23 +3837,23 @@ void func_80246F00(s32 arg0, s32 arg1) {
                         t4 = func_80234248(D_800B15D8 - 1);
                         t5 = func_80234248(10);
                         func_8026E338(x, t4, t5 + 10, pos, 0);
-                        (*D_802ACF58)->unk40->unk10 = pos[0];
-                        (*D_802ACF58)->unk40->unk14 = pos[1];
-                        (*D_802ACF58)->unk40->unk18 = pos[2];
-                        obj = *D_802ACF58;
+                        D_802ACF58->unk0->unk40->unk10 = pos[0];
+                        D_802ACF58->unk0->unk40->unk14 = pos[1];
+                        D_802ACF58->unk0->unk40->unk18 = pos[2];
+                        obj = D_802ACF58->unk0;
                     }
                 } else {
                     arg0 = 0x10;
                     func_80246078();
                 }
-            } else if (!(func_802871D0((PORT_RET(s32, void *)) D_802ACF58) & 3)) {
-                func_8022F808(*D_802ACF58, pos);
+            } else if (!(func_802871D0(D_802ACF58) & 3)) {
+                func_8022F808(D_802ACF58->unk0, pos);
                 pos[1] += 100.0f;
                 func_8028A7CC(1, pos, 0);
-                (*D_802ACF58)->unk40->unk14 = func_8026E8B8();
-                func_802313DC(*D_802ACF58, 0x01000000);
-                obj = *D_802ACF58;
-                func_8022F808(obj, (f32 *)&obj->unk58);
+                D_802ACF58->unk0->unk40->unk14 = func_8026E8B8();
+                func_802313DC(D_802ACF58->unk0, 0x01000000);
+                obj = D_802ACF58->unk0;
+                func_8022F808(obj, &obj->unk58);
                 if (!obj->unk40 && !obj->unk40) {} /* fake: likewise */
             }
             if (D_802ACF58 == NULL) {
@@ -4035,7 +3971,7 @@ void func_8024694C(s32 arg0, s32 arg1, s32 arg2) {
         }
     }
     if (func_80243EB4(arg0, 0x2000)) {
-        obj = (void *)func_802443F4(arg0);
+        obj = func_802443F4(arg0);
         D_800AEDF0[other].unkC0 = 70.0f;
         if (obj->unk40->unk28 > 1.0f) {
             D_800AEDF0[other].unkC0 += 30.0f;
@@ -4112,7 +4048,7 @@ void func_80246078() {
     s32 i;
     s32 k;
     s32 m;
-    void *q;
+    UnkStructA *q;
 
     c[0] = 0;
     n = 0;
@@ -4123,9 +4059,9 @@ void func_80246078() {
             x[n] = obj->unk40->unk10;
             y[n] = obj->unk40->unk14;
             z[n] = obj->unk40->unk18;
-            r[n] = M2C_FIELD(obj->unk40, f32 *, 0x20);
+            r[n] = obj->unk40->unk20;
             used[n] = 0;
-            flags[i] = M2C_FIELD(obj, s32 *, 8);
+            flags[i] = obj->unk8;
             func_802313DC(obj, flags[i]);
             func_80231408(obj, 0x01000010);
             n++;
@@ -4142,16 +4078,16 @@ void func_80246078() {
                     o->unk40->unk10 = x[j];
                     o->unk40->unk14 = y[j];
                     o->unk40->unk18 = z[j];
-                    M2C_FIELD(o->unk40, f32 *, 0x20) = r[j];
+                    o->unk40->unk20 = r[j];
                     {
-                        void *q2 = (void *)p->unk2C;
+                        UnkStructA *q2 = p->unk2C;
                         if (q2) {
                             func_80231434(q2);
                         }
                     }
                     t1 = func_80244BA4(i, 0x2000);
                     if (t1) {
-                        func_80231434((void *) func_802443F4(p->unkA8));
+                        func_80231434(func_802443F4(p->unkA8));
                     }
                     k++;
                     used[j]++;
@@ -4162,15 +4098,15 @@ void func_80246078() {
     for (i = 0; i < 4; i++) {
         p = &D_800AEDF0[i];
         if ((p->unk24 == 1 || p->unk24 == 2) && p->unk14 != 0 && !func_80244BA4(i, 0x1000) && !func_80243EF0(i)) {
-            t2 = func_80232D18((void *) func_802443F4(i), 0x10);
+            t2 = func_80232D18(func_802443F4(i), 0x10);
             if (t2 != 0) {
                 c[0]++;
             }
-            if ((q = (void *)p->unk2C) != 0 && func_80232D18(q, 0x10) != 0) {
+            if ((q = p->unk2C) != 0 && func_80232D18(q, 0x10) != 0) {
                 c[0]++;
             }
             t3 = func_80243EB4(i, 0x2000);
-            if (t3 && func_80232D18((void *) func_802443F4(p->unkA8), 0x10) != 0) {
+            if (t3 && func_80232D18(func_802443F4(p->unkA8), 0x10) != 0) {
                 c[0]++;
             }
         }
@@ -4184,12 +4120,12 @@ void func_80246078() {
                 func_8022F808(obj, pos);
                 pos[1] += 50.0f;
                 func_8028A7CC(2, pos, 0);
-                func_8022F808(obj, (f32 *)PORT_AT(obj, 0x58, UnkStructA, unk58));
+                func_8022F808(obj, &obj->unk58);
             } else {
                 obj->unk40->unk10 = x[m];
                 obj->unk40->unk14 = y[m];
                 obj->unk40->unk18 = z[m];
-                M2C_FIELD(obj->unk40, f32 *, 0x20) = r[m];
+                obj->unk40->unk20 = r[m];
                 m++;
             }
             func_80231408(obj, flags[i]);
@@ -4206,7 +4142,7 @@ void func_80246018() {
 }
 
 void func_80245FD4() {
-    if (func_802871D0((PORT_RET(s32, void *)) D_802ACF58) & 3) {
+    if (func_802871D0(D_802ACF58) & 3) {
         D_802AC9EC = 0;
         func_80245FA0(5, 0);
     }
@@ -4256,7 +4192,7 @@ void func_80245E2C(s32 arg0, s32 arg1) {
     if (v != -1.0f) {
         D_800AEDF0[arg0].unkC = v;
         if (arg0 != -1) {
-            M2C_FIELD((func_802443F4(arg0))->unk40, f32 *, 0x20) = v;
+            func_802443F4(arg0)->unk40->unk20 = v;
         }
     }
 }
@@ -4312,22 +4248,22 @@ void func_802459BC(s32 arg0) {
     p->unk28->unk40->unk14 = p->unk4;
     p->unk28->unk40->unk18 = p->unk8;
     p->unk28->unk40->unk20 = p->unkC;
-    PORT_FIELD(p->unk28, s32 *, 0x30, Port_UnkStructA, unk28[8]) = 1;
-    PORT_FIELD(p->unk28, f32 *, 0x34, Port_UnkStructA, unk28[12]) = 30.0f;
-    PORT_FIELD(p->unk28, f32 *, 0x38, Port_UnkStructA, unk28[16]) = 51.0f;
+    p->unk28->unk30 = 1;
+    p->unk28->unk34 = 30.0f;
+    p->unk28->unk38 = 51.0f;
     p->unk28->unk6C = 0.0f;
-    PORT_FIELD(p->unk28, f32 *, 0x70, Port_UnkStructA, unk48[40]) = 1.6333334f;
-    PORT_FIELD(p->unk28, f32 *, 0x68, Port_UnkStructA, unk48[32]) = 0.0f;
-    M2C_FIELD(p->unk28, s32 *, 0xC) = 0x1FF0;
-    func_80229F74((PORT_RET(s32, void *)) p->unk28->unk40, 2);
-    func_8022984C((PORT_RET(s32, void *)) p->unk28->unk40, 12);
+    p->unk28->unk70 = 1.6333334f;
+    p->unk28->unk68 = 0.0f;
+    p->unk28->unkC = 0x1FF0;
+    func_80229F74(p->unk28->unk40, 2);
+    func_8022984C(p->unk28->unk40, 12);
     t1 = func_80243EB4(arg0, 0x200);
     if (t1) {
         obj = (UnkStructA *)p->unk28;
-        func_8022979C((PORT_RET(s32, void *)) obj->unk40, 4, 4);
-        func_8022979C((PORT_RET(s32, void *)) obj->unk40, 5, 5);
+        func_8022979C(obj->unk40, 4, 4);
+        func_8022979C(obj->unk40, 5, 5);
         func_80231408(obj, 0x80000);
-        M2C_FIELD(obj->unk40, s16 *, 0x36) = 0x80;
+        obj->unk40->unk36 = 0x80;
         obj->unk40->unkC |= 0x1000;
     }
     for (i = 0; i < 12; i++) {
@@ -4345,9 +4281,9 @@ void func_802459BC(s32 arg0) {
             m = 0x4D;
             break;
         }
-        func_802297B8((PORT_RET(s32, void *)) p->unk28->unk40, m, i, i);
+        func_802297B8(p->unk28->unk40, m, i, i);
     }
-    p->unkB0 = PORT_INT(func_802311E8(p->unk28));
+    p->unkB0 = func_802311E8(p->unk28);
     D_802AC8A8[arg0] = 1;
     D_802AC89C = 0;
     D_802AC8A0 = 0;
@@ -4383,7 +4319,7 @@ void func_80245868() {
     func_802362B8(0x7F);
     D_802AC9F4 = 0;
     for (i = 0; i < 5; i++) {
-        if (D_800AEDF0[i].unk24 != 0 && func_802443F4(i) != NULL && PORT_HOST(*(s32 *)((u8 *)D_800AEDF0[i].unk28 + 0x44), (PORT_IP(s32)) ((Port_UnkStructA *) D_800AEDF0[i].unk28)->unk44) != 0) {
+        if (D_800AEDF0[i].unk24 != 0 && func_802443F4(i) != NULL && D_800AEDF0[i].unk28->unk44 != NULL) {
             func_80232AA8((PORT_RET(s32, void *)) D_800AEDF0[i].unk28);
         }
     }
@@ -4477,11 +4413,11 @@ s32 func_80245408(s32 arg0) {
 
 void func_802452E8(s32 arg0) {
     s32 id = func_80243DDC();
-    void *obj;
+    UnkStructA *obj;
     s32 t1;
 
     if (id != -1) {
-        obj = (void *)func_802443F4(id);
+        obj = func_802443F4(id);
         func_80244354(id, 0x02010000, arg0);
         D_802AC918[id] = 0;
         func_802313DC(obj, 0x40000);
@@ -4513,10 +4449,10 @@ void func_80245280(s32 arg0) {
 }
 
 void func_80245208(s32 arg0, s32 arg1) {
-    void *obj;
+    UnkStructA *obj;
 
     if (arg0 != -1) {
-        obj = (void *)func_802443F4(arg0);
+        obj = func_802443F4(arg0);
         func_80244354(arg0, 0x02010000, arg1);
         D_802AC918[arg0] = 0;
         func_802313DC(obj, 0x40000);
@@ -4915,7 +4851,7 @@ void func_80244354(s32 arg0, s32 arg1, s32 arg2) {
     return;
 }
 
-void func_80244308(void *arg0) {
+void func_80244308(UnkStructA *arg0) {
     func_8022F4AC(arg0, 0x10, PORT_PTR(D_800AEDF0[func_802441AC(arg0)].unk4C));
 }
 
@@ -5070,7 +5006,7 @@ void func_80243D90(s32 arg0, s32 arg1, s32 arg2) {
         } else {
             w &= ~(uintptr_t)(u32)arg1;
         }
-        D_800AED78[2].unk0 = (void *)w;
+        D_800AED78[2].unk0 = (UnkStructA_40 *)w;
         return;
     }
 #endif

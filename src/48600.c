@@ -167,7 +167,7 @@ void func_80234900(f32 *, f32 *, f32 *);
 s32 func_80238A10(void *, PORT_IP(s32), PORT_RET(s32, void *), s32, s32);
 s32 func_80238FDC(void);
 PORT_RET(s32, void) func_80239094(void);
-PORT_IP(s32) func_802391F0(void);
+void *func_802391F0(void);
 void func_80239430(void);
 UnkStruct_802AC610 *func_8023A840(void);
 s32 func_8026D7D8(s32, s32, s32);
@@ -741,7 +741,7 @@ void func_802320A8() {
     f32 sp80[3];
     f32 n;
 
-    obj = (UnkStructA *) func_802391F0();
+    obj = func_802391F0();
     parent = obj->unk44;
     gp = obj->unk44->unk44;
     func_8022F808(obj, &obj->unk58);

@@ -268,7 +268,7 @@ s32 func_80000A88(OSSched *sc, OSScTask **sp, OSScTask **dp, s32 availRCP) {
 }
 void func_8000101C(void *arg) {
     OSMesg msg;
-    OSSched *sc = (OSSched *)arg;
+    OSSched *sc = arg;
     OSScClient *client;
 
     for (;;) {

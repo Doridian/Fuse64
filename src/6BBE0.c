@@ -220,6 +220,7 @@
 #include "4ED50.h"
 #include "530C0.h"
 #include "54E40.h"
+#include "slots.h"
 #include "5E3F0.h"
 #include "6BBE0.h"
 #include "86680.h"
@@ -264,7 +265,7 @@ s32 func_80232D18(UnkStructA *arg0, s32 arg1);
 s32 func_80238A10(void *, void *, PORT_RET(s32, void *), s32, s32);
 PORT_RET(void, s32) func_8023903C(s32);
 void func_80239094(void);
-s32 *func_802391F0(void);
+void *func_802391F0(void);
 UnkStruct_8023A834 *func_8023A834(void);
 UnkStructA *func_802443F4(s32 arg0);
 f32 func_8026E938(UnkStructA_40 *arg0);
@@ -324,26 +325,26 @@ typedef struct { f32 x, z; } Pt2;
 typedef struct { Pt2 p[4]; } Pt2x4;
 extern s32 D_802AC5D0;
 extern s32 D_802AC758;
-extern u8 D_802AC760[];
-extern PORT_RET(u8, u8 *) D_802AC820[]; /* (two objects: pointers) */
+extern s32 D_802AC760[];
+extern UnkStruct_80288040 *D_802AC820[];
 
 static void func_80251424(UnkStruct_800BCFE8 *arg0);
 static s32 func_8025156C(UnkStructA *arg0);
 static void func_802515D8(UnkStruct_800BCFE8 *arg0);
 static s32 func_80251708(s32 arg0);
 static void *func_80251974(UnkStructA *arg0, f32 *arg1);
-static f32 func_80251994(f32 *arg0, f32 *arg1);
+static f32 func_80251994(Vec3f *arg0, Vec3f *arg1);
 static s32 func_802519B4(f32 arg0);
 static PORT_IP(s32) func_80251A24(s32 arg0, f32 *arg1, f32 arg2);
 static s32 func_80251AC8(s32 arg0);
 static void *func_80251B08(s32 arg2, s32 *arg0, s32 arg1);
-static s32 func_80251BDC(f32 *arg1, f32 *arg0);
-static f32 func_80251C48(f32 *arg1, f32 *arg0);
+static s32 func_80251BDC(Vec3f *arg1, Vec3f *arg0);
+static f32 func_80251C48(Vec3f *arg1, Vec3f *arg0);
 static void *func_80251C88(PORT_IP(s32) arg0);
 static void *func_80251D10(UnkStructA *arg0, f32 *arg1);
 s32 func_80251D30(UnkStruct_800BCFE8 *arg0, s32 arg1, s32 arg2, s32 arg3);
 static void func_80251E5C(UnkStruct_800BCFE8 *arg0);
-static int func_80251EE0(f32 *arg0);
+static int func_80251EE0(Vec3f *arg0);
 static void func_80252048(UnkStruct_800BCFE8 *arg0);
 static f32 func_8025216C(f32 d);
 void func_80254FA0(void);
@@ -352,9 +353,9 @@ static s32 func_80252330(s32 *arg0, f32 arg1);
 static f32 func_80252380(UnkStruct_800BCFE8 *arg0, f32 arg1);
 static f32 func_802523E0(UnkStruct_800BCFE8 *arg0);
 static f32 func_80252490(UnkStruct_800BCFE8 *arg0);
-static f32 func_80252598(f32 *arg0, f32 *arg1);
-static s32 func_80252658(f32 *arg1, f32 *arg0);
-static f32 func_802526A0(UnkStruct_800BCFE8 *arg1, f32 *arg0);
+static f32 func_80252598(Vec3f *arg0, Vec3f *arg1);
+static s32 func_80252658(Vec3f *arg1, Vec3f *arg0);
+static f32 func_802526A0(UnkStruct_800BCFE8 *arg1, Vec3f *arg0);
 static s32 func_80252724(UnkStruct_800BCFE8 *arg0);
 static s32 func_80252918(s32 *arg1, s32 arg0, s32 arg2);
 static s32 func_802529A4(UnkStructA *arg0, s32 arg1, s32 arg2, f32 arg3);
@@ -379,7 +380,7 @@ static s32 func_80255098(UnkStruct_800BCFE8 *arg0);
 static void func_80255110(UnkStruct_800BCFE8 *arg0);
 static void func_80255174(UnkStruct_800BCFE8 *arg0);
 static void func_802551B4(UnkStruct_800BCFE8 *arg0);
-s32 func_80255224(f32 *arg0, f32 *arg1, s32 arg2);
+s32 func_80255224(Vec3f *arg0, Vec3f *arg1, s32 arg2);
 static s32 func_802552B8(UnkStruct_800BCFE8 *arg0);
 static void func_80255350(UnkStruct_800BCFE8 *arg0);
 static void func_802553D4(void);
@@ -424,11 +425,11 @@ s32 D_802A0F9C = 0;
 Pt2x4 D_802A0FA0 = { {
     { 2035.0f, 1220.0f }, { 2750.0f, 1220.0f }, { 2035.0f, 1900.0f }, { 2750.0f, 1900.0f },
 } };
-f32 D_802A0FC0[6][3] = {
+Vec3f D_802A0FC0[6] = {
     { 1700.0f, 0.0f, 1400.0f }, { 1700.0f, 0.0f, 2000.0f }, { 2200.0f, 0.0f, 2200.0f },
     { 2600.0f, 0.0f, 2200.0f }, { 3000.0f, 0.0f, 1800.0f }, { 3000.0f, 0.0f, 1400.0f },
 };
-f32 D_802A1008[4][3] = {
+Vec3f D_802A1008[4] = {
     { 1900.0f, 0.0f, 1200.0f }, { 2700.0f, 0.0f, 1200.0f },
     { 1900.0f, 0.0f, 1800.0f }, { 1800.0f, 0.0f, 2700.0f },
 };
@@ -656,7 +657,7 @@ void func_8025DC60(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {
     p->unk124 = 0;
     p->unk7C = 0.0f;
     p->unk78 = 0.0f;
-    /* (one local for both objects: a second one moves the frame) */
+    /* fake: one local for both objects (a second one moves the frame) */
     obj = (UnkStructA *) func_8023A840();
     ((UnkStruct_802AC610 *) obj)->unk2C = 0;
     D_802ACFC4 = def->unkC;
@@ -667,16 +668,16 @@ void func_8025DC60(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {
     }
     func_80255110(p);
     if (def == D_802A10E4) {
-        func_80238A10(func_8025CB60, (void *) p, 0, 0, 0x130);
+        func_80238A10(func_8025CB60, p, 0, 0, 0x130);
     }
     D_802ACFB0 = def->unk18;
     D_802ACFB4 = def->unk10;
     D_802ACFB8 = def->unk14;
     D_802ACFBC = 0;
-    p->unkA0.w = func_80238A10(func_802553D4, (void *) p, 0, 0, 0x130);
-    func_80238A10(func_8025C840, (void *) p, 0, 0, 0x130);
+    p->unkA0.w = func_80238A10(func_802553D4, p, 0, 0, 0x130);
+    func_80238A10(func_8025C840, p, 0, 0, 0x130);
     if ((def >= D_802A1044 && def < D_802A10C4) || def == D_802A1104 || def == D_802A1144) {
-        func_80238A10(func_8025C628, (void *) p, 0, 0, 0x130);
+        func_80238A10(func_8025C628, p, 0, 0, 0x130);
     }
 }
 
@@ -717,7 +718,7 @@ void func_8025DAB0() {
     f32 f;
     f32 s;
 
-    player = (UnkStructA *) func_802391F0();
+    player = func_802391F0();
     obj = func_80231274(0xA, 0x03080000, 0xD0, NULL);
     dst = obj->unk40;
     src = player->unk40;
@@ -749,7 +750,7 @@ void func_8025D858() {
     s32 i;
     s32 j;
 
-    p = (UnkStructA *) func_802391F0();
+    p = func_802391F0();
     obj = func_80231274(0x32B, 0x03080080, 0x40, NULL);
     r1 = func_8025E63C();
     r2 = func_8025E63C();
@@ -811,7 +812,7 @@ void func_8025D544() {
     obj->unk70 = 0.0f;
     obj->unk68 = 0.0f;
     func_802311E8(obj);
-    dist = func_80251C48((f32 *) &src->unk20, (f32 *) &src->unk2C);
+    dist = func_80251C48(&src->unk20, &src->unk2C);
     i = dist;
     dy = obj->unk40->unk14 / dist;
     ady = (dy < 0) ? -dy : dy;
@@ -833,9 +834,9 @@ void func_8025D544() {
     z = obj->unk40->unk18;
     func_80231408(obj, 0x01000000);
     func_8026C51C(0x219, x, y, z);
-    func_80238A10(func_8025DAB0, (void *) obj, 0, 0, 0x130);
+    func_80238A10(func_8025DAB0, obj, 0, 0, 0x130);
     for (i = 0; i < 8; i++) {
-        func_80238A10(func_8025D858, (void *) obj, 0, 0, 0x130);
+        func_80238A10(func_8025D858, obj, 0, 0, 0x130);
         func_8023903C(4);
     }
     func_80239094();
@@ -862,7 +863,7 @@ void func_8025D35C() {
     f32 z;
 
     func_8026C660(0x239);
-    obj = (UnkStructA *) func_802391F0();
+    obj = func_802391F0();
     res = func_8026CE28(0x32E);
     dir = func_802519B4(obj->unk40->unk20);
     p = func_8022A6C4(res, 0);
@@ -952,7 +953,7 @@ void func_8025CEA0() {
     f32 x;
     f32 z;
 
-    player = (UnkStruct_800BCFE8 *) func_802391F0();
+    player = func_802391F0();
     if (player->unk74 == 90.0f) {
         sign = -1.0f;
     } else {
@@ -998,7 +999,7 @@ void func_8025CDAC() {
     s32 var_s0;
 
     D_802A0F9C = 1;
-    temp_s1 = (UnkStruct_800BCFE8 *) func_802391F0();
+    temp_s1 = func_802391F0();
     func_8026C660(0x2B0);
     func_8029279C(temp_s1->unk18->unk40, 0, 0, 0x1F, 0.7f);
     func_8023903C(0x14);
@@ -1021,7 +1022,7 @@ void func_8025CC5C() {
     UnkStructA *temp_v0;
     UnkStructA_40 *temp_v1;
 
-    sp2C = (UnkStruct_800BCFE8 *) func_802391F0();
+    sp2C = func_802391F0();
     temp_v0 = func_80231274(0x329, 0x03080000, 0xD0, NULL);
     temp_v1 = temp_v0->unk40;
     temp_a0 = sp2C->unk18->unk40;
@@ -1074,8 +1075,8 @@ loop_1:
 void func_8025C840() {
 
     s32 t1;
-    f32 spA0[3];
-    f32 sp94[3];
+    Vec3f spA0;
+    Vec3f sp94;
     UnkStruct_800BCFE8 *temp_s0;
     UnkStruct_800BCFE8 *var_s1;
     s32 i;
@@ -1100,13 +1101,13 @@ void func_8025C840() {
                 if (((t1 == 0) && ((func_8026E8B8() == temp_fs0) || (temp_fs0 == 20000.0f))) || (func_8026E8B8() == temp_fs1) || (temp_fs1 == 20000.0f)) {
                     func_802362B8(0x10);
                 }
-                spA0[0] = temp_s0->unk18->unk40->unk10;
-                spA0[1] = temp_s0->unk18->unk40->unk14;
-                spA0[2] = temp_s0->unk18->unk40->unk18;
-                sp94[0] = temp_s0->unk1C->unk40->unk10;
-                sp94[1] = temp_s0->unk1C->unk40->unk14;
-                sp94[2] = temp_s0->unk1C->unk40->unk18;
-                temp_fv0 = func_80251C48(spA0, sp94);
+                spA0.x = temp_s0->unk18->unk40->unk10;
+                spA0.y = temp_s0->unk18->unk40->unk14;
+                spA0.z = temp_s0->unk18->unk40->unk18;
+                sp94.x = temp_s0->unk1C->unk40->unk10;
+                sp94.y = temp_s0->unk1C->unk40->unk14;
+                sp94.z = temp_s0->unk1C->unk40->unk18;
+                temp_fv0 = func_80251C48(&spA0, &sp94);
                 if (D_802ACFC0 < temp_fv0) {
                     D_802ACFC0 = temp_fv0;
                 }
@@ -1130,7 +1131,7 @@ void func_8025C628() {
     UnkStructA *temp_v0;
     UnkStructA *temp_v0_2;
 
-    temp_s0 = (UnkStruct_800BCFE8 *) func_802391F0();
+    temp_s0 = func_802391F0();
     temp_s1 = func_8023A840();
 loop_1:
     if (!(temp_s0->unk124 & 2) && (func_80244BA4(temp_s0->unkC, 0x1000) != 0)) {
@@ -1138,7 +1139,7 @@ loop_1:
         if (temp_v0 != NULL) {
             temp_v1 = temp_v0->unk8;
             if ((temp_v1 & 0x2000) && (temp_v1 & 0x20000)) {
-                func_80233C80((f32 *) &temp_s0->unk20);
+                func_80233C80(&temp_s0->unk20.x);
                 temp_s1->unk2C = (s32) (temp_s1->unk2C + 1);
                 temp_s0->unk124 = (s32) (temp_s0->unk124 | 2);
             }
@@ -1149,7 +1150,7 @@ loop_1:
         if (temp_v0_2 != NULL) {
             temp_v1_2 = temp_v0_2->unk8;
             if ((temp_v1_2 & 0x2000) && (temp_v1_2 & 0x40)) {
-                func_80233C80((f32 *) &temp_s0->unk20);
+                func_80233C80(&temp_s0->unk20.x);
                 temp_s1->unk2C = (s32) (temp_s1->unk2C + 1);
                 temp_s0->unk124 = (s32) (temp_s0->unk124 | 4);
             }
@@ -1158,7 +1159,7 @@ loop_1:
     if ((temp_s1->unk4.w != 5) && !(temp_s0->unk124 & 1) && (func_80243D2C(temp_s0->unkC) <= 0)) {
         func_80239094();
         if (func_8023AA60(temp_s0->unkC) == 1) {
-            func_80233C80((f32 *) &temp_s0->unk20);
+            func_80233C80(&temp_s0->unk20.x);
             temp_s1->unk2C = (s32) (temp_s1->unk2C + 1);
             temp_s0->unk124 = (s32) (temp_s0->unk124 | 1);
         }
@@ -1183,10 +1184,10 @@ void func_8025C590(s32 arg0) {
     }
 }
 
-s32 func_80255224(f32 *arg0, f32 *arg1, s32 arg2) {
+s32 func_80255224(Vec3f *arg0, Vec3f *arg1, s32 arg2) {
     s32 pad; /* fake: frame-tuned; p9: for-loop forms (with p, &arg1[i * 3], a count) change the code */
     s32 best;
-    f32 *p;
+    Vec3f *p;
     f32 d;
     f32 min;
     s32 i;
@@ -1202,7 +1203,7 @@ s32 func_80255224(f32 *arg0, f32 *arg1, s32 arg2) {
                 best = i;
             }
             i++;
-            p += 3;
+            p++;
         } while (i != arg2);
     }
     return best;
@@ -1266,11 +1267,11 @@ s32 func_80251D30(UnkStruct_800BCFE8 *arg0, s32 arg1, s32 arg2, s32 arg3) {
 static void func_802553D4() {
     f32 temp_fs4;
     f32 spC4;
-    UnkStructA_40 *var_s0;
+    UnkStructA_40 *var_s0; /* fake: also a D_802A0F3C pair, an Ent88 and an UnkStructA (a second local, for the UnkStructA, changes the code) */
     s32 sp150;
     UnkStruct_800BCFE8 *var_fp;
     UnkStruct_8023A834 *sp148;
-    UnkStructA_40 *temp_v0_41;
+    UnkStructA_40 *temp_v0_41; /* fake: also a D_802A0FC0 point and a Rec926 (one register-family local) */
     UnkStructA *var_s5;
     f32 temp_fs1_3;
     UnkStruct_8025D544 sp134;
@@ -1281,7 +1282,7 @@ static void func_802553D4() {
     s32 var_s3;
     f32 temp_fv0;
     s32 sp118;
-    f32 sp10C[3];
+    Vec3f sp10C;
     UnkStruct_802AC610 *sp108;
     s32 var_s4;
     Pt2x4 spE4;
@@ -1290,11 +1291,11 @@ static void func_802553D4() {
 
     sp108 = func_8023A840();
     sp148 = func_8023A834();
-    var_fp = (UnkStruct_800BCFE8 *) func_802391F0();
+    var_fp = func_802391F0();
     sp118 = var_fp->unkC;
     func_802515D8(var_fp);
     func_80255174(var_fp);
-    var_fp->unk74 = func_80252598((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+    var_fp->unk74 = func_80252598(&var_fp->unk20, &var_fp->unk2C);
     for (;;) {
     if ((D_802AC5D0 & 4) && (func_80243D2C(var_fp->unkC) <= 0)) {
         var_fp->unk0 = 0;
@@ -1338,7 +1339,7 @@ static void func_802553D4() {
                 if (D_800AEDF0[var_fp->unkC].unk24 != 3) {
                     var_s4 = func_80243D2C(var_fp->unkC);
                     if (var_s4 < (sp108->unk10 == 0 ? 3 : 4)) {
-                        func_80233C80((f32 *) &var_fp->unk20);
+                        func_80233C80(&var_fp->unk20.x);
                         var_fp->unk124 = (s32) (var_fp->unk124 | 8);
                         sp108->unk2C = (s32) (sp108->unk2C + 1);
                     }
@@ -1358,8 +1359,8 @@ loop_25:
                         func_80252174(var_fp);
                     }
                 } else if ((func_80254E20(var_fp, 2, 1) == 0) && (func_80244BA4(var_fp->unkC, 0x20) == 0) && (func_80244BA4(var_fp->unkC, 0x1000) == 0)) {
-                    if (func_80251BDC((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) != -1) {
-                        temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                    if (func_80251BDC(&var_fp->unk20, &var_fp->unk2C) != -1) {
+                        temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                         sp12C = temp_fv0;
                         var_s2 = func_802519B4(temp_fv0);
                         if (func_80251B08(1, var_fp->unk38.i, var_s2) != NULL) {
@@ -1370,7 +1371,7 @@ loop_25:
                         }
                     } else {
 block_38:
-                        sp12C = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                        sp12C = func_80251C48(&var_fp->unk20, &var_fp->unk2C);
                         var_s4 = func_80252330(var_fp->unk38.i, sp12C);
                         var_s4 = func_80251AC8(var_s4);
                         if (sp12C < (D_802ACFB0 - 300.0f)) {
@@ -1492,7 +1493,7 @@ block_46:
                     } else {
                         var_s0 = var_fp->unk18->unk40;
                         if ((FDIFF(var_s0->unk10, var_fp->unk1C->unk40->unk10) <= 100.0f) && (FDIFF(var_s0->unk18, var_fp->unk1C->unk40->unk18) <= 100.0f) && (func_80245408(var_fp->unkC) == 0)) {
-                                temp_fv0 = (f32) ((s32) func_80251994((f32 *) &var_fp->unk2C, (f32 *) &var_fp->unk20) / 45) * 45.0f;
+                                temp_fv0 = (f32) ((s32) func_80251994(&var_fp->unk2C, &var_fp->unk20) / 45) * 45.0f;
                                 var_fp->unk18->unk40->unk20 = temp_fv0;
                                 temp_v1 = var_fp->unk0;
                                 var_fp->unk74 = temp_fv0;
@@ -1529,10 +1530,10 @@ block_101:
                                 }
 block_119:
                                 if ((var_fp->unk4 == 1) || (func_80254E20(var_fp, 1, 1) == 0)) {
-                                    if ((func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) < 150.0f) && (var_fp->unk4 != 5) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk94 == 0)) {
+                                    if ((func_80251C48(&var_fp->unk20, &var_fp->unk2C) < 150.0f) && (var_fp->unk4 != 5) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk94 == 0)) {
                                         func_80251E5C(var_fp);
                                         var_fp->unk94 = 0x1EU;
-                                        temp_fv0 = func_80251994((f32 *) &var_fp->unk2C, (f32 *) &var_fp->unk20);
+                                        temp_fv0 = func_80251994(&var_fp->unk2C, &var_fp->unk20);
                                         var_fp->unk74 = temp_fv0;
                                         var_fp->unk18->unk40->unk20 = temp_fv0;
                                         var_fp->unk8 = var_fp->unk4;
@@ -1542,8 +1543,8 @@ block_119:
                                         if (var_fp->unk94 != 0) {
                                             var_fp->unk94 = (u32) (var_fp->unk94 - 1);
                                         }
-                                        if ((func_80234248(0x64) >= 0x60) && (var_fp->unk18->unk68 == 0) && (var_fp->unk18->unk6C == 0) && (func_80245408(var_fp->unkC) == 0) && (func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) > 500.0f)) {
-                                            temp_fv0 = (f32) (s32) (func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) / 45.0f) * 45.0f;
+                                        if ((func_80234248(0x64) >= 0x60) && (var_fp->unk18->unk68 == 0) && (var_fp->unk18->unk6C == 0) && (func_80245408(var_fp->unkC) == 0) && (func_80251C48(&var_fp->unk20, &var_fp->unk2C) > 500.0f)) {
+                                            temp_fv0 = (f32) (s32) (func_80251994(&var_fp->unk20, &var_fp->unk2C) / 45.0f) * 45.0f;
                                             var_fp->unk74 = temp_fv0;
                                             var_fp->unk18->unk40->unk20 = temp_fv0;
                                             var_fp->unk0 &= ~3;
@@ -1636,7 +1637,7 @@ loop_148:
                                     temp_s1->unk8 = (s32) (temp_s1->unk8 & ~0x200);
                                 }
                                 if (!(var_fp->unk124 & 8) && (func_8022F550(temp_s1, 1) == var_fp->unk1C)) {
-                                    func_80233C80((f32 *) &var_fp->unk2C);
+                                    func_80233C80(&var_fp->unk2C.x);
                                     var_fp->unk124 = (s32) (var_fp->unk124 | 8);
                                     sp108->unk2C = (s32) (sp108->unk2C + 1);
                                 }
@@ -1646,7 +1647,7 @@ loop_148:
                             var_s3 = 0;
                             do {
                                 if (!(var_fp->unk124 & 8) && (func_8022F550(temp_s1, 1) == var_fp->unk1C)) {
-                                    func_80233C80((f32 *) &var_fp->unk2C);
+                                    func_80233C80(&var_fp->unk2C.x);
                                     var_fp->unk124 = (s32) (var_fp->unk124 | 8);
                                     sp108->unk2C = (s32) (sp108->unk2C + 1);
                                 }
@@ -1676,7 +1677,7 @@ loop_148:
                     case 1:                         /* switch 2 */
                         if (func_80244BA4(var_fp->unk10, 0x1000) != 0) {
                             var_fp->unk7C = 60.0f;
-                            if (func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) <= 300.0f) {
+                            if (func_80251C48(&var_fp->unk20, &var_fp->unk2C) <= 300.0f) {
                                 var_fp->unk0 |= 0x100;
                                 var_fp->unk68.x = (f32) var_fp->unk2C.x;
                                 var_fp->unk68.z = (f32) var_fp->unk2C.z;
@@ -1691,9 +1692,9 @@ loop_148:
                         break;
                     case 2:                         /* switch 2 */
                         if (func_80244BA4(var_fp->unk10, 0x1000) != 0) {
-                            if (func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) <= 100.0f) {
+                            if (func_80251C48(&var_fp->unk20, &var_fp->unk2C) <= 100.0f) {
                                 var_fp->unk80 = (f32) var_fp->unk74;
-                                temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                                 var_fp->unk74 = temp_fv0;
                                 var_fp->unk18->unk40->unk20 = temp_fv0;
                                 func_80254EC4(var_fp);
@@ -1720,7 +1721,7 @@ loop_148:
                             var_fp->unk0 |= 0x100;
                             /* (temp_v0_41 also holds a point of D_802A0FC0 and a Rec926: one
                                register-family local, as the frame has it) */
-                            temp_v0_41 = (UnkStructA_40 *) D_802A0FC0[func_80255224((f32 *) &var_fp->unk20, (f32 *) D_802A0FC0, 6)];
+                            temp_v0_41 = (UnkStructA_40 *) &D_802A0FC0[func_80255224(&var_fp->unk20, D_802A0FC0, 6)];
                             var_fp->unk68.x = (f32) ((f32 *) temp_v0_41)[0];
                             var_fp->unk68.z = (f32) ((f32 *) temp_v0_41)[2];
                             var_fp->unk94 = (u32) (var_fp->unk94 + 1);
@@ -1749,10 +1750,10 @@ loop_148:
                             var_fp->unk90 = (s32) (temp_v1 - 1);
                         }
                         if (!(var_fp->unk0 & 0x100) && (func_80254E20(var_fp, 1, 0x21) == 0)) {
-                            temp_fv0 = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                            temp_fv0 = func_80251C48(&var_fp->unk20, &var_fp->unk2C);
                             sp12C = temp_fv0;
                             if ((temp_fv0 > 250.0f) && (temp_fv0 <= 350.0f) && (func_80245408(var_fp->unkC) == 0) && (func_80234248(0x64) >= 0x47) && (var_fp->unk18->unk68 == 0) && (var_fp->unk18->unk6C == 0)) {
-                                temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                                 var_fp->unk74 = temp_fv0;
                                 var_fp->unk18->unk40->unk20 = temp_fv0;
                                 var_fp->unk0 &= ~3;
@@ -1790,7 +1791,7 @@ loop_148:
 #endif
                         var_s4 = 0;
                         func_8025500C(0x237, var_fp->unk18);
-                        var_s3 = func_802519B4(func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C));
+                        var_s3 = func_802519B4(func_80251994(&var_fp->unk20, &var_fp->unk2C));
                         D_802ACFC8[0] = var_s3;
                         var_s0 = var_fp->unk18->unk40;
                         var_s2 = func_8028A81C(0x15, var_s0->unk10, var_s0->unk14 + 50.0f, var_s0->unk18, 0);
@@ -1813,7 +1814,7 @@ loop_148:
                         }
                         func_8028A4E0(var_s2);
                         func_80254FA8(var_fp);
-                        for (sp12C = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) * 2; sp12C > 50.0f; sp12C -= 25.0f) {
+                        for (sp12C = func_80251C48(&var_fp->unk20, &var_fp->unk2C) * 2; sp12C > 50.0f; sp12C -= 25.0f) {
                             func_802515D8(var_fp);
                             if (func_80255098(var_fp) != 0) {
                                 func_802551B4(var_fp);
@@ -1885,19 +1886,19 @@ loop_148:
                                     func_8022979C((PORT_RET(s32, void *)) var_fp->unk1C->unk40, 5, 0xD);
                                     func_8023903C(0xE);
                                     var_fp->unk1C->unk40->unk48->unk4->unk4 = (f32) (func_8025E63C() * (f64) (func_80229D3C(var_fp->unk1C->unk40, 0) - 0.01f));
-                                    func_80238A10(func_8025D35C, (void *) var_fp->unk18, 0, 0, 0x130);
+                                    func_80238A10(func_8025D35C, var_fp->unk18, 0, 0, 0x130);
                                     func_8023903C(0xF);
                                     var_fp->unk1C->unk40->unk48->unk4->unk4 = (f32) (func_8025E63C() * (f64) (func_80229D3C(var_fp->unk1C->unk40, 0) - 0.01f));
-                                    func_80238A10(func_8025D35C, (void *) var_fp->unk18, 0, 0, 0x130);
+                                    func_80238A10(func_8025D35C, var_fp->unk18, 0, 0, 0x130);
                                     func_8023903C(0x10);
                                     var_fp->unk1C->unk40->unk48->unk4->unk4 = (f32) (func_8025E63C() * (f64) (func_80229D3C(var_fp->unk1C->unk40, 0) - 0.01f));
-                                    func_80238A10(func_8025D35C, (void *) var_fp->unk18, 0, 0, 0x130);
+                                    func_80238A10(func_8025D35C, var_fp->unk18, 0, 0, 0x130);
                                     func_8023903C(0xD);
                                     var_fp->unk1C->unk40->unk48->unk4->unk4 = (f32) (func_8025E63C() * (f64) (func_80229D3C(var_fp->unk1C->unk40, 0) - 0.01f));
-                                    func_80238A10(func_8025D35C, (void *) var_fp->unk18, 0, 0, 0x130);
+                                    func_80238A10(func_8025D35C, var_fp->unk18, 0, 0, 0x130);
                                     func_8023903C(0x14);
                                     var_fp->unk1C->unk40->unk48->unk4->unk4 = (f32) (func_8025E63C() * (f64) (func_80229D3C(var_fp->unk1C->unk40, 0) - 0.01f));
-                                    func_80238A10(func_8025D35C, (void *) var_fp->unk18, 0, 0, 0x130);
+                                    func_80238A10(func_8025D35C, var_fp->unk18, 0, 0, 0x130);
                                     func_8022979C((PORT_RET(s32, void *)) var_fp->unk1C->unk40, 4, 4);
                                     func_8022979C((PORT_RET(s32, void *)) var_fp->unk1C->unk40, 5, 5);
                                     D_802ACFBC = 0;
@@ -1929,9 +1930,9 @@ loop_148:
                     } else if (func_80244BA4(var_fp->unkC, 0x20) == 0) {
                         if (func_80244BA4(var_fp->unkC, 0x1000) == 0) {
                             if (func_80254E20(var_fp, 2, 0x21) == 0) {
-                                if (func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) >= 400.0f) {
-                                    if (func_80251BDC((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) == -1) {
-                                        var_s4 = func_80252658((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                if (func_80251C48(&var_fp->unk20, &var_fp->unk2C) >= 400.0f) {
+                                    if (func_80251BDC(&var_fp->unk20, &var_fp->unk2C) == -1) {
+                                        var_s4 = func_80252658(&var_fp->unk20, &var_fp->unk2C);
                                         temp_v1 = var_s4 & 1;
                                         temp_fs3 = FDIFF(var_fp->unk20.x, var_fp->unk2C.x);
                                         temp_fs2 = FDIFF(var_fp->unk20.z, var_fp->unk2C.z);
@@ -1963,7 +1964,7 @@ block_t0:
                                     } else {
                                         goto block_305;
                                     }
-                                } else if ((func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) < 150.0f) && (var_fp->unk4 != 5)) {
+                                } else if ((func_80251C48(&var_fp->unk20, &var_fp->unk2C) < 150.0f) && (var_fp->unk4 != 5)) {
                                     func_80251E5C(var_fp);
                                     var_fp->unk74 = W360(var_fp->unk74 + 180.0f);
                                     var_fp->unk18->unk40->unk20 = (f32) var_fp->unk74;
@@ -1972,8 +1973,8 @@ block_t0:
                                     var_fp->unk7C = 0.0f;
                                 } else {
 block_305:
-                                    if ((func_80251BDC((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) != -1) && (var_fp->unk18->unk68 == 0.0f) && (var_fp->unk18->unk6C == 0.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk90 == 0)) {
-                                        if ((func_80234248(0x64) >= 0xB) && (temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C), var_fp->unk74 = temp_fv0, (func_80251B08(2, var_fp->unk38.i, func_802519B4(temp_fv0)) == NULL))) {
+                                    if ((func_80251BDC(&var_fp->unk20, &var_fp->unk2C) != -1) && (var_fp->unk18->unk68 == 0.0f) && (var_fp->unk18->unk6C == 0.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk90 == 0)) {
+                                        if ((func_80234248(0x64) >= 0xB) && (temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C), var_fp->unk74 = temp_fv0, (func_80251B08(2, var_fp->unk38.i, func_802519B4(temp_fv0)) == NULL))) {
                                             var_fp->unk18->unk40->unk20 = (f32) var_fp->unk74;
                                             var_fp->unk0 &= ~3;
                                             var_fp->unk7C = 0.0f;
@@ -2110,11 +2111,11 @@ loop_346:
                     }
                 } else if (func_80254E20(var_fp, 1, 0x21) == 0) {
                     var_s3 = func_80234248(0x64);
-                    temp_fv0 = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                    temp_fv0 = func_80251C48(&var_fp->unk20, &var_fp->unk2C);
                     sp12C = temp_fv0;
                     if (var_s3 >= 0x51) {
                         if ((temp_fv0 > 400.0f) && (temp_fv0 < 500.0f) && (func_80245408(var_fp->unkC) == 0)) {
-                            temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                            temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                             var_fp->unk74 = temp_fv0;
                             var_fp->unk18->unk40->unk20 = temp_fv0;
                             var_fp->unk0 &= ~3;
@@ -2176,7 +2177,7 @@ block_358:
                             var_fp->unk18->unk40->unk48->unk4->unk8 = (s32) (var_fp->unk18->unk40->unk48->unk4->unk8 | 0x20);
                             func_8023903C(0x14);
                             temp_s1 = func_80231274(0x32F, 0x03080400, 0x60, NULL);
-                            var_s4 = func_802519B4(func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C));
+                            var_s4 = func_802519B4(func_80251994(&var_fp->unk20, &var_fp->unk2C));
                             var_s3 = var_s4;
                             func_80255064(temp_s1->unk40, var_fp->unk18->unk40, D_802A0F3C[var_s4][0] * 80.0f, 80.0f, D_802A0F3C[var_s4][1] * 80.0f);
                             temp_s1->unk40->unk36 = 0x80;
@@ -2188,7 +2189,7 @@ block_358:
                             temp_s1->unk30 = 2;
                             temp_s1->unk40->unk20 = (f32) ((f32) var_s3 * 45.0f);
                             func_8025500C(0x253, var_fp->unk18);
-                            temp_fv0 = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) * 2;
+                            temp_fv0 = func_80251C48(&var_fp->unk20, &var_fp->unk2C) * 2;
                             sp12C = temp_fv0;
                             if (temp_fv0 > 50.0f) {
                                 var_s0 = (UnkStructA_40 *) D_802A0F3C[var_s3];
@@ -2241,10 +2242,10 @@ block_358:
                                 func_802452E8(0);
                                 func_8024585C(0);
                                 func_80255174(var_fp);
-                                if (func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) <= 100.0f) {
+                                if (func_80251C48(&var_fp->unk20, &var_fp->unk2C) <= 100.0f) {
                                     if (func_80244BA4(var_fp->unk10, 0x1000) != 0) {
                                         var_fp->unk80 = (f32) var_fp->unk74;
-                                        temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                        temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                                         var_fp->unk74 = temp_fv0;
                                         var_fp->unk18->unk40->unk20 = temp_fv0;
                                         func_80254EC4(var_fp);
@@ -2342,9 +2343,9 @@ block_401:
                                 }
                             } else {
 block_421:
-                                if (func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) >= 400.0f) {
-                                    if (func_80251BDC((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) == -1) {
-                                        var_s4 = func_80252658((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                if (func_80251C48(&var_fp->unk20, &var_fp->unk2C) >= 400.0f) {
+                                    if (func_80251BDC(&var_fp->unk20, &var_fp->unk2C) == -1) {
+                                        var_s4 = func_80252658(&var_fp->unk20, &var_fp->unk2C);
                                         temp_v1 = var_s4 & 1;
                                         temp_fs3 = FDIFF(var_fp->unk20.x, var_fp->unk2C.x);
                                         temp_fs2 = FDIFF(var_fp->unk20.z, var_fp->unk2C.z);
@@ -2376,7 +2377,7 @@ block_7c1:
                                     } else {
                                         goto block_458;
                                     }
-                                } else if ((func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) < 150.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk4 != 5)) {
+                                } else if ((func_80251C48(&var_fp->unk20, &var_fp->unk2C) < 150.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk4 != 5)) {
                                     func_80251E5C(var_fp);
                                     var_fp->unk8 = var_fp->unk4;
                                     var_fp->unk4 = 5;
@@ -2384,10 +2385,10 @@ block_7c1:
                                 } else {
 block_458:
                                     var_s3 = func_80234248(0x64);
-                                    temp_fv0 = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                    temp_fv0 = func_80251C48(&var_fp->unk20, &var_fp->unk2C);
                                     sp12C = temp_fv0;
                                     if ((var_s3 >= 0x51) && (temp_fv0 > 400.0f) && (temp_fv0 < 500.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk90 == 0) && (func_80243D2C(var_fp->unkC) > 0)) {
-                                        temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                        temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                                         var_fp->unk74 = temp_fv0;
                                         var_fp->unk18->unk40->unk20 = temp_fv0;
                                         var_fp->unk0 &= ~3;
@@ -2410,7 +2411,7 @@ block_458:
                                             var_s0 = var_fp->unk18->unk40;
                                             if ((FDIFF(var_s0->unk10, var_fp->unk1C->unk40->unk10) <= 50.0f) || (FDIFF(var_s0->unk18, var_fp->unk1C->unk40->unk18) <= 50.0f)) {
                                                 if (func_80245408(var_fp->unkC) == 0) {
-                                                    temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                                    temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                                                     var_fp->unk18->unk40->unk20 = temp_fv0;
                                                     var_fp->unk74 = temp_fv0;
                                                 }
@@ -2481,20 +2482,20 @@ loop_484:
                         var_s3 += 1;
                     } while (var_s3 < 0x78);
                     if (temp_fs3 < 0.0f) {
-                        sp10C[0] = 0.0f;
+                        sp10C.x = 0.0f;
                     } else {
-                        sp10C[0] = 4700.0f;
+                        sp10C.x = 4700.0f;
                     }
-                    sp10C[1] = var_fp->unk18->unk40->unk14;
-                    sp10C[2] = (f32) ((func_8025E63C() * 1100.0) + 500.0);
-                    func_8022F808(var_fp->unk18, (f32 *) &var_fp->unk20);
-                    temp_fv0 = func_80251994((f32 *) &var_fp->unk20, sp10C);
+                    sp10C.y = var_fp->unk18->unk40->unk14;
+                    sp10C.z = (f32) ((func_8025E63C() * 1100.0) + 500.0);
+                    func_8022F808(var_fp->unk18, &var_fp->unk20.x);
+                    temp_fv0 = func_80251994(&var_fp->unk20, &sp10C);
                     sp12C = temp_fv0;
                     var_fp->unk18->unk40->unk20 = temp_fv0;
                     var_fp->unk74 = (f32) var_fp->unk18->unk40->unk20;
                     temp_fs3 = func_80234434(sp12C);
                     temp_fs2 = func_80234408(sp12C);
-                    sp12C = func_80251C48((f32 *) &var_fp->unk20, sp10C);
+                    sp12C = func_80251C48(&var_fp->unk20, &sp10C);
                     var_s3 = 0;
                     do {
                         var_s0 = var_fp->unk18->unk40;
@@ -2536,7 +2537,7 @@ loop_484:
                             temp_s1->unk40->unk10 -= 39.166668f;
                         }
                         if (!(var_s3 % 4)) {
-                            func_80238A10(func_8025CEA0, (void *) var_fp, 0, 0, 0x130);
+                            func_80238A10(func_8025CEA0, var_fp, 0, 0, 0x130);
                         }
                         var_s0 = var_fp->unk18->unk40;
                         func_8026C454(var_s2, var_s0->unk10, var_s0->unk14, var_s0->unk18);
@@ -2546,17 +2547,17 @@ loop_484:
                         var_s3 += 1;
                     } while (var_s3 < 0x78);
                     func_8022FC90(temp_s1);
-                    sp10C[0] = (f32) ((func_8025E63C() * 1100.0) + 1800.0);
-                    sp10C[1] = var_fp->unk18->unk40->unk14;
-                    sp10C[2] = -200.0f;
-                    func_8022F808(var_fp->unk18, (f32 *) &var_fp->unk20);
-                    temp_fv0 = func_80251994((f32 *) &var_fp->unk20, sp10C);
+                    sp10C.x = (f32) ((func_8025E63C() * 1100.0) + 1800.0);
+                    sp10C.y = var_fp->unk18->unk40->unk14;
+                    sp10C.z = -200.0f;
+                    func_8022F808(var_fp->unk18, &var_fp->unk20.x);
+                    temp_fv0 = func_80251994(&var_fp->unk20, &sp10C);
                     sp12C = temp_fv0;
                     var_fp->unk18->unk40->unk20 = temp_fv0;
                     var_fp->unk74 = (f32) var_fp->unk18->unk40->unk20;
                     temp_fs3 = func_80234434(sp12C);
                     temp_fs2 = func_80234408(sp12C);
-                    sp12C = func_80251C48((f32 *) &var_fp->unk20, sp10C);
+                    sp12C = func_80251C48(&var_fp->unk20, &sp10C);
                     var_s3 = 0;
                     do {
                         var_s0 = var_fp->unk18->unk40;
@@ -2611,7 +2612,7 @@ loop_484:
                         var_fp->unk18->unk6C = 0.0f;
                     }
                     if (D_802A0F9C == 0) {
-                        func_80238A10(func_8025CDAC, (void *) var_fp, 0, 0, 0x130);
+                        func_80238A10(func_8025CDAC, var_fp, 0, 0, 0x130);
                         func_802268F4(0x21);
                     }
                     if ((D_800AEDF0[var_fp->unkC].unk14 == -1) && (var_fp->unk18->unk40->unk14 >= 0.0f)) {
@@ -2660,10 +2661,10 @@ loop_484:
                 }
                     if (func_80254E20(var_fp, 1, 0x21) == 0) {
                         var_s3 = func_80234248(0x64);
-                        temp_fv0 = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                        temp_fv0 = func_80251C48(&var_fp->unk20, &var_fp->unk2C);
                         sp12C = temp_fv0;
                         if ((var_s3 >= 0x5B) && (temp_fv0 > 400.0f) && (temp_fv0 < 500.0f) && (var_fp->unk18->unk68 == 0.0f) && (var_fp->unk18->unk6C == 0.0f) && (func_80245408(var_fp->unkC) == 0)) {
-                                temp_fv0 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                                temp_fv0 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                                 var_fp->unk74 = temp_fv0;
                                 var_fp->unk18->unk40->unk20 = temp_fv0;
                                 var_fp->unk0 &= ~3;
@@ -2703,7 +2704,7 @@ loop_565:
                         func_8024585C(1);
                         func_802452E8(1);
                         func_8024585C(0);
-                        sp12C = (f32) func_802519B4(func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C)) * 45.0f;
+                        sp12C = (f32) func_802519B4(func_80251994(&var_fp->unk20, &var_fp->unk2C)) * 45.0f;
                         var_fp->unk18->unk40->unk20 = sp12C;
                         var_fp->unk74 = (f32) var_fp->unk18->unk40->unk20;
                         func_8025500C(0x2AA, var_fp->unk18);
@@ -2804,10 +2805,10 @@ loop_565:
                 } else {
 block_650:
                     if (func_80254E20(var_fp, 1, 0x21) == 0) {
-                        temp_fv0 = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                        temp_fv0 = func_80251C48(&var_fp->unk20, &var_fp->unk2C);
                         sp12C = temp_fv0;
-                        if ((temp_fv0 > 600.0f) && (func_80251BDC((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) != -1) && (func_80245408(var_fp->unkC) == 0)) {
-                            var_s3 = func_802519B4(func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C));
+                        if ((temp_fv0 > 600.0f) && (func_80251BDC(&var_fp->unk20, &var_fp->unk2C) != -1) && (func_80245408(var_fp->unkC) == 0)) {
+                            var_s3 = func_802519B4(func_80251994(&var_fp->unk20, &var_fp->unk2C));
                             temp_fv0 = (f32) var_s3 * 45.0f;
                             var_fp->unk74 = temp_fv0;
                             var_fp->unk18->unk40->unk20 = temp_fv0;
@@ -2840,7 +2841,7 @@ loop_658:
                                     func_80232BA0(&var_fp->unk18->unk58, var_fp->unk18);
                                 } else {
                                     if (!(var_s2 & 3)) {
-                                        func_80238A10(func_8025CC5C, (void *) var_fp, 0, 0, 0x130);
+                                        func_80238A10(func_8025CC5C, var_fp, 0, 0, 0x130);
                                     }
                                     var_s2 += 1;
                                     func_80239094();
@@ -2888,7 +2889,7 @@ loop_658:
                             var_fp->unk0 |= 0;
                             var_fp->unk88 = -1;
                         } else if ((func_80234248(0x64) >= 0x5B) && (sp12C > 400.0f) && (sp12C < 500.0f) && (var_fp->unk18->unk68 == 0.0f) && (var_fp->unk18->unk6C == 0.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk90 == 0)) {
-                            temp_fv0 = (f32) func_802519B4(func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C)) * 45.0f;
+                            temp_fv0 = (f32) func_802519B4(func_80251994(&var_fp->unk20, &var_fp->unk2C)) * 45.0f;
                             var_fp->unk74 = temp_fv0;
                             var_fp->unk18->unk40->unk20 = temp_fv0;
                             var_fp->unk0 &= ~3;
@@ -2931,9 +2932,9 @@ block_697:
                     }
                 }
                 if (func_80254E20(var_fp, 2, 0x21) == 0) {
-                    if (func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) >= 300.0f) {
-                        if (func_80251BDC((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) == -1) {
-                            var_s4 = func_80252658((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                    if (func_80251C48(&var_fp->unk20, &var_fp->unk2C) >= 300.0f) {
+                        if (func_80251BDC(&var_fp->unk20, &var_fp->unk2C) == -1) {
+                            var_s4 = func_80252658(&var_fp->unk20, &var_fp->unk2C);
                             temp_v1 = var_s4 & 1;
                             temp_fs3 = FDIFF(var_fp->unk20.x, var_fp->unk2C.x);
                             temp_fs2 = FDIFF(var_fp->unk20.z, var_fp->unk2C.z);
@@ -2965,7 +2966,7 @@ block_tb:
                         } else {
                             goto block_740;
                         }
-                    } else if ((func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) < 150.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk4 != 5)) {
+                    } else if ((func_80251C48(&var_fp->unk20, &var_fp->unk2C) < 150.0f) && (func_80245408(var_fp->unkC) == 0) && (var_fp->unk4 != 5)) {
                         func_80251E5C(var_fp);
                         var_fp->unk8 = var_fp->unk4;
                         var_fp->unk4 = 5;
@@ -2979,8 +2980,8 @@ block_740:
             break;
         default:                                    /* switch 1 */
             if (var_fp->unk18->unk6C == 0.0f) {
-                temp_fs4 = func_80251C48((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
-                temp_fs1_3 = func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C);
+                temp_fs4 = func_80251C48(&var_fp->unk20, &var_fp->unk2C);
+                temp_fs1_3 = func_80251994(&var_fp->unk20, &var_fp->unk2C);
                 if (func_80243EB4(var_fp->unkC, 0x2000) != 0) {
                     func_80252D14(var_fp);
                 } else {
@@ -3011,8 +3012,8 @@ block_740:
                                 } else if ((sp148->unk14[var_fp->unkC] == 2) || (sp148->unk30 < 0x1E)) {
                                     temp_s1 = func_80254E00(var_fp->unk18, &sp12C);
                                     if ((temp_s1 != NULL) && (temp_s1->unk44 == 0)) {
-                                        func_8022F808(temp_s1, sp10C);
-                                        temp_fv0 = func_80251994((f32 *) &var_fp->unk20, sp10C);
+                                        func_8022F808(temp_s1, &sp10C.x);
+                                        temp_fv0 = func_80251994(&var_fp->unk20, &sp10C);
                                         var_fp->unk74 = temp_fv0;
                                         temp_s1->unk40->unk20 = temp_fv0;
                                         var_fp->unk4 = (s32) var_fp->unk8;
@@ -3024,7 +3025,7 @@ block_740:
                                     var_fp->unk4 = 4;
                                     break;
                                 }
-                            } else if ((func_80251BDC((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C) != -1) && (temp_fs4 < 150.0f)) {
+                            } else if ((func_80251BDC(&var_fp->unk20, &var_fp->unk2C) != -1) && (temp_fs4 < 150.0f)) {
                                 temp_fv0 = (f32) ((s32) (temp_fs1_3 / 45.0f) * 0x2D);
                                 var_fp->unk18->unk40->unk20 = temp_fv0;
                                 var_fp->unk74 = temp_fv0;
@@ -3036,20 +3037,20 @@ block_740:
 block_768:
                             temp_s1 = func_80251D10(var_fp->unk18, &sp12C);
                             if ((temp_s1 != NULL) && (temp_v0_41 = func_80251C88((PORT_IP(s32)) temp_s1), (temp_v0_41 != NULL)) && (sp12C < 400.0f)) {
-                                sp10C[0] = ((Rec926 *) temp_v0_41)->unk1C;
-                                sp10C[1] = ((Rec926 *) temp_v0_41)->unk20;
-                                sp10C[2] = ((Rec926 *) temp_v0_41)->unk24;
-                                var_fp->unk74 = func_80251994(sp10C, (f32 *) &var_fp->unk20);
+                                sp10C.x = ((Rec926 *) temp_v0_41)->unk1C;
+                                sp10C.y = ((Rec926 *) temp_v0_41)->unk20;
+                                sp10C.z = ((Rec926 *) temp_v0_41)->unk24;
+                                var_fp->unk74 = func_80251994(&sp10C, &var_fp->unk20);
                                 var_fp->unk7C = 60.0f;
                                 if (func_80252724(var_fp) != 0) {
                                     var_fp->unk74 = (f32) ((f32) func_80252BF8((s32) (var_fp->unk74 / 45.0f) ^ 4, var_fp->unk38.i) * 45.0f);
                                 }
                             } else {
                                 var_s4 = 0;
-                                if ((sp148->unk0 == 1) && (func_80234248(0x3E8) < 0x1F4) && (temp_s1 = func_8022FA88(var_fp->unk18, 4, &sp12C), (temp_s1 != NULL)) && (var_s3 = 1 - sp148->unk90[var_fp->unkC], (((s32 *)D_802AC760)[var_s3] != 0)) && (temp_s1 == (UnkStructA *) *((void ***)D_802AC820)[var_s3]) && (sp12C < 800.0f)) {
+                                if ((sp148->unk0 == 1) && (func_80234248(0x3E8) < 0x1F4) && (temp_s1 = func_8022FA88(var_fp->unk18, 4, &sp12C), (temp_s1 != NULL)) && (var_s3 = 1 - sp148->unk90[var_fp->unkC], (D_802AC760[var_s3] != 0)) && (temp_s1 == D_802AC820[var_s3]->unk0) && (sp12C < 800.0f)) {
                                     if ((sp12C < 500.0f) && (var_fp->unk4 != 5) && (var_fp->unk94 == 0)) {
-                                        func_8022F808(temp_s1, (f32 *) &var_fp->unk2C);
-                                        temp_fv0 = (f32) func_802519B4(func_80251994((f32 *) &var_fp->unk20, (f32 *) &var_fp->unk2C)) * 45.0f;
+                                        func_8022F808(temp_s1, &var_fp->unk2C.x);
+                                        temp_fv0 = (f32) func_802519B4(func_80251994(&var_fp->unk20, &var_fp->unk2C)) * 45.0f;
                                         var_fp->unk18->unk40->unk20 = temp_fv0;
                                         var_fp->unk74 = temp_fv0;
                                         if (func_80234248(0x64) < 0x32) {
@@ -3061,7 +3062,7 @@ block_768:
                                         var_fp->unk4 = 5;
                                         var_fp->unk7C = 60.0f;
                                     } else {
-                                        func_8022F808(temp_s1, (f32 *) &var_fp->unk2C);
+                                        func_8022F808(temp_s1, &var_fp->unk2C.x);
                                         var_s4 = 1;
                                         goto block_788;
                                     }
@@ -3136,8 +3137,8 @@ block_788:
                                         if (func_80244BA4(var_fp->unkC, 0x8000) != 0) {
                                             temp_s1 = func_80252CB4(var_fp->unk18, &sp12C);
                                             if ((temp_s1 != NULL) && (sp12C < 400.0f)) {
-                                                func_8022F808(temp_s1, sp10C);
-                                                var_fp->unk18->unk40->unk20 = func_80251994((f32 *) &var_fp->unk20, sp10C);
+                                                func_8022F808(temp_s1, &sp10C.x);
+                                                var_fp->unk18->unk40->unk20 = func_80251994(&var_fp->unk20, &sp10C);
                                                 func_80254EC4(var_fp);
                                                 var_fp->unk0 &= ~0x100;
                                                 var_fp->unk94 = 0U;
@@ -3195,8 +3196,8 @@ block_788:
                                                 if (func_80252724(var_fp) != 0) {
                                                     if (temp_s1 != NULL) {
                                                         if (sp12C < 110.0f) {
-                                                            func_8022F808(temp_s1, sp10C);
-                                                            temp_fv0 = func_80251994((f32 *) &var_fp->unk20, sp10C);
+                                                            func_8022F808(temp_s1, &sp10C.x);
+                                                            temp_fv0 = func_80251994(&var_fp->unk20, &sp10C);
                                                             var_fp->unk74 = temp_fv0;
                                                             temp_s1->unk40->unk20 = temp_fv0;
                                                             var_fp->unk4 = (s32) var_fp->unk8;
@@ -3218,17 +3219,17 @@ block_873:
                                                         var_s3 = 0xA;
                                                         var_s2 = 0;
                                                         do {
-                                                            sp10C[1] = 0.0f;
-                                                            sp10C[0] = ((f32 *)D_802A1008)[var_s2 * 3];
-                                                            sp10C[2] = ((f32 *)D_802A1008)[var_s2 * 3 + 2];
-                                                            var_s4 = func_80254DC8(sp10C, 2, 300.0f);
+                                                            sp10C.y = 0.0f;
+                                                            sp10C.x = ((f32 *)D_802A1008)[var_s2 * 3];
+                                                            sp10C.z = ((f32 *)D_802A1008)[var_s2 * 3 + 2];
+                                                            var_s4 = func_80254DC8(&sp10C, 2, 300.0f);
                                                             if (var_s4 < var_s3) {
                                                                 var_s3 = var_s4;
                                                                 sp150 = var_s2;
                                                             }
                                                             var_s2 += 1;
                                                         } while (var_s2 != 4);
-                                                        var_fp->unk74 = func_80251994((f32 *) &var_fp->unk20, D_802A1008[sp150]);
+                                                        var_fp->unk74 = func_80251994(&var_fp->unk20, &D_802A1008[sp150]);
                                                     }
                                                     if ((sp148->unk0 == 0) && (sp148->unkA0 == 8)) {
                                                         temp_s1 = func_80231274(-1, 0, 0xD0, NULL);
@@ -3396,7 +3397,7 @@ static void func_802551B4(UnkStruct_800BCFE8 *arg0) {
 
     temp_s1 = func_8023A840();
     if (!(arg0->unk124 & 8) && (func_80244BA4(arg0->unkC, 0x1000) != 0)) {
-        func_80233C80((f32 *) &arg0->unk20);
+        func_80233C80(&arg0->unk20.x);
         arg0->unk124 = (s32) (arg0->unk124 | 8);
         temp_s1->unk2C = (s32) (temp_s1->unk2C + 1);
     }
@@ -3515,12 +3516,12 @@ static void *func_80254E00(UnkStructA *arg0, f32 *arg1) {
 
 static PORT_IP(s32) func_80254DC8(void *arg0, s32 arg1, f32 arg2) {
     f32 size[3];
-    u8 buf[PORT_HOST(0x28, 10 * sizeof(void *))]; /* ten object pointers */
+    UnkStructA *buf[10];
 
     size[2] = arg2;
     size[1] = arg2;
     size[0] = arg2;
-    return func_8022F698(arg1, (f32 *) arg0, size, (UnkStructA **) buf, 10);
+    return func_8022F698(arg1, arg0, size, buf, 10);
 }
 
 static void func_80254C90(UnkStruct_800BCFE8 *arg0) {
@@ -3547,10 +3548,10 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
     f32 angle;
     f32 limit;
     f32 dx;
-    f32 pos[3];
+    Vec3f pos;
     f32 dz;
     UnkStructA *target;
-    void *entry;
+    void *entry; /* fake: one local for an Ent88, an UnkStructA, an UnkStruct_800BB4A8 and a Rec926 (merged objects, as the original allocates them) */
     s32 grid[3];
     s32 dirX;
     s32 dirZ;
@@ -3586,7 +3587,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
         tile2 = func_80252330(arg0->unk38.i, arg0->unk80);
         if (arg0->unk0 & 0x100) {
             dist = arg0->unk74;
-            i = func_80252658((f32 *) &arg0->unk20, (f32 *) &arg0->unk68);
+            i = func_80252658(&arg0->unk20, &arg0->unk68);
             if (arg0->unk20.x < arg0->unk68.x) {
                 wrap = -(arg0->unk20.x - arg0->unk68.x);
             } else {
@@ -3630,8 +3631,8 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
         }
         switch (arg0->unk4 & 0xF) {
         case 3:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
-                if (D_802ACFB0 < func_80251C48((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C)) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
+                if (D_802ACFB0 < func_80251C48(&arg0->unk20, &arg0->unk2C)) {
                     if (arg0->unk0 & 0x40) {
                         if (func_80251AC8(tile2) == 0) {
                             arg0->unk0 = ((arg0->unk0 & ~0x40));
@@ -3664,9 +3665,9 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
                         if (func_8025156C(arg0->unk18) == 0) {
                             arg0->unk0 = ((arg0->unk0 | 0x40));
                             arg0->unk80 = (f32) arg0->unk74;
-                            angle = func_802526A0(arg0, (f32 *) &arg0->unk2C);
+                            angle = func_802526A0(arg0, &arg0->unk2C);
                         } else {
-                            angle = func_80252598((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C);
+                            angle = func_80252598(&arg0->unk20, &arg0->unk2C);
                         }
                         arg0->unk74 = angle;
                     }
@@ -3676,7 +3677,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
                 }
             } else {
                 if (func_8025156C(arg0->unk18) == 0) {
-                    if (func_80251A24(0x3FFFF, (f32 *) &arg0->unk20, arg0->unk74) != 0) {
+                    if (func_80251A24(0x3FFFF, &arg0->unk20.x, arg0->unk74) != 0) {
                         angle = arg0->unk74 + 180.0f;
                         if (angle >= 360.0f) {
                             arg0->unk74 = angle - 360.0f;
@@ -3706,7 +3707,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
             }
             break;
         case 5:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
                 arg0->unk7C = (f32) D_802ACFB8;
                 target = func_80252CB4(arg0->unk18, &dist);
                 if (target != NULL) {
@@ -3775,7 +3776,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
             }
             break;
         case 1:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
                 arg0->unk7C = (f32) D_802ACFB8;
                 target = func_80252CB4(arg0->unk18, &dist);
                 if (target != NULL) {
@@ -3854,7 +3855,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
             }
             break;
         case 4:
-            if ((func_80251EE0((f32 *) &arg0->unk20) != 0) || ((func_80252724(arg0) != 0))) {
+            if ((func_80251EE0(&arg0->unk20) != 0) || ((func_80252724(arg0) != 0))) {
                 if (func_80234248(0xC8) < 0x32) {
                     i = func_80234248(8) & 6;
                     if ((func_80252918(arg0->unk38.i, i, 1) != 0) && ((func_80251B08(0x3FFFF, arg0->unk38.i, i) == NULL))) {
@@ -3887,26 +3888,26 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
             }
             break;
         case 6:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
                 target = func_80251974(arg0->unk18, &dist);
                 if ((target != NULL) && (target->unk40->unk14 <= arg0->unk18->unk40->unk14)) {
                 entry = func_8027A1A0(target);
                 if ((dist <= 500.0f) && (((UnkStruct_800BB4A8 *) entry)->unk20 != 5)) {
-                    pos[0] = target->unk40->unk10;
-                    pos[1] = target->unk40->unk14;
-                    pos[2] = target->unk40->unk18;
-                    side = func_80252658((f32 *) &arg0->unk20, pos);
+                    pos.x = target->unk40->unk10;
+                    pos.y = target->unk40->unk14;
+                    pos.z = target->unk40->unk18;
+                    side = func_80252658(&arg0->unk20, &pos);
                     angle = arg0->unk20.x;
-                    if (pos[0] < angle) {
-                        dx = -(pos[0] - angle);
+                    if (pos.x < angle) {
+                        dx = -(pos.x - angle);
                     } else {
-                        dx = pos[0] - angle;
+                        dx = pos.x - angle;
                     }
                     angle = arg0->unk20.z;
-                    if (pos[2] < angle) {
-                        dz = -(pos[2] - angle);
+                    if (pos.z < angle) {
+                        dz = -(pos.z - angle);
                     } else {
-                        dz = pos[2] - angle;
+                        dz = pos.z - angle;
                     }
                     grid[0] = arg0->unk38.i[0];
                     grid[1] = arg0->unk38.i[1];
@@ -3977,8 +3978,8 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
             }
             break;
         case 8:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
-                dist = func_80251C48((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C);
+            if (func_80251EE0(&arg0->unk20) != 0) {
+                dist = func_80251C48(&arg0->unk20, &arg0->unk2C);
                 if (D_802ACFB0 < dist) {
                     if (arg0->unk0 & 0x40) {
                         if (func_80251AC8(tile2) == 0) {
@@ -4014,23 +4015,23 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
                         if (func_8025156C(arg0->unk18) == 0) {
                             arg0->unk0 = ((arg0->unk0 | 0x40));
                             arg0->unk80 = (f32) arg0->unk74;
-                            arg0->unk74 = func_802526A0(arg0, (f32 *) &arg0->unk2C);
+                            arg0->unk74 = func_802526A0(arg0, &arg0->unk2C);
                             arg0->unk74 = func_802523E0(arg0);
                         } else {
-                            arg0->unk74 = func_80252598((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C);
+                            arg0->unk74 = func_80252598(&arg0->unk20, &arg0->unk2C);
                             arg0->unk74 = func_802523E0(arg0);
                         }
                     }
                     arg0->unk7C = D_802ACFB4;
                 } else if (dist <= (D_802ACFB0 - 100.0f)) {
-                    arg0->unk74 = func_80252598((f32 *) &arg0->unk2C, (f32 *) &arg0->unk20);
+                    arg0->unk74 = func_80252598(&arg0->unk2C, &arg0->unk20);
                     arg0->unk74 = func_802523E0(arg0);
                     arg0->unk7C = (f32) D_802ACFB4;
                 } else {
                     arg0->unk7C = 0.0f;
                 }
             } else if (func_8025156C(arg0->unk18) == 0) {
-                dist = func_80251994((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C);
+                dist = func_80251994(&arg0->unk20, &arg0->unk2C);
                 arg0->unk74 = func_80252490(arg0);
                 arg0->unk74 = func_802523E0(arg0);
                 arg0->unk7C = D_802ACFB4;
@@ -4039,28 +4040,28 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
         }
         switch (arg0->unk4 & 0xF0) {
         case 0x20:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
-                if (func_80251C48((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C) <= 300.0f) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
+                if (func_80251C48(&arg0->unk20, &arg0->unk2C) <= 300.0f) {
                     func_80251E5C(arg0);
                 }
             }
             break;
         case 0x40:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
                 func_80252174(arg0);
                 arg0->unk4 = (s32) arg0->unk8;
             }
             break;
         case 0x80:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
                 func_80252048(arg0);
                 arg0->unk4 = (s32) arg0->unk8;
             }
             break;
         case 0xF0:
-            if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
+            if (func_80251EE0(&arg0->unk20) != 0) {
                 if ((*(u32 *) &arg0->unk4 & 0xF) != 5) { /* fake: unsigned, as in func_802553D4 */
-                    v = func_80251A24(1, (f32 *) &arg0->unk20, arg0->unk74);
+                    v = func_80251A24(1, &arg0->unk20.x, arg0->unk74);
                     if ((tile & 0x60) || (v != 0)) {
                         func_80251E5C(arg0);
                         arg0->unk8 = arg0->unk4;
@@ -4071,14 +4072,14 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
                         if ((target != NULL) && (entry = func_80251C88((PORT_IP(s32)) target), limit = (entry != NULL) ? (f32) ((Rec926 *) entry)->unk36 : 2.0f, (dist < (limit * 100.0f)))) {
                             arg0->unk7C = 0.0f;
                         } else {
-                            dist = func_80251C48((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C);
+                            dist = func_80251C48(&arg0->unk20, &arg0->unk2C);
                             if ((dist >= 400.0f) && (dist <= 500.0f)) {
                                 arg0->unk8 = arg0->unk4;
                                 arg0->unk4 = 0x40;
                                 break;
                             }
-                            if ((func_80251BDC((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C) != -1) && (arg0->unk2C.y <= arg0->unk20.y) && (limit = func_80251994((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C), dir = func_802519B4(limit), func_80251B08(1, arg0->unk38.i, dir) != NULL)) {
-                                arg0->unk74 = func_80251994((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C);
+                            if ((func_80251BDC(&arg0->unk20, &arg0->unk2C) != -1) && (arg0->unk2C.y <= arg0->unk20.y) && (limit = func_80251994(&arg0->unk20, &arg0->unk2C), dir = func_802519B4(limit), func_80251B08(1, arg0->unk38.i, dir) != NULL)) {
+                                arg0->unk74 = func_80251994(&arg0->unk20, &arg0->unk2C);
                                 arg0->unk8 = arg0->unk4;
                                 arg0->unk4 = 0x80;
                             } else {
@@ -4261,18 +4262,18 @@ static s32 func_802529A4(UnkStructA *arg0, s32 arg1, s32 arg2, f32 arg3) {
     f32 sp3C;
     UnkStructA *temp_v0;
     s32 side;
-    f32 sp28[3];
-    f32 sp1C[3];
+    Vec3f sp28;
+    Vec3f sp1C;
 
     temp_v0 = func_8022FA88(arg0, arg1, &sp3C);
     if ((temp_v0 != NULL) && (sp3C <= arg3)) {
-        sp28[0] = arg0->unk40->unk10;
-        sp28[1] = arg0->unk40->unk14;
-        sp28[2] = arg0->unk40->unk18;
-        sp1C[0] = temp_v0->unk40->unk10;
-        sp1C[1] = temp_v0->unk40->unk14;
-        sp1C[2] = temp_v0->unk40->unk18;
-        side = func_80252658(sp28, sp1C);
+        sp28.x = arg0->unk40->unk10;
+        sp28.y = arg0->unk40->unk14;
+        sp28.z = arg0->unk40->unk18;
+        sp1C.x = temp_v0->unk40->unk10;
+        sp1C.y = temp_v0->unk40->unk14;
+        sp1C.z = temp_v0->unk40->unk18;
+        side = func_80252658(&sp28, &sp1C);
         switch (side) {
         case 0:
             if (arg2 >= 4 && arg2 < 7) {
@@ -4342,11 +4343,11 @@ static s32 func_80252724(UnkStruct_800BCFE8 *arg0) {
     return 0;
 }
 
-static f32 func_802526A0(UnkStruct_800BCFE8 *arg1, f32 *arg0) {
+static f32 func_802526A0(UnkStruct_800BCFE8 *arg1, Vec3f *arg0) {
     f32 var_fv1;
     s32 temp_v0;
 
-    temp_v0 = func_80252658((f32 *) &arg1->unk20, arg0);
+    temp_v0 = func_80252658(&arg1->unk20, arg0);
     if ((arg1->unk74 == 90.0f) || (arg1->unk74 == 270.0f)) {
         if (temp_v0 & 2) {
             var_fv1 = 0.0f;
@@ -4361,33 +4362,33 @@ static f32 func_802526A0(UnkStruct_800BCFE8 *arg1, f32 *arg0) {
     return var_fv1;
 }
 
-static s32 func_80252658(f32 *arg1, f32 *arg0) {
+static s32 func_80252658(Vec3f *arg1, Vec3f *arg0) {
     s32 var_v1;
 
     var_v1 = 0;
-    if (arg1[0] <= arg0[0]) {
+    if (arg1->x <= arg0->x) {
         var_v1 = 1;
     }
-    if (arg1[2] <= arg0[2]) {
+    if (arg1->z <= arg0->z) {
         var_v1 |= 2;
     }
     return var_v1;
 }
 
-static f32 func_80252598(f32 *arg0, f32 *arg1) {
+static f32 func_80252598(Vec3f *arg0, Vec3f *arg1) {
     f32 dx;
     f32 dz;
     f32 ret;
 
-    dx = FDIFF(arg0[0], arg1[0]);
-    dz = FDIFF(arg0[2], arg1[2]);
+    dx = FDIFF(arg0->x, arg1->x);
+    dz = FDIFF(arg0->z, arg1->z);
     if (dz < dx) {
-        if (arg0[0] < arg1[0]) {
+        if (arg0->x < arg1->x) {
             ret = 90.0f;
         } else {
             ret = 270.0f;
         }
-    } else if (arg0[2] < arg1[2]) {
+    } else if (arg0->z < arg1->z) {
         ret = 0.0f;
     } else {
         ret = 180.0f;
@@ -4431,7 +4432,7 @@ static f32 func_802523E0(UnkStruct_800BCFE8 *arg0) {
 }
 
 static f32 func_80252380(UnkStruct_800BCFE8 *arg0, f32 arg1) {
-    if (func_80251AC8(func_80252330(arg0->unk38.i, arg1)) != 0 || func_80251A24(0x3FFFF, (f32 *) &arg0->unk20, arg1) != 0) {
+    if (func_80251AC8(func_80252330(arg0->unk38.i, arg1)) != 0 || func_80251A24(0x3FFFF, &arg0->unk20.x, arg1) != 0) {
         return 0.0f;
     }
     return 1.0f;
@@ -4446,15 +4447,15 @@ static s32 func_80252330(s32 *arg0, f32 arg1) {
 static void func_80252174(UnkStruct_800BCFE8 *arg0) {
     s32 t1;
     s32 pad[3]; /* fake: frame-tuned */
-    f32 *temp_s1;
-    f32 *temp_s2;
+    Vec3f *temp_s1;
+    Vec3f *temp_s2;
     f32 ang[3];
     f32 temp_fv0;
     f32 a;
 
-    temp_s1 = (f32 *) &arg0->unk20;
-    temp_s2 = (f32 *) &arg0->unk2C;
-    func_8022FF58(temp_s1, temp_s2, ang);
+    temp_s1 = &arg0->unk20;
+    temp_s2 = &arg0->unk2C;
+    func_8022FF58(&temp_s1->x, &temp_s2->x, ang);
     a = ang[0];
     temp_fv0 = func_80251C48(temp_s1, temp_s2);
     func_8025216C(temp_fv0);
@@ -4482,7 +4483,7 @@ static void func_80252048(UnkStruct_800BCFE8 *arg0) {
     f32 ang[3];
     f32 a;
 
-    func_8022FF58((f32 *) &arg0->unk20, (f32 *) &arg0->unk2C, ang);
+    func_8022FF58(&arg0->unk20.x, &arg0->unk2C.x, ang);
     a = ang[0];
     t1 = func_80251D30(arg0, 1, 0, 4);
     if (t1 == 0) {
@@ -4502,8 +4503,8 @@ static void func_80252048(UnkStruct_800BCFE8 *arg0) {
 
 #define ROUND100(x) ((f32) (((s32) ((x) >= 0.0f ? (x) + 0.5f : (x) - 0.5f) / 100) * 100))
 
-static int func_80251EE0(f32 *arg0) {
-    return func_8023369C(ROUND100(arg0[0]), arg0[0], 31.0f) && func_8023369C(ROUND100(arg0[2]), arg0[2], 31.0f);
+static int func_80251EE0(Vec3f *arg0) {
+    return func_8023369C(ROUND100(arg0->x), arg0->x, 31.0f) && func_8023369C(ROUND100(arg0->z), arg0->z, 31.0f);
 }
 
 static void func_80251E5C(UnkStruct_800BCFE8 *arg0) {
@@ -4530,20 +4531,20 @@ static void *func_80251C88(PORT_IP(s32) arg0) {
     return NULL;
 }
 
-static f32 func_80251C48(f32 *arg1, f32 *arg0) {
+static f32 func_80251C48(Vec3f *arg1, Vec3f *arg0) {
     f32 temp_fv0;
     f32 temp_fv1;
 
-    temp_fv0 = arg0[0] - arg1[0];
-    temp_fv1 = arg0[2] - arg1[2];
+    temp_fv0 = arg0->x - arg1->x;
+    temp_fv1 = arg0->z - arg1->z;
     return ((sqrtf((temp_fv0 * temp_fv0) + (temp_fv1 * temp_fv1))));
 }
 
-static s32 func_80251BDC(f32 *arg1, f32 *arg0) {
-    if (func_8023369C(arg1[2], arg0[2], 50.0f) != 0) {
+static s32 func_80251BDC(Vec3f *arg1, Vec3f *arg0) {
+    if (func_8023369C(arg1->z, arg0->z, 50.0f) != 0) {
         return 0;
     }
-    if (func_8023369C(arg1[0], arg0[0], 50.0f) != 0) {
+    if (func_8023369C(arg1->x, arg0->x, 50.0f) != 0) {
         return 1;
     }
     return -1;
@@ -4606,10 +4607,10 @@ static s32 func_802519B4(f32 arg0) {
     return (s32) var_fv1 & 7;
 }
 
-static f32 func_80251994(f32 *arg0, f32 *arg1) {
+static f32 func_80251994(Vec3f *arg0, Vec3f *arg1) {
     f32 sp1C[3];
 
-    func_8022FF58(arg0, arg1, sp1C);
+    func_8022FF58(&arg0->x, &arg1->x, sp1C);
     return sp1C[0];
 }
 
@@ -4649,7 +4650,7 @@ void func_80251804(s32 arg0) {
     D_802ACFB4 = 60.0f;
     D_802ACFB8 = 60.0f;
     D_802ACFC4 = D_802A1038[sp40->unk14[arg0]];
-    func_80238A10(func_802553D4, (void *) temp_s4, 0, 0, 0x130);
+    func_80238A10(func_802553D4, temp_s4, 0, 0, 0x130);
 }
 
 static s32 func_80251708(s32 arg0) {

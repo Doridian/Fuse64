@@ -110,7 +110,7 @@ void func_80232AC8(UnkStructA *arg0, UnkStructA *arg1);
 s32 func_80232D18(UnkStructA *arg0, s32 arg1);
 s32 func_80238A10(void *, PORT_IP(s32), PORT_RET(s32, void *), s32, s32);
 void func_80239094(void);
-s32 *func_802391F0(void);
+void *func_802391F0(void);
 UnkStructA *func_802443F4(s32 arg0);
 s32 func_8027A1F4(UnkStructA *arg0, Ctl87 *arg1);
 void func_8027F820();
@@ -755,7 +755,7 @@ void func_8027723C() {
     Ent88 *e;
     s16 f;
 
-    e = (Ent88 *) func_802391F0();
+    e = func_802391F0();
     for (;;) {
         e->x = e->xf->unk10;
         e->y = e->xf->unk14;

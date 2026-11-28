@@ -16,7 +16,7 @@
 s32 func_80238A10(void *, PORT_IP(s32), PORT_RET(s32, void *), s32, s32);
 PORT_RET(void, s32) func_8023903C(s32);
 void func_80239094(void);
-PORT_IP(s32) func_802391F0(void);
+void *func_802391F0(void);
 
 /* 48600's, for ZeroJump module 0x18's table */
 s32 func_80232D18(UnkStructA *arg0, s32 arg1);
@@ -64,7 +64,7 @@ void func_8022DDB4(PORT_IP(s32) arg0) {
 }
 
 static void func_8022DD6C() {
-    func_8022DBF4(D_800A7F08, 291.0f, 56.0f, (s32 *)(func_802391F0()), 0);
+    func_8022DBF4(D_800A7F08, 291.0f, 56.0f, func_802391F0(), 0);
     func_80239430();
 }
 
@@ -118,7 +118,7 @@ static void func_8022DB28() {
     s32 n;
     s32 i;
 
-    args = (UnkStruct_8022DBBC *) func_802391F0();
+    args = func_802391F0();
     r = args->unk0;
     id = args->unk4;
     n = args->unk8;

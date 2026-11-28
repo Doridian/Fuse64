@@ -1,9 +1,0 @@
-# The game's objects that the C reaches by N64 offset in a file with no type
-# for them (port/tools/gen_port_types.py writes port/include/port_types.h).
-#   NAME SIZE OFF:TYPE...   # what it is
-
-Port_UnkStructA 0x80 20:void 24:void 3C:void 40:Port_UnkStructA_40 44:Port_UnkStructA 78:Port_UnkStructA 7C:Port_UnkStructA  # the object pool D_800A3F00's object (structs.h's UnkStructA)
-Port_UnkStructA_40 0x50 3C:void 40:void 44:void 48:Port_UnkStructA_40_48 4C:void  # an object's model: the pool D_800A0D00's (structs.h's UnkStructA_40)
-Port_UnkStructA_40_48 0x8 4:Port_UnkStructA_40_48_4  # structs.h's UnkStructA_40_48
-Port_UnkStructA_40_48_4 0x18 0:void C:void  # two of structs.h's UnkStructA_40_48_4 (an animation, its time and flags)
-Port_Ent88 0x88 14:Port_Ent88 18:Port_Ent88 1C:Port_UnkStructA 20:void 24:void 28:void 2C:void 30:void 34:void 38:void  # 8A7A0.c's Ent88

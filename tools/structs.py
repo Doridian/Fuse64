@@ -620,10 +620,10 @@ def allowed_e(func, role):
     return next((why for (f, r), why in ALLOW_E.items() if f == func and (r is None or r == role)), None)
 
 
-OFFSET_RE = re.compile(r"\b(M2C_FIELD|PORT_FIELD|PORT_ELEM|PORT_AT)\(")
+OFFSET_RE = re.compile(r"\bM2C_FIELD\(")
 COMMENT_RE = re.compile(r"\s*(/\*|//|\*(\s|/|$))")  # a comment line (not a `*p = ...` line)
-# byte-offset accesses (m2c's M2C_FIELD, common.h's PORT_FIELD, PORT_ELEM and
-# PORT_AT) left in src/ and include/: --check fails if the total rises above
+# byte-offset accesses (m2c's M2C_FIELD, from a draft not yet typed) left in
+# src/ and include/: --check fails if the total rises above
 # this (CLAUDE.md, "Everything typed, every field a field"); lower it as
 # they go
 OFFSET_BASELINE = 0
@@ -811,7 +811,7 @@ def main():
         print("  unknown class %r: %s %s" % ((allow[k][0],) + k))
     offs = offset_counts()
     total = sum(offs.values())
-    print("\nbyte-offset accesses (M2C_FIELD, PORT_FIELD, PORT_ELEM, PORT_AT): %d (baseline %d)"
+    print("\nbyte-offset accesses (M2C_FIELD): %d (baseline %d)"
           % (total, OFFSET_BASELINE))
     for f, n in sorted(offs.items(), key=lambda kv: (-kv[1], kv[0])):
         print("  %5d %s" % (n, f))

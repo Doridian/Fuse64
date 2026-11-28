@@ -116,9 +116,8 @@ typedef struct UnkStructA {
     /* 0x7C */ struct UnkStructA *unk7C;
 } UnkStructA; /* size 0x80 */
 
-/* What func_8023A834 returns (per controller pak, four values and a name);
- * the overlays call it through ZeroJump id 0xF11 (ovl_17_04's stub at
- * 0x80043BE8). */
+/* D_802AC660 (54E40), what func_8023A834 returns (per controller pak, four values and a
+ * name); the overlays call it through ZeroJump id 0xF11 (ovl_17_04's stub at 0x80043BE8). */
 typedef struct {
     /* 0x00 */ s32 unk0;
     /* 0x04 */ s32 unk4[4];
@@ -127,7 +126,7 @@ typedef struct {
     /* 0x28 */ s32 unk28;
     /* 0x2C */ s32 unk2C;
     /* 0x30 */ s32 unk30;
-    /* 0x34 */ u8 unk34[4];
+    /* 0x34 */ s32 unk34;
     /* 0x38 */ s32 unk38;
     /* 0x3C */ s32 unk3C; /* 0B_03: an index into its two strings (D_ovl0B_03_80048D00) */
     /* 0x40 */ s32 unk40[4];
@@ -135,9 +134,10 @@ typedef struct {
     /* 0x90 */ s32 unk90[4];
     /* 0xA0 */ s32 unkA0;
     /* 0xA4 */ s32 unkA4[4];
-    /* 0xB4 */ u8 unkB4[0x10];
+    /* 0xB4 */ s32 unkB4[4];
     /* 0xC4 */ u8 unkC4[4][9];
-} UnkStruct_8023A834;
+    /* 0xE8 */ s32 unkE8[4];
+} UnkStruct_8023A834; /* size >= 0xF8 */
 
 /* A sprite slot (D_802B0260, two of them; A1EA0): what func_80287DC0
  * returns, which the overlays call through ZeroJump 0x1A00 (ovl_17_03's

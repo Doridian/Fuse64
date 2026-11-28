@@ -477,6 +477,9 @@ list(REMOVE_ITEM RESET_C ${NO_RESET_C})
 reset_wrap(RESET_SRC ${RESET_C})
 add_library(port_n64 OBJECT ${RESET_SRC} ${NO_RESET_C} ${GEN}/zerojump.c ${GEN}/regions.c
     ${GEN}/overlays.c ${GEN}/inner.c ${SCATTER_C})
+# (regions.c, scatter.c, inner.c and decls.json made once, by gen_inner: a
+# rule whose output two targets list runs in both at once with make -j)
+add_dependencies(port_n64 gen_inner)
 set_source_files_properties(${NO_RESET_C} ${GEN}/zerojump.c ${GEN}/regions.c ${GEN}/overlays.c ${GEN}/inner.c
     ${SCATTER_C} PROPERTIES COMPILE_DEFINITIONS PORT_NO_RESET_SECTION)
 # (gu.c's, through its wrapper in WebAssembly)

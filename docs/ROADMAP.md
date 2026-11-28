@@ -349,9 +349,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       it as the object's member or element).
       The runs that find what depends on the layout now cover
       every room's entry (us, seed 1, 2026-11-27: three findings fixed,
-      nothing left), 65.5% of the lines; seeds 2-3, eu and jp over every
-      room, and what each room's progress unlocks, are left
-      (docs/PORT.md, "What's left").
+      nothing left), 65.5% of the lines; since 2026-11-28 also us's room
+      monkey on seeds 2 and 3 (one finding fixed: 40:18's layers' tail)
+      and eu's and jp's census (seed 2) and monkey (seed 3), nothing
+      left. What each room's progress unlocks is left (docs/PORT.md,
+      "What's left").
 - [ ] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
 - [x] **A whole-game run**: the TAS movies (docs/TAS.md) replayed on the

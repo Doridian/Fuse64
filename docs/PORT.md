@@ -2224,8 +2224,11 @@ run stops where it does on i386: the 36 census entries that aren't the
 same to their end are the 23 credits' shots and the 13 where both stop.
 
 Then (us, 2026-11-28, after "Their C types", check builds of seeds 2
-and 3): the room monkey (`monkey`, 257 targets, the emulator's digests
-reused). One finding, fixed under `TARGET_PC`:
+and 3): the room monkey (`monkey`, 286 targets, the emulator's digests
+reused): 277 the same as the emulator and the 9 where the N64 stops
+first (41:29 45:22 46:19 48:19 80:17 80:22 116:32 126:32 126:33, as on
+the default layout) on both seeds. One finding, fixed under
+`TARGET_PC`:
 
 - **The layers' tail** (40:18@m1, Red Mountain, seed 2): `D_800B15D8` is
   six layers now (0x4938 bytes; it had been its room, 0x4948, up to
@@ -2237,6 +2240,11 @@ reused). One finding, fixed under `TARGET_PC`:
   own slots as before; port_cell_past's writes from 0x4948 on are as
   they were, and a read there (no stage makes one) is 0. 40:18@m1 is the
   same as the emulator, as before.
+
+eu and jp (2026-11-28, x86-64 check builds, the census on seed 2 and the
+monkey on seed 3, 286 targets each): nothing reported. eu's are 277
+the same and the same 9 where the N64 stops first, jp's 278 and 8
+(46:19 is the same to its end in jp).
 
 eu and jp (2026-11-27, x86-64 check builds of seed 1, built with
 `PORT_ROM_FREE=OFF` from a tree before 6ff4eeb6, the scattered copy
@@ -3712,8 +3720,9 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     "Coverage"). The census on seeds 2 and 3 and `extra` and `ovl` on
     seeds 1-3 report nothing after one more fix (20:16's entry -1).
     eu's and jp's census and `extra` (seed 1) report nothing either.
-    Left: eu and jp on seeds 2 and 3 and their room monkey, us's room
-    monkey on seeds 2 and 3; the
+    us's room monkey on seeds 2 and 3, eu's and jp's census (seed 2)
+    and monkey (seed 3) report nothing after one more fix (40:18's
+    layers' tail, 2026-11-28). Left: the
     rest of each room is behind its progress (switches, doors, the
     bosses' later phases), which a fixed walk doesn't reach.
   - The default build itself ("The default layout", 2026-11-27): each

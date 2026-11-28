@@ -232,9 +232,9 @@ s32 func_8022E884(UnkStructA *arg0, UnkStructA *arg1);
 static s32 func_8022F3F8(s32 arg0, UnkStructA *arg1, UnkStructA *arg2, s32 arg3);
 UnkStructA *func_8022F4AC(UnkStructA *arg0, s32 arg1, UnkStructA *arg2);
 UnkStructA *func_8022F550(UnkStructA *arg0, s32 arg1);
-static s32 func_8022F5E4(UnkStructA *arg0, f32 *arg1, f32 *arg2);
-PORT_IP(s32) func_8022F698(PORT_IP(s32) arg0, f32 *arg1, f32 *arg2, UnkStructA **arg3, s32 arg4);
-PORT_IP(s32) func_8022F77C(s32 arg0, PORT_IP(s32) arg1, PORT_IP(s32) arg2);
+static s32 func_8022F5E4(UnkStructA *arg0, Vec3f *arg1, Vec3f *arg2);
+PORT_IP(s32) func_8022F698(PORT_IP(s32) arg0, Vec3f *arg1, Vec3f *arg2, UnkStructA **arg3, s32 arg4);
+UnkStructA *func_8022F77C(s32 arg0, Vec3f *arg1, Vec3f *arg2);
 void func_8022F808(UnkStructA *arg0, f32 *arg1);
 static UnkStructA *func_8022F844(s32 arg0, UnkStructA *arg1, s32 arg2, f32 *arg3);
 void func_8022F998(UnkStructA *arg0, s32 arg1, f32 *arg2);
@@ -1701,7 +1701,7 @@ void func_8022F808(UnkStructA *arg0, f32 *arg1) {
     arg1[2] = arg0->unk40->unk18;
 }
 
-PORT_IP(s32) func_8022F77C(s32 arg0, PORT_IP(s32) arg1, PORT_IP(s32) arg2) {
+UnkStructA *func_8022F77C(s32 arg0, Vec3f *arg1, Vec3f *arg2) {
     UnkStructA *o;
 
     arg0 &= 0x3FFFF;
@@ -1709,14 +1709,14 @@ PORT_IP(s32) func_8022F77C(s32 arg0, PORT_IP(s32) arg1, PORT_IP(s32) arg2) {
         if (o->unk4 >= 0xD0) {
             break;
         }
-        if ((o->unk8 & arg0) && func_8022F5E4(o, (f32 *) arg1, (f32 *) arg2) != 0) {
-            return (PORT_IP(s32)) o;
+        if ((o->unk8 & arg0) && func_8022F5E4(o, arg1, arg2) != 0) {
+            return o;
         }
     }
-    return 0;
+    return NULL;
 }
 
-PORT_IP(s32) func_8022F698(PORT_IP(s32) arg0, f32 *arg1, f32 *arg2, UnkStructA **arg3, s32 arg4) {
+PORT_IP(s32) func_8022F698(PORT_IP(s32) arg0, Vec3f *arg1, Vec3f *arg2, UnkStructA **arg3, s32 arg4) {
     UnkStructA *var_t0;
     s32 var_t1;
     s32 var_v0;
@@ -1739,10 +1739,10 @@ PORT_IP(s32) func_8022F698(PORT_IP(s32) arg0, f32 *arg1, f32 *arg2, UnkStructA *
     return var_t1;
 }
 
-static s32 func_8022F5E4(UnkStructA *arg0, f32 *arg1, f32 *arg2) {
+static s32 func_8022F5E4(UnkStructA *arg0, Vec3f *arg1, Vec3f *arg2) {
     UnkStructA_40 *n = arg0->unk40;
-    f32 *c = arg1;
-    f32 *r = arg2;
+    f32 *c = &arg1->x; /* fake: the floats as an array (read as a Vec3f's fields, c and r swap registers) */
+    f32 *r = &arg2->x;
 
     if (c[0] - r[0] <= n->unk10 && n->unk10 <= r[0] + c[0] && c[1] - r[1] <= n->unk14 && n->unk14 <= r[1] + c[1] &&
         c[2] - r[2] <= n->unk18 && n->unk18 <= r[2] + c[2]) {

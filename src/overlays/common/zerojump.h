@@ -727,11 +727,11 @@ void ZJ_182D(f32 arg0);
 #ifdef ZJ_182E
 void ZJ_182E(s32 arg0);
 #endif
-/* 0x1832: func_8022F77C (48600); the overlays' view: returns UnkStructA * (the definition's
- * PORT_IP(s32)); Vec3f * for parameter 1's PORT_IP(s32); Vec3f * for parameter 2's PORT_IP(s32)
- * (definition: PORT_IP(s32) func_8022F77C(s32 arg0, PORT_IP(s32) arg1, PORT_IP(s32) arg2)) */
+/* 0x1832: func_8022F77C (48600): the first object of the classes in arg0
+ * inside the box centred on arg1 with half-extents arg2 (func_8022F5E4),
+ * or NULL */
 #ifdef ZJ_1832
-UnkStructA *ZJ_1832(s32, Vec3f *, Vec3f *);
+UnkStructA *ZJ_1832(s32 arg0, Vec3f *arg1, Vec3f *arg2);
 #endif
 /* 0x1833: func_80232DB4 (48600) */
 #ifdef ZJ_1833

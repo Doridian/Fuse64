@@ -170,6 +170,7 @@
  */
 #include "common.h"
 #include "player.h"
+#include "model.h"
 #include "m2c.h"
 #include "tex.h"
 
@@ -228,27 +229,6 @@ typedef struct {
     /* 0x10 */ s32 handle;
 } TextItem; /* size = 0x14 */
 
-typedef struct {
-    /* 0x00 */ s32 unk0;
-    /* 0x04 */ s32 unk4[4];
-    /* 0x14 */ s32 unk14[4];
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ s32 unk2C;
-    /* 0x30 */ s32 unk30;
-    /* 0x34 */ s32 unk34;
-    /* 0x38 */ s32 unk38;
-    /* 0x3C */ s32 unk3C;
-    /* 0x40 */ s32 unk40[4];
-    /* 0x50 */ s32 unk50[4][4];
-    /* 0x90 */ s32 unk90[4];
-    /* 0xA0 */ s32 unkA0;
-    /* 0xA4 */ s32 unkA4[4];
-    /* 0xB4 */ s32 unkB4[4];
-    /* 0xC4 */ u8 unkC4[0x24];
-    /* 0xE8 */ s32 unkE8[4];
-} UnkStruct_802AC660; /* size >= 0xF8 */
-
 #define PLAYERS D_800AEDF0
 
 /* A picture drawn by func_80242270: its entry and its rectangle. */
@@ -288,7 +268,7 @@ void func_80282430(UnkStruct_80288040 *, s32, s32);
 UnkStruct_80288040 *func_802867E4(s32, f32, f32, f32);
 PORT_RET(s32, void) func_80286F04(void);
 PORT_RET(s32, void) func_80287008(s32, s32, s32);
-s32 func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
+s32 func_8028A81C(s32, f32, f32, f32, UnkStructA *);
 PORT_RET(s32, void) func_8028E8E0(void);
 s32 func_802909FC(UnkStructA *, void (*)());
 void func_80245150();
@@ -321,7 +301,7 @@ extern s32 D_800BE818;
 extern s32 D_800BE824;
 #define BE818(i) ((&D_800BE818)[i])
 #endif
-PORT_FIXED u8 D_800BE830[PORT_SIZE(0x18)]; /* 0x2C flags, a word per 8 */
+PORT_FIXED s32 D_800BE830[PORT_SIZE(6)]; /* 0x2C flags, a word per 8 */
 extern s32 D_802A0038;
 extern s32 D_802AC5CC;
 /* .bss (0x802AC5D0-0x802AC880, from the 16-byte boundary after 54BE0's
@@ -345,7 +325,7 @@ f32 D_802AC600;
 s32 D_802AC604;
 s32 D_802AC608;
 UnkStruct_802AC610 D_802AC610;
-UnkStruct_802AC660 D_802AC660;
+UnkStruct_8023A834 D_802AC660;
 s32 D_802AC758;
 s32 D_802AC75C;
 s32 D_802AC760[2]; /* one per player of two */
@@ -364,11 +344,11 @@ s32 D_802AC798;
 s32 D_802AC7A0[10];
 s32 D_802AC7C8;
 s32 D_802AC7CC;
-void *D_802AC7D0;
+UnkModel *D_802AC7D0;
 UnkStructA_40 *D_802AC7D4;
 s32 D_802AC7D8;
 UnkStructA_40 *D_802AC7DC;
-void *D_802AC7E0;
+UnkModel *D_802AC7E0;
 s32 D_802AC7E4;
 s32 D_802AC7E8;
 s32 D_802AC7EC;
@@ -415,7 +395,7 @@ s32 D_802AC868[5];
 
 void func_8023A640(void);
 void func_8023A734(s32 arg0, s32 arg1, s32 arg2);
-s32 *func_8023A834(void);
+UnkStruct_8023A834 *func_8023A834(void);
 void func_8023A84C(s32 arg0);
 void func_8023A858(s32 arg0);
 void func_8023AAE4(void);
@@ -1786,10 +1766,10 @@ void func_8023FD08() {
     s32 j;
     s32 k;
     s32 n;
-    s32 (*v)[4];
+    s32 *v;
     UnkStructA *obj;
     s32 msg;
-    void *model;
+    UnkModel *model;
     s32 flagI;
     u8 buf[12];
     UnkStructA_40 *o;
@@ -1838,9 +1818,9 @@ void func_8023FD08() {
     *func_8028A060(1) = D_802AC610.unk38;
     *func_8028A060(5) = D_802AC610.unk18;
     *func_8028A060(5) = D_802AC610.unk18;
-    v = (s32 (*)[4]) func_8028A060(0x15);
-    if ((D_802AC75C == 0) || (D_802AC610.unk30 < ((s32 *) v)[D_802AC5E8 * 4 + D_802AC5EC])) {
-        ((s32 *) v)[D_802AC5E8 * 4 + D_802AC5EC] = D_802AC610.unk30;
+    v = func_8028A060(0x15);
+    if ((D_802AC75C == 0) || (D_802AC610.unk30 < v[D_802AC5E8 * 4 + D_802AC5EC])) {
+        v[D_802AC5E8 * 4 + D_802AC5EC] = D_802AC610.unk30;
     }
     D_802AC610.unk0 |= 8;
     func_80277484();
@@ -1876,7 +1856,7 @@ void func_8023FD08() {
     func_8023B318(D_802A0A68, 1);
     func_8023903C(0x5A);
     for (i = 0; i < 16; i++) {
-        if (((s32 *) v)[i] == 0) {
+        if (v[i] == 0) {
             break;
         }
     }
@@ -2029,7 +2009,7 @@ void func_8023FD08() {
     }
     func_8023903C(2);
     for (i = 0; i < 16; i++) {
-        if (((s32 *) v)[i] == 0) {
+        if (v[i] == 0) {
             break;
         }
     }
@@ -2121,7 +2101,7 @@ void func_8023FAA0() {
     UnkStructA *temp_v0;
     UnkStructA_40 *temp_v1;
     s32 sp44[PORT_HOST(3, 6)]; /* (func_8026DCAC writes three floats after the three ints) */
-    u8 *temp_v1_3;
+    s32 pad; /* fake: an unused local the frame needs */
 
     temp_v0 = (UnkStructA *) func_802391F0();
     temp_v0->unk70 = 1.6333334f;
@@ -2256,7 +2236,7 @@ void func_8023F26C() {
                 ox = 0.0f;
                 oy = 20.0f;
                 oz = 0.0f;
-                h = func_8028A81C(0x15, ox, oy, oz, (PORT_IP(s32)) model);
+                h = func_8028A81C(0x15, ox, oy, oz, model);
                 func_80245208(id, 1);
                 for (k = 0; k < 60; k++) {
                     if (PLAYERS[id].unk24 == 3) {
@@ -2351,13 +2331,13 @@ static void func_8023EF38(UnkStructA *arg0) {
     arg0->unk70 = 0.40833336f;
     do {
         r = func_8025E63C();
-        func_8028A81C(7, ((f32) r * 100.0f) - 50.0f, 100.0f, ((f32) func_8025E63C() * 100.0f) - 50.0f, (PORT_IP(s32)) arg0);
+        func_8028A81C(7, ((f32) r * 100.0f) - 50.0f, 100.0f, ((f32) func_8025E63C() * 100.0f) - 50.0f, arg0);
         func_8023903C(8);
         i++;
     } while (i < 8);
     for (i = 0; i < 8; i++) {
         r = func_8025E63C();
-        func_8028A81C(0xD, ((f32) r * 50.0f) - 25.0f, 70.0f, ((f32) func_8025E63C() * 50.0f) - 25.0f, (PORT_IP(s32)) arg0);
+        func_8028A81C(0xD, ((f32) r * 50.0f) - 25.0f, 70.0f, ((f32) func_8025E63C() * 50.0f) - 25.0f, arg0);
         func_8023903C(8);
     }
     func_8023903C(0x3C);
@@ -2534,7 +2514,7 @@ void func_8023E1D8() {
         }
     }
     for (i = 0; i != 0x2C; i++) {
-        if (((s32 *) D_800BE830)[i / 8] & (1 << (i % 8))) {
+        if (D_800BE830[i / 8] & (1 << (i % 8))) {
             func_8028A3D0(i);
         } else {
             func_8028A428(i);
@@ -3047,9 +3027,9 @@ static s32 func_8023D0F8() {
             for (i = 0; i < 0x2C; i++) {
                 flag = func_8028A36C(i);
                 if (flag != 0) {
-                    ((s32 *) D_800BE830)[i / 8] |= 1 << (i % 8);
+                    D_800BE830[i / 8] |= 1 << (i % 8);
                 } else {
-                    ((s32 *) D_800BE830)[i / 8] &= ~(1 << (i % 8));
+                    D_800BE830[i / 8] &= ~(1 << (i % 8));
                 }
             }
             D_802AC5F4 = 0.0f;
@@ -3307,7 +3287,7 @@ static void func_8023C170() {
 
 static void func_8023B8D0() {
     s32 i;
-    PORT_IP(s32) model;
+    UnkModel *model;
     UnkStructA_40 *o;
     u8 buf[4];
 
@@ -3324,9 +3304,9 @@ static void func_8023B8D0() {
     } else {
         func_8023B450(func_80287680(), buf, 2);
         D_802AC814 = func_802811F0(buf, 0xDC, 0x50, 0.6f, 0.6f, 2);
-        model = (PORT_IP(s32))(func_8026CE28(0x19));
+        model = func_8026CE28(0x19);
         for (i = 0; i < 5; i++) {
-            o = D_802AC7F8[i] = func_8022A6C4((void *) model, 0x40);
+            o = D_802AC7F8[i] = func_8022A6C4(model, 0x40);
             if ((func_8028A36C(D_802AC5E8 * 20 + D_802AC5EC * 5 + i + 0x2C) != 0) || ((i == 3) && (BE818(i) != 0))) {
                 o->unkC |= 0x100;
             } else {
@@ -3570,7 +3550,7 @@ s32 func_8023BBCC() {
                     }
                 }
                 for (i = 0; i < 0x2C; i++) {
-                    if (((s32 *) D_800BE830)[i / 8] & (1 << (i % 8))) {
+                    if (D_800BE830[i / 8] & (1 << (i % 8))) {
                         func_8028A3D0(i);
                     } else {
                         func_8028A428(i);
@@ -3712,7 +3692,10 @@ s32 func_8023A870(s32 arg0, s32 arg1) {
         arg1 = D_802AC798;
     }
     AC858(arg0) = arg1;
-    func_80238A10(func_8023F26C, (PORT_IP(s32)) ((u8 *) D_802A0B98 + arg0 * 4), 0, 0, 0x130);
+    /* fake: the task's argument, D_802A0B98[arg0]'s address, summed as an
+     * integer (as &D_802A0B98[arg0], IDO scales arg0 again instead of
+     * sharing AC858(arg0)'s) */
+    func_80238A10(func_8023F26C, (PORT_IP(s32)) D_802A0B98 + arg0 * sizeof(D_802A0B98[0]), 0, 0, 0x130);
     return 1;
         }
     }
@@ -3735,8 +3718,8 @@ UnkStruct_802AC610 *func_8023A840() {
     return &D_802AC610;
 }
 
-s32 *func_8023A834() {
-    return ((s32 *) &D_802AC660);
+UnkStruct_8023A834 *func_8023A834() {
+    return &D_802AC660;
 }
 
 void func_8023A734(s32 arg0, s32 arg1, s32 arg2) {

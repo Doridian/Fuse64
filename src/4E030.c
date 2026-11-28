@@ -245,14 +245,14 @@ void func_80233D7C(void) {
     func_8026CCBC(0x19);
 }
 
-void func_80233C80(f32 *arg0) {
+void func_80233C80(Vec3f *arg0) {
     UnkStruct_802AC610 *flags = func_8023A840();
 
     if (D_802A5A30 < 4 && D_8029FE90 != 0 && !(flags->unk0 & 2)) {
         D_802A5A38[D_802A5A30] = func_80233C30();
-        D_802A5A38[D_802A5A30]->unk10 = arg0[0];
-        D_802A5A38[D_802A5A30]->unk14 = arg0[1];
-        D_802A5A38[D_802A5A30]->unk18 = arg0[2];
+        D_802A5A38[D_802A5A30]->unk10 = arg0->x;
+        D_802A5A38[D_802A5A30]->unk14 = arg0->y;
+        D_802A5A38[D_802A5A30]->unk18 = arg0->z;
         func_80238A10(func_80233A74, D_802A5A30, 0, 0, 0x150);
         D_802A5A30++;
     }

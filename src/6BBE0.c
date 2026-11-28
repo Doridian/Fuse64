@@ -588,9 +588,9 @@ void func_8025DC60(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {
     D_802AC758++;
     def = &D_802A1044[arg1];
     ent->unk24 = 2;
-    ent->unk18 = 0x200;
+    ent->unk18.w = 0x200;
     ent->unk14 = def->unk0;
-    ent->unk1C = def->unk4;
+    ent->unk1C.w = def->unk4;
     ent->unk20 = def->unk8;
     func_8024585C(arg0);
     func_802459BC(arg0);
@@ -1155,7 +1155,7 @@ loop_1:
             }
         }
     }
-    if ((temp_s1->unk4 != 5) && !(temp_s0->unk124 & 1) && (func_80243D2C(temp_s0->unkC) <= 0)) {
+    if ((temp_s1->unk4.w != 5) && !(temp_s0->unk124 & 1) && (func_80243D2C(temp_s0->unkC) <= 0)) {
         func_80239094();
         if (func_8023AA60(temp_s0->unkC) == 1) {
             func_80233C80((f32 *) &temp_s0->unk20);

@@ -12,8 +12,8 @@ typedef struct {
     /* 0x0C */ f32 unkC;
     /* 0x10 */ s32 unk10;
     /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ s32 unk1C;
+    /* 0x18 */ WordHalves unk18;
+    /* 0x1C */ WordHalves unk1C;
     /* 0x20 */ s32 unk20;
     /* 0x24 */ s32 unk24;
     /* 0x28 */ UnkStructA *unk28;

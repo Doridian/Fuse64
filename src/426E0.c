@@ -387,8 +387,8 @@ UnkStructA_40 *func_8022A328(UnkModel *arg0, s32 arg1, s32 arg2, u32 arg3, s32 a
             DEBUG_PRINT(("c == NULL\n"));
         }
         D_800A0D00[D_802A5474].unk14 = D_800A0D00[D_802A5474].unk24 = 0.0f;
-        D_800A0D00[D_802A5474].unk18 = D_800A0D00[D_802A5474].unk28 = (u32)((u16 *)&c->unk4)[0];
-        D_800A0D00[D_802A5474].unk1C = D_800A0D00[D_802A5474].unk2C = (u32)((u16 *)&c->unk4)[1];
+        D_800A0D00[D_802A5474].unk18 = D_800A0D00[D_802A5474].unk28 = (u32)c->unk4.pic.width;
+        D_800A0D00[D_802A5474].unk1C = D_800A0D00[D_802A5474].unk2C = (u32)c->unk4.pic.height;
     } else {
         D_800A0D00[D_802A5474].unk10 = 0;
         D_800A0D00[D_802A5474].unk14 = 0;

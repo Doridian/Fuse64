@@ -68,7 +68,7 @@ UnkSkel *func_8022AF1C(UnkModel *arg0) {
     }
     if (D_802A54B0 < arg0->unk4) {
         D_802A54C0 = (s32 *)((u8 *)arg0 + D_802A54C8[D_802A54B0].unk8);
-        D_802A54BC->unk2C = D_802A54C8[D_802A54B0].unk4;
+        D_802A54BC->unk2C = D_802A54C8[D_802A54B0].unk4.w;
         D_802A54BC->unk28 = malloc(D_802A54BC->unk2C * sizeof(UnkKeySet));
         for (D_802A54B0 = 0; D_802A54B0 < D_802A54BC->unk2C; D_802A54B0++) {
             D_802A54BC->unk28[D_802A54B0].unk0 = *D_802A54C0++;
@@ -103,7 +103,7 @@ UnkSkel *func_8022AF1C(UnkModel *arg0) {
     }
     if (D_802A54B0 < arg0->unk4) {
         D_802A54C0 = (s32 *)((u8 *)arg0 + D_802A54C8[D_802A54B0].unk8);
-        D_802A54BC->unk34 = D_802A54C8[D_802A54B0].unk4;
+        D_802A54BC->unk34 = D_802A54C8[D_802A54B0].unk4.w;
         D_802A54BC->unk30 = malloc(D_802A54BC->unk34 * sizeof(UnkChanSet));
         for (D_802A54B0 = 0; D_802A54B0 < D_802A54BC->unk34; D_802A54B0++) {
             D_802A54BC->unk30[D_802A54B0].unk0 = *D_802A54C0++;
@@ -145,7 +145,7 @@ UnkSkel *func_8022AF1C(UnkModel *arg0) {
             break;
         }
     }
-    if (D_802A54B0 < arg0->unk4 && D_802A54C8[D_802A54B0].unk4 == 4) {
+    if (D_802A54B0 < arg0->unk4 && D_802A54C8[D_802A54B0].unk4.w == 4) {
         s32 *p = (s32 *)((u8 *)arg0 + D_802A54C8[D_802A54B0].unk8);
         s32 *q = p + 3;
         for (D_802A54B0 = 0; D_802A54B0 != 3; D_802A54B0++) {

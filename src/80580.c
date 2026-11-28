@@ -163,7 +163,6 @@ typedef struct VoiceScript {
     /* 0x32 */ s16 unk32;
 } VoiceScript; /* size 0x34 */
 
-extern SndBankFile *D_802AD648;
 extern SndTable *D_802AD650;
 extern Voice *D_802AD654;
 extern VoiceScript *D_802AD65C;
@@ -279,6 +278,14 @@ typedef struct SndSound {
     /* 0x0D */ u8 sampleVolume;
     /* 0x0E */ u8 flags;
 } SndSound;
+
+/* D_802AD648: the bank file (func_802699C8) or the sounds (func_80269A84). */
+typedef union {
+    SndBankFile *bank;
+    SndSound *sounds;
+} SndData;
+
+extern SndData D_802AD648;
 
 typedef struct ChlState {
     /* 0x00 */ s32 prog;
@@ -421,7 +428,7 @@ ChlState D_802AD340[16];
 s16 D_802AD3C0;
 oscData *D_802AD3C4;
 oscData D_802AD3C8[32];
-SndBankFile *D_802AD648;
+SndData D_802AD648;
 void *D_802AD64C; /* ALSndPlayer */
 SndTable *D_802AD650;
 Voice *D_802AD654;
@@ -1033,18 +1040,18 @@ static s32 func_80269A84(SndHeader *hdr) {
     if (size & 1) {
         size++;
     }
-    D_802AD648 = func_8026B72C(size);
-    if (D_802AD648 == NULL) {
+    D_802AD648.sounds = func_8026B72C(size);
+    if (D_802AD648.sounds == NULL) {
         return 2;
     }
     D_802A1348 = hdr->rom;
-    func_80269144(D_802A1348, D_802AD648, size); PORT_ONLY(port_sounds_native(D_802AD648, size, hdr->count));
+    func_80269144(D_802A1348, D_802AD648.sounds, size); PORT_ONLY(port_sounds_native(D_802AD648.sounds, size, hdr->count));
 #ifdef TARGET_PC
     /* the sounds as the host lays them out (where pointers are 8 bytes a
        16-byte record has no room for them): the file stays as it came,
        for the envelopes, books and loops its records point into */
     {
-        u8 *raw = (u8 *) D_802AD648;
+        u8 *raw = (u8 *) D_802AD648.sounds;
         SndSound *nat = port_alloc(hdr->count * sizeof(SndSound));
         SndWave **waves = port_alloc((size / 4 + 1) * sizeof(SndWave *));
         for (k = 0; k < hdr->count; k++) {
@@ -1069,26 +1076,27 @@ static s32 func_80269A84(SndHeader *hdr) {
             snd->wavetable = waves[woff / 4];
         }
         port_free(waves);
-        D_802AD648 = (SndBankFile *) nat;
+        D_802AD648.sounds = nat;
         return 0;
     }
 #endif
     for (k = 0; k < hdr->count; k++) {
-        snd = (SndSound *) ((u8 *) D_802AD648 + k * 16);
+        /* fake: a byte step (`&D_802AD648.sounds[k]` or `+ k` shifts k each time round, where this steps a byte offset by 16) */
+        snd = (SndSound *) ((u8 *) D_802AD648.sounds + k * sizeof(SndSound));
         if (snd->flags != 0) {
             continue;
         }
         snd->flags = 1;
-        snd->envelope = (u8 *) snd->envelope + (PORT_UP(u32)) D_802AD648;
-        wave = snd->wavetable = (SndWave *) ((u8 *) snd->wavetable + (PORT_UP(u32)) D_802AD648);
+        snd->envelope = (u8 *) snd->envelope + (PORT_UP(u32)) D_802AD648.sounds;
+        wave = snd->wavetable = (SndWave *) ((u8 *) snd->wavetable + (PORT_UP(u32)) D_802AD648.sounds);
         if (wave->flags != 0) {
             continue;
         }
         wave->flags = 1;
         wave->base += hdr->table;
-        wave->book = (u8 *) wave->book + (PORT_UP(u32)) D_802AD648;
+        wave->book = (u8 *) wave->book + (PORT_UP(u32)) D_802AD648.sounds;
         if (wave->loop != NULL) {
-            wave->loop = (u8 *) wave->loop + (PORT_UP(u32)) D_802AD648;
+            wave->loop = (u8 *) wave->loop + (PORT_UP(u32)) D_802AD648.sounds;
         }
     }
     return 0;
@@ -1139,7 +1147,7 @@ static s16 func_802699C0() {
     SndInst *inst;
 
     total = 0;
-    f = D_802AD648;
+    f = D_802AD648.bank;
     for (bi = 0; bi < f->bankCount; bi++) {
         bank = f->bankArray[bi];
         for (ii = 0; ii < bank->instCount; ii++) {
@@ -1162,12 +1170,12 @@ static s32 func_802699C8() {
     if (size & 1) {
         size += 1;
     }
-    p = D_802AD648 = func_8026B72C(size);
+    p = D_802AD648.bank = func_8026B72C(size);
     if (p == NULL) {
         return 2;
     }
     func_80269144(D_802A1348, p, size); PORT_ONLY(port_bank_native(p, size));
-    p = D_802AD648;
+    p = D_802AD648.bank;
     if (p->revision != 0x4231) {
         D_802A1348 = 0;
         return 1;
@@ -1671,8 +1679,8 @@ static void *func_80268438(s16 num) {
     void *snd;
 
     n = 0;
-    for (i = 0; i < D_802AD648->bankCount; i++) {
-        bank = D_802AD648->bankArray[i];
+    for (i = 0; i < D_802AD648.bank->bankCount; i++) {
+        bank = D_802AD648.bank->bankArray[i];
         for (j = 0; j < bank->instCount; j++) {
             inst = bank->instArray[j];
             for (k = 0; k < inst->soundCount; k++) {
@@ -2189,7 +2197,7 @@ static void func_8026706C(s16 num, SndDef *def) {
     def->unkF = 0;
     switch (D_802AD650->magic) {
         case 0x5431:
-            f = D_802AD648;
+            f = D_802AD648.bank;
             b = e->unk0;
             i = e->unk1;
             k = e->unk2;
@@ -2215,7 +2223,8 @@ static void func_8026706C(s16 num, SndDef *def) {
             def->unkE = 0;
             break;
         case 0x5432:
-            def->sound = (u8 *) D_802AD648 + (e->unk4 & 0x7FFF) * PORT_HOST(0x10, sizeof(SndSound));
+            /* fake: a byte offset (`&D_802AD648.sounds[i]` or `+ i` adds base and offset the other way round) */
+            def->sound = (u8 *) D_802AD648.sounds + (e->unk4 & 0x7FFF) * sizeof(SndSound);
             if (e->unk4 < 0) {
                 def->unkF = 1;
             }

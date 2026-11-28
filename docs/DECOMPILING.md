@@ -104,6 +104,13 @@ before its `#line`: 0A_01, 0A_06, 0B_06 and 0F_01 include gfx.h, and 16
 more lines there changed their code (41FD0's viewport went in 41FD0.h
 instead), so a type for gfx.h is checked against the overlays' objects too.
 
+A word the code also reads by halves (`lh` at its offset 2) is a union,
+not a byte view: `WordHalves` (common.h: `w`, and `h.lo`/`h.hi` in the
+host's order) where the port keeps the word whole, as the players' unk18
+and unk1C; a pair of halves in memory order where the port's data
+converts them as halves (model.h's `UnkChunk.unk4.pic`, a picture's
+width and height). IDO's code is the same for either.
+
 ```
 tools/structs.py             # the definitions, the duplicates
 tools/structs.py --check     # non-zero on (a), (b), (d) or (e) not allowed, or (c)

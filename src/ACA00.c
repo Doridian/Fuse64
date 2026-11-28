@@ -169,10 +169,10 @@ static s32 func_80292410(UnkModel *blob, UnkChunk *entry) {
         if (D_80090080[i].unk0 == NULL) {
             D_80090080[i].unk0 = entry;
             D_80090080[i].unk8 = blob;
-            D_80090080[i].unk4 = malloc(entry->unk4 * 2);
+            D_80090080[i].unk4 = malloc(entry->unk4.w * 2);
             dst = D_80090080[i].unk4;
             src = (u16 *) (entry->unk8 + (u8 *) blob);
-            for (j = 0; j < entry->unk4; j++) {
+            for (j = 0; j < entry->unk4.w; j++) {
                 *dst = *src;
                 dst++;
                 src++;
@@ -200,7 +200,7 @@ s32 func_80292418(UnkModel *arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, f32 ar
     if (slot != -1) {
         src = D_80090080[slot].unk4;
         dst = (u16 *) (entry->unk8 + (u8 *) arg0);
-        for (i = 0; i < entry->unk4; i++) {
+        for (i = 0; i < entry->unk4.w; i++) {
             r = PORT_BE16_GET(*src, src) >> 11; /* (a palette's colours: the RDP's, big-endian) */
             g = (PORT_BE16_GET(*src, src) >> 6) & 0x1F;
             b = (PORT_BE16_GET(*src, src) >> 1) & 0x1F;
@@ -266,7 +266,7 @@ static void func_80292200(s32 arg0, s32 arg1) {
             dst = (u16 *) (entry->unk8 + (u8 *) base);
             e->unk0 = NULL;
             if (arg1) {
-                for (i = 0; i < entry->unk4; i++) {
+                for (i = 0; i < entry->unk4.w; i++) {
                     *dst = *src;
                     src++;
                     dst++;

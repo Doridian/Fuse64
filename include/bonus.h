@@ -38,7 +38,7 @@ typedef struct UnkStruct_800BB4A8 {
 typedef struct {
     /* 0x00 */ s32 unk0;
     /* 0x04 */ s32 unk4;
-    /* 0x08 */ s32 unk8;
+    /* 0x08 */ WordHalves unk8; /* (func_8027AFB8 reads its low half) */
     /* 0x0C */ s32 unkC;
     /* 0x10 */ s32 unk10;
     /* 0x14 */ s32 unk14;

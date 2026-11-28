@@ -233,9 +233,6 @@ extern uintptr_t port_v0;
 #define PORT_WORD_BYTE0(p) (*(u8 *)(p))
 #endif
 
-/* The s16 at offset 2 of a word the C stores as an s32 (the players'
- * D_800AEDF0[].unk1C read through D_800AEE0E): IDO's code reads the low
- * half where it is in the N64's order, a host the word it is part of. */
 /* A u16 of a data table that the C reads as two bytes (a menu entry's
  * neighbours: 995C0's UnkStruct_8027F0C4), the byte `hi` first in memory
  * on every host. */
@@ -263,6 +260,16 @@ extern uintptr_t port_v0;
 #define PORT_HALVES(hi, lo) hi; lo;
 #endif
 
+/* A word the code stores whole and also reads by halves (a player's
+ * flags and bomb count, D_800AEDF0[].unk18 and unk1C, read as the s16 at
+ * their offset 2): `h.lo` is the low half on every host. */
+typedef union {
+    s32 w;
+    struct {
+        PORT_HALVES(s16 hi, s16 lo)
+    } h;
+} WordHalves;
+
 /* The low half of an s32 variable, which IDO's code reads as the s16 at
  * its offset 2 (`((s16 *)&arg5)[1]`). */
 #ifdef TARGET_PC
@@ -271,11 +278,6 @@ extern uintptr_t port_v0;
 #define PORT_LO16(x) (((s16 *)&(x))[1])
 #endif
 
-#ifdef TARGET_PC
-#define PORT_WORD_HALF1(p) ((s16) * (s32 *)((u8 *)(p) - 2))
-#else
-#define PORT_WORD_HALF1(p) (*(s16 *)(p))
-#endif
 
 #include "macros.h"
 #include "structs.h"

@@ -3599,7 +3599,7 @@ port's exact against. What differs, and the port now does as 2.0I:
   is reported with both places. On a big-endian N64 such a read gets the
   high half, on a little-endian host the low one: each report is a place
   where the port's data must be in the N64's order or the read must
-  change (`PORT_WORD_HALF1`, `PORT_U16_BYTES`...). `widthcheck.py data`
+  change (a `WordHalves` field, `PORT_U16_BYTES`...). `widthcheck.py data`
   seeds it with the initialized variables' types from the build's DWARF,
   so a table defined as u16s and read as bytes is reported too;
   `widthcheck.py report` symbolizes the runs' reports.

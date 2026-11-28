@@ -455,15 +455,11 @@ void func_8027B0BC(s16 arg0) {
 }
 
 s32 func_8027B094(s16 arg0) {
-    return D_802AFED0[arg0].unk8;
+    return D_802AFED0[arg0].unk8.w;
 }
 
 void func_8027AFB8(s16 arg0) {
-#ifdef TARGET_PC
-    s16 state = D_802AFED0[arg0].unk8; /* the word's low half, wherever the host has it */
-#else
-    s16 state = ((s16 *)&D_802AFED0[arg0].unk8)[1]; /* read as the s16 at 0xA */
-#endif
+    s16 state = D_802AFED0[arg0].unk8.h.lo;
 
     switch (state) {
         case 3:
@@ -485,7 +481,7 @@ void func_8027AFB8(s16 arg0) {
         default:
             return;
     }
-    D_802AFED0[arg0].unk8 = -1;
+    D_802AFED0[arg0].unk8.w = -1;
 }
 
 s16 func_8027AF70(void) {
@@ -661,7 +657,7 @@ void func_8027A950(void) {
         p->unk2 = 1;
     }
     for (i = 0; i < 5; i++) {
-        D_802AFED0[i].unk8 = -1;
+        D_802AFED0[i].unk8.w = -1;
     }
     func_8027A640();
     D_800BB4A0[0].unk2 = 0;
@@ -704,9 +700,9 @@ void func_8027A640(void) {
     }
     file = func_80226604(0xDC, 1);
     st = func_8023A840();
-    x = S16_LO(st->unk4);
-    y = S16_LO(st->unk8);
-    z = S16_LO(st->unkC);
+    x = st->unk4.h.lo;
+    y = st->unk8.h.lo;
+    z = st->unkC.h.lo;
     mode = st->unk10;
     D_802AFE80 = malloc(func_802266DC(file));
     if (D_802AFE80 == NULL) {

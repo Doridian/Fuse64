@@ -244,12 +244,12 @@ void func_802797BC(UnkStructA *arg0, UnkStruct_800BB4A8 *arg1) {
             sound = 4;
             break;
         case 2:
-            D_800AEDF0[i].unk18 |= 1;
+            D_800AEDF0[i].unk18.w |= 1;
             sound = 5;
             stats->unk4++;
             break;
         case 3:
-            D_800AEDF0[i].unk18 |= 2;
+            D_800AEDF0[i].unk18.w |= 2;
             sound = 5;
             stats->unk6++;
             if (sound) { /* fake: see the header */
@@ -298,8 +298,8 @@ void func_802797BC(UnkStructA *arg0, UnkStruct_800BB4A8 *arg1) {
         D_802AFECC = arg1->unk20 + 1;
     }
     st = func_8023A840();
-    x = S16_LO(st->unk4);
-    y = S16_LO(st->unk8);
+    x = st->unk4.h.lo;
+    y = st->unk8.h.lo;
     special = 0;
     if (x == 0 && y == 3) {
         special = 1;
@@ -332,10 +332,10 @@ void func_80279780(s16 arg0, s32 arg1) {
 
 void func_80279628(s16 arg0, s16 arg1) {
     D_802AFED0[arg0].unk4 = arg0;
-    D_802AFED0[arg0].unk8 = arg1;
+    D_802AFED0[arg0].unk8.w = arg1;
     D_802AFED0[arg0].unkC = 1200;
-    D_802AFED0[arg0].unk10 = D_800AEDF0[arg0].unk18;
-    D_802AFED0[arg0].unk14 = D_800AEDF0[arg0].unk1C;
+    D_802AFED0[arg0].unk10 = D_800AEDF0[arg0].unk18.w;
+    D_802AFED0[arg0].unk14 = D_800AEDF0[arg0].unk1C.w;
     D_802AFED0[arg0].unk18 = D_800AEDF0[arg0].unk20;
     func_80246D74(arg0);
     switch (arg1) {

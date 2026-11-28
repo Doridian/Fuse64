@@ -1085,7 +1085,7 @@ void func_8024E088(s32 arg0) {
                                 func_80249810(arg0, (PORT_IP(s32))sp74, 2);
                             }
                         } else {
-                            r = (UnkStructA *)func_80274F8C(D_800AEDF0[arg0].unk18, obj->unk40->unk10, obj->unk40->unk14,
+                            r = (UnkStructA *)func_80274F8C(D_800AEDF0[arg0].unk18.w, obj->unk40->unk10, obj->unk40->unk14,
                                                        obj->unk40->unk18, arg0);
                             if (r != NULL) {
                                 func_80247928(arg0, (PORT_IP(s32)) ((Ent88 *) r)->obj); /* (r: the local's other objects are UnkStructAs) */
@@ -1999,10 +1999,10 @@ void func_8024CEB8(s32 arg0) {
     }
     if (hit) {
         D_802ACF60 = func_8023A840();
-        if (D_802ACF60->unk4 == 3 && D_802ACF60->unk8 == 0) {
+        if (D_802ACF60->unk4.w == 3 && D_802ACF60->unk8.w == 0) {
             func_8026C660(0x30);
         }
-        if (D_802ACF60->unk4 == 0) {
+        if (D_802ACF60->unk4.w == 0) {
             func_8022F808(obj, pos);
             code = func_8026DF74(pos[0], pos[1], pos[2]);
             if ((code & 0x1C00) == 0x400) {
@@ -2300,7 +2300,7 @@ void func_8024BF04(s32 arg0) {
     UnkStructA *obj = func_802443F4(arg0);
 
     if (p->unk2C != 0) {
-        if (func_80274F8C(p->unk18, obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, arg0) == NULL) {
+        if (func_80274F8C(p->unk18.w, obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, arg0) == NULL) {
             if (func_802712A8(&func_802703B4(p->unk2C)->unk64, 0x80) != 0) {
                 func_80243D90(arg0, 0x400, 0);
                 func_80244354(arg0, 0x20, 0);
@@ -2474,7 +2474,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
             func_80243D90(arg0, 2, 0);
             if (o->unk40->unk28 == 1.0f) {
                 func_80243D90(arg0, 1, 0);
-                if (!(e->unk68 & 8 | 0x20 | 0x80) && !(e->unk18 & 0x404)) {
+                if (!(e->unk68 & 8 | 0x20 | 0x80) && !(e->unk18.w & 0x404)) {
                     func_80243D90(arg0, 0x10, 0);
                 }
             } else if (func_80243EB4(arg0, 0x2000)) {
@@ -2488,7 +2488,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
             func_80243D90(arg0, 2, 0);
             if (o->unk40->unk28 == 1.0f) {
                 func_80243D90(arg0, 4, 0);
-                if (!(e->unk68 & 8 | 0x20 | 0x80) && !(e->unk18 & 0x404)) {
+                if (!(e->unk68 & 8 | 0x20 | 0x80) && !(e->unk18.w & 0x404)) {
                     func_80243D90(arg0, 0x10, 0);
                 }
             } else if (func_80243EB4(arg0, 0x2000)) {
@@ -2541,7 +2541,7 @@ void func_8024B1CC(s32 arg0) {
             func_80243D90(arg0, 0x20, 0);
         }
         func_80243D90(arg0, 0x10, 0);
-        p->unk18 &= ~0x404;
+        p->unk18.w &= ~0x404;
         func_8026C660(0x1ED);
         return;
     }
@@ -2852,7 +2852,7 @@ void func_8024A0DC(s32 arg0) {
             D_800AEDF0[id].unk4C = 0;
             func_80249810(id, (PORT_IP(s32)) func_8022F550(obj, 2), 2);
         } else {
-            func_80247928(id, (PORT_IP(s32)) func_80274F8C(D_800AEDF0[id].unk18, obj->unk40->unk10,
+            func_80247928(id, (PORT_IP(s32)) func_80274F8C(D_800AEDF0[id].unk18.w, obj->unk40->unk10,
                                                            obj->unk40->unk14, obj->unk40->unk18, 0)->obj);
         }
         break;
@@ -3200,17 +3200,17 @@ void func_8024891C(s32 arg0) {
         if ((func_80243EB4(arg0, 0x10) || func_80243EB4(other, 0x10)) && !func_80243EB4(arg0, 0x200) &&
             !func_80243EB4(other, 0x200) && !func_80243EB4(arg0, 0x80) && !func_80243EB4(other, 0x80) &&
             !func_80243EB4(arg0, 0x40) && !func_80243EB4(other, 0x40)) {
-            p18 = D_800AEDF0[arg0].unk18 & 0x404;
-            q18 = D_800AEDF0[other].unk18 & 0x404;
+            p18 = D_800AEDF0[arg0].unk18.w & 0x404;
+            q18 = D_800AEDF0[other].unk18.w & 0x404;
             p68 = D_800AEDF0[arg0].unk68 & 0x3D;
             q68 = D_800AEDF0[other].unk68 & 0x3D;
             D_800AEDF0[arg0].unk68 &= ~0x3F;
-            D_800AEDF0[arg0].unk18 &= ~0x404;
+            D_800AEDF0[arg0].unk18.w &= ~0x404;
             D_800AEDF0[other].unk68 &= ~0x3F;
-            D_800AEDF0[other].unk18 &= ~0x404;
-            D_800AEDF0[other].unk18 |= p18;
+            D_800AEDF0[other].unk18.w &= ~0x404;
+            D_800AEDF0[other].unk18.w |= p18;
             D_800AEDF0[other].unk68 |= p68;
-            D_800AEDF0[arg0].unk18 |= q18;
+            D_800AEDF0[arg0].unk18.w |= q18;
             D_800AEDF0[arg0].unk68 |= q68;
             if (!func_80243EB4(arg0, 4) && !func_80243EB4(arg0, 1)) {
                 if (p68 & 4) {
@@ -3233,7 +3233,7 @@ void func_8024891C(s32 arg0) {
                 if (func_80243EB4(arg0, 0x20)) {
                     func_80248864(arg0);
                 }
-                if (D_800AEDF0[arg0].unk18 & 0x404) {
+                if (D_800AEDF0[arg0].unk18.w & 0x404) {
                     func_80246C3C(arg0, 3, 1);
                 }
             }
@@ -3258,7 +3258,7 @@ void func_8024891C(s32 arg0) {
                 if (func_80243EB4(other, 0x20)) {
                     func_80248864(other);
                 }
-                if (D_800AEDF0[other].unk18 & 0x404) {
+                if (D_800AEDF0[other].unk18.w & 0x404) {
                     func_80246C3C(other, 3, 1);
                 }
             }
@@ -3487,7 +3487,7 @@ void func_80248148(s32 arg0, s32 arg1) {
             func_80247CD0(arg0, 3);
             func_8026C660(0x1D);
             if (arg0 == 1) {
-                switch ((u32)D_802ACF60->unk4) {
+                switch ((u32)D_802ACF60->unk4.w) {
                 case 0:
                 case 5:
                     func_8026C660(0x1CD);
@@ -3506,7 +3506,7 @@ void func_80248148(s32 arg0, s32 arg1) {
                     break;
                 }
             }
-            if (arg0 == 2 && D_802ACF60->unk4 == 5) {
+            if (arg0 == 2 && D_802ACF60->unk4.w == 5) {
                 func_8026C660(0x1BA);
             }
             if (obj->unk44 != NULL) {
@@ -3750,17 +3750,17 @@ void func_80246F00(s32 arg0, s32 arg1) {
                 for (i = 0; i < 4; i++) {
                     e = &D_800AEDF0[i];
                     if (e->unk24 == 1 || e->unk24 == 2) {
-                        e->unk94 = e->unk18;
+                        e->unk94 = e->unk18.w;
                         e->unk98 = e->unk20;
-                        e->unk18 |= 0x200;
-                        e->unk18 |= 1;
+                        e->unk18.w |= 0x200;
+                        e->unk18.w |= 1;
                         func_80278E84((s16)i, 8);
                     }
                 }
             } else {
                 for (i = 0; i < 4; i++) {
                     if (D_800AEDF0[i].unk24 == 1 || D_800AEDF0[i].unk24 == 2) {
-                        D_800AEDF0[i].unk18 = D_800AEDF0[i].unk94;
+                        D_800AEDF0[i].unk18.w = D_800AEDF0[i].unk94;
                         D_800AEDF0[i].unk20 = D_800AEDF0[i].unk98;
                     }
                 }
@@ -3899,7 +3899,7 @@ void func_80246D74(s32 arg0) {
     if (!func_80243E18(1)) {
         func_80243D90(id, 4, 0);
     }
-    p->unk18 &= ~0x404;
+    p->unk18.w &= ~0x404;
 }
 
 void func_80246C3C(s32 arg0, s32 arg1, s32 arg2) {
@@ -3915,7 +3915,7 @@ void func_80246C3C(s32 arg0, s32 arg1, s32 arg2) {
         if (func_80243EB4(arg0, 0x80)) {
             D_800AEDF0[arg0].unk90 = 1200;
         }
-        if (D_800AEDF0[arg0].unk18 & 0x404) {
+        if (D_800AEDF0[arg0].unk18.w & 0x404) {
             func_80243D90(arg0, 0x10, 1);
             D_800AEDF0[arg0].unk78 = 1200;
         }
@@ -4303,7 +4303,7 @@ void func_802459BC(s32 arg0) {
     p->unkA8 = 0;
     p->unkB4 = 0;
     p->unk38 = 0;
-    p->unk18 &= ~0x404;
+    p->unk18.w &= ~0x404;
     p->unk74 = 0;
     p->unk40 = 0;
     D_802ACF08[arg0].unkC = 0;
@@ -5047,7 +5047,7 @@ void func_80243BF0() {
     func_80297D30(0x10, D_802A0E58);
     for (i = 0; i < 5; i++) {
         D_800AEDF0[i].unk28 = 0;
-        D_800AEDF0[i].unk18 = 0x200;
+        D_800AEDF0[i].unk18.w = 0x200;
         D_800AEDF0[i].unk24 = 0;
         D_800AEDF0[i].unk0 = D_800AEDF0[i].unk4 = D_800AEDF0[i].unk8 = 0.0f;
         D_800AEDF0[i].unk10 = 0;

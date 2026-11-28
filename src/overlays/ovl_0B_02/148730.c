@@ -609,11 +609,11 @@ static void func_ovl0B_02_800472C0(void) {
     D_ovl0B_02_80049A50[0].unk10->unkC |= 0x11000;
     D_ovl0B_02_80049A50[0].unk10->unk1C = -20.0f;
     D_ovl0B_02_80049A50[1].unk10->unk1C = -45.0f;
-    D_ovl0B_02_8004A3D4 = D_ovl0B_02_8004A3E0->unk4;
+    D_ovl0B_02_8004A3D4 = D_ovl0B_02_8004A3E0->unk4.w;
     if (D_ovl0B_02_8004A3D4 == -1) {
         D_ovl0B_02_8004A3D4 = 0;
     }
-    D_ovl0B_02_8004A3D8 = D_ovl0B_02_8004A3E0->unk8;
+    D_ovl0B_02_8004A3D8 = D_ovl0B_02_8004A3E0->unk8.w;
     if (D_ovl0B_02_8004A3D8 == -1) {
         D_ovl0B_02_8004A3D8 = 0;
     }

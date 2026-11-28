@@ -11,7 +11,13 @@
 /* A model file: a count of chunks and the chunks (type, count, offset). */
 typedef struct {
     /* 0x00 */ u32 unk0;
-    /* 0x04 */ s32 unk4;
+    /* 0x04 */ union {
+        s32 w;
+        struct {
+            u16 width;
+            u16 height;
+        } pic; /* a picture's (TexEntry; port/src/native.c keeps them halves) */
+    } unk4;
     /* 0x08 */ s32 unk8;
 } UnkChunk; /* size 0xC */
 

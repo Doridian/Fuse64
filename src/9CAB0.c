@@ -2240,7 +2240,7 @@ static s32 func_802829A4() {
     UnkStruct_802AC610 *p;
 
     p = func_8023A840();
-    return D_802A1AF0[p->unk4][p->unk8];
+    return D_802A1AF0[p->unk4.w][p->unk8.w];
 }
 
 static s32 func_802829AC(Vec3f *arg1, s32 arg0) {

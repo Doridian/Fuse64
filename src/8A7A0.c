@@ -122,16 +122,6 @@ void * malloc(s32);
 
 extern Ent88 D_8008F438[];
 extern UnkStruct_800AEDF0 D_800AEDF0[];
-extern u8 D_800AEE0A[];
-extern u8 D_800AEE0E[];
-#ifdef TARGET_PC
-/* the player fields the N64 names on their own (docs/PORT.md, "The
- * scattered layout") */
-#undef D_800AEE0A
-#undef D_800AEE0E
-#define D_800AEE0A ((u8 *) &D_800AEDF0[0].unk18 + 2) /* (unk18's low half on the N64) */
-#define D_800AEE0E ((u8 *) &D_800AEDF0[0].unk1C + 2) /* (unk1C's low half on the N64) */
-#endif
 extern UnkStruct_800B15D8 D_800B15D8[];
 extern u8 D_802A1450[];
 extern s16 D_802A14B4;
@@ -200,7 +190,6 @@ typedef struct {
 } Node3C;
 
 #define ENT_4C0 (&D_8008F438[1]) /* D_8008F4C0, its own name on the N64 */
-#define IDS ((s16 (*)[9]) D_802AFC78)
 #define LIVE(e) ((e)->x != 1e7f)
 #define NODES D_802AFDE0
 
@@ -246,7 +235,7 @@ void func_80277DA8(s16 arg0, s16 arg1);
  * 0x802AFCE4 and 0x802AFDDC empty. */
 s32 D_802AFC70;
 s32 D_802AFC74;
-u8 D_802AFC78[6 * 0x12] PORT_ONLY(__attribute__((aligned(2)))); /* s16 [6][9] */
+s16 D_802AFC78[6][9];
 Slot30 D_802AFCE8[5];
 UnkStructA *D_802AFDD8;
 Node3C D_802AFDE0[2]; /* the list's head and its first node */
@@ -292,9 +281,8 @@ s32 func_80273AD4(s16 arg0, f32 arg1, f32 arg2, f32 arg3) {
         return 0;
     }
     pl = &D_800AEDF0[arg0];
-    /* the bomb count, which func_80277E1C stores as an s32 and IDO's code
-       reads the low half of (the host the word) */
-    cnt = PORT_HOST(((s16 *) &pl->unk1C)[1], pl->unk1C);
+    /* the bomb count, which func_80277E1C stores as an s32 */
+    cnt = pl->unk1C.h.lo;
     e = ENT_HEAD;
     n = e->next;
     while (n != NULL) {
@@ -473,32 +461,32 @@ void func_80277E1C() {
     s32 i;
 
     for (i = 0; i < 5; i++) {
-        D_800AEDF0[i].unk18 = 0x200;
-        D_800AEDF0[i].unk1C = 2;
+        D_800AEDF0[i].unk18.w = 0x200;
+        D_800AEDF0[i].unk1C.w = 2;
         D_800AEDF0[i].unk20 = 2;
     }
 }
 
 void func_80277DF4(s16 arg0) {
-    D_800AEDF0[0].unk18 &= ~arg0;
+    D_800AEDF0[0].unk18.w &= ~arg0;
 }
 
 void func_80277DA8(s16 arg0, s16 arg1) {
     UnkStruct_800AEDF0 *temp_v0;
 
     temp_v0 = &D_800AEDF0[arg0];
-    temp_v0->unk18 &= ~arg1;
+    temp_v0->unk18.w &= ~arg1;
 }
 
 void func_80277D60(s16 arg0, s16 arg1) {
     UnkStruct_800AEDF0 *temp_v0;
 
     temp_v0 = &D_800AEDF0[arg0];
-    temp_v0->unk18 |= arg1;
+    temp_v0->unk18.w |= arg1;
 }
 
 void func_80277D20(s16 arg0, s16 arg1) {
-    D_800AEDF0[arg0].unk18 = arg1 | 0x200;
+    D_800AEDF0[arg0].unk18.w = arg1 | 0x200;
 }
 
 s32 func_80277CEC(s32 arg0) {
@@ -537,13 +525,13 @@ void func_80277B54() {
         D_802AFCE8[i].unk10 = 0;
     }
     for (i = 0; i < 5; i++) {
-        D_800AEDF0[i].unk1C = 2;
+        D_800AEDF0[i].unk1C.w = 2;
     }
     for (i = 0, e = D_8008F438; i < 22; i++, e++) {
         e->xf = NULL;
     }
     for (i = 0; i < 6; i++) {
-        IDS[i][0] = -1;
+        D_802AFC78[i][0] = -1;
     }
     D_8008F438[0].next = ENT_4C0;
     e = D_8008F438[0].next;
@@ -560,16 +548,16 @@ void func_80277B54() {
 }
 
 void func_80277AF8(s16 arg0, s16 arg1) {
-    D_800AEDF0[arg0].unk1C += arg1;
-    if (D_800AEDF0[arg0].unk1C >= 9) {
-        D_800AEDF0[arg0].unk1C = 8;
+    D_800AEDF0[arg0].unk1C.w += arg1;
+    if (D_800AEDF0[arg0].unk1C.w >= 9) {
+        D_800AEDF0[arg0].unk1C.w = 8;
     }
 }
 
 void func_80277AA0(s16 arg0, s16 arg1) {
-    D_800AEDF0[arg0].unk1C -= arg1;
-    if (D_800AEDF0[arg0].unk1C <= 0) {
-        D_800AEDF0[arg0].unk1C = 1;
+    D_800AEDF0[arg0].unk1C.w -= arg1;
+    if (D_800AEDF0[arg0].unk1C.w <= 0) {
+        D_800AEDF0[arg0].unk1C.w = 1;
     }
 }
 
@@ -1304,7 +1292,7 @@ void func_80275C7C(s16 arg0, u8 *arg1, s16 arg2) {
     if (e->unk10 & 0x100) {
         return;
     }
-    row = IDS[arg0];
+    row = D_802AFC78[arg0];
     neg = -1;
     id = e->unk0;
     for (i = 0; i < 8; i = (s16) (i + 1)) {
@@ -1605,7 +1593,7 @@ PORT_RET(void, PORT_IP(s32)) func_80274F8C(s16 arg0, f32 arg1, f32 arg2, f32 arg
 PORT_ONLY(return (intptr_t)port_v0;) }
 
 s16 func_80274F64(s16 arg0) {
-    return *(s16 *)(D_802AFC78 + (arg0 * 0x12));
+    return D_802AFC78[arg0][0];
 }
 
 s32 func_80274994(s16 arg0) {
@@ -1626,7 +1614,7 @@ s32 func_80274994(s16 arg0) {
 
         e = ENT_HEAD;
         n = e->next;
-        cnt = PORT_WORD_HALF1(D_800AEE0E + arg0 * PORT_HOST(0xC8, sizeof(UnkStruct_800AEDF0)));
+        cnt = D_800AEDF0[arg0].unk1C.h.lo;
         while (n != NULL) {
             live = (e->x != 1e7f) ? 1 : 0;
             if (live && e->xf != NULL && arg0 == e->unkE) {
@@ -1788,7 +1776,7 @@ void func_802741D8(s16 arg0) {
         cur.y = obj->unk40->unk14;
         break;
     }
-    e = func_80273F30(PORT_WORD_HALF1(D_800AEE0A + arg0 * PORT_HOST(0xC8, sizeof(UnkStruct_800AEDF0))), obj->unk40->unk10 + base.x, cur.y, obj->unk40->unk18 + base.y, arg0);
+    e = func_80273F30(D_800AEDF0[arg0].unk18.h.lo, obj->unk40->unk10 + base.x, cur.y, obj->unk40->unk18 + base.y, arg0);
     if (e != NULL) {
         t5 = func_80232D18(e->obj, 0x10);
         if (t5) {
@@ -2772,7 +2760,7 @@ void func_802711C8(s16 *arg0) {
     v = *arg0;
     for (i = 0; i < 6; i++) {
         for (j = 0; j < 8; j++) {
-            if (v == ((s16 (*)[9]) D_802AFC78)[i][j]) {
+            if (v == D_802AFC78[i][j]) {
                 found = 1;
                 break;
             }
@@ -2783,7 +2771,7 @@ void func_802711C8(s16 *arg0) {
     }
     if (i < 6) {
         for (; j < 8; j++) {
-            ((s16 (*)[9]) D_802AFC78)[i][j] = ((s16 (*)[9]) D_802AFC78)[i][j + 1];
+            D_802AFC78[i][j] = D_802AFC78[i][j + 1];
         }
     }
 }

@@ -166,12 +166,13 @@ typedef struct {
     /* 0x4C */ f32 unk4C;
 } UnkStruct_802B0260; /* size 0x50 */
 
-/* D_802AC610 (54E40.c), what func_8023A840 (ZeroJump 0x0F0B) returns. */
+/* D_802AC610 (54E40.c), what func_8023A840 (ZeroJump 0x0F0B) returns;
+ * 93850 and 949A0 read the low halves of unk4, unk8 and unkC. */
 typedef struct {
     /* 0x00 */ s32 unk0;
-    /* 0x04 */ s32 unk4;
-    /* 0x08 */ s32 unk8;
-    /* 0x0C */ s32 unkC;
+    /* 0x04 */ WordHalves unk4;
+    /* 0x08 */ WordHalves unk8;
+    /* 0x0C */ WordHalves unkC;
     /* 0x10 */ s32 unk10;
     /* 0x14 */ s32 unk14;
     /* 0x18 */ s32 unk18;
@@ -256,17 +257,6 @@ typedef struct UnkStruct_80090440 {
     /* 0x20 */ f32 unk20;
     /* 0x24 */ f32 unk24;
 } UnkStruct_80090440; /* size 0x28 */
-
-/*
- * A word's low half, as 93850 and 949A0 read UnkStruct_802AC610's unk4,
- * unk8 and unkC: the halfword at +2 on the N64; the port takes the whole
- * word, its own order's (they are small counts).
- */
-#ifdef TARGET_PC
-#define S16_LO(w) (w)
-#else
-#define S16_LO(w) (*(s16 *)((u8 *)&(w) + 2))
-#endif
 
 /* An open file: 8 of them at D_8014B808. */
 typedef struct UnkStruct_80225CC0 {

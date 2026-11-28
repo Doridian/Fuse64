@@ -26,6 +26,6 @@ UnkInst *func_8022D1D0(UnkSkel *arg0, UnkModel *arg1, u32 arg2) {
     func_8022AEDC(arg0, inst);
     D_802A54D0 = 0;
     inst->unk0 = 1;
-    inst->unk28 = func_8022CFC8(inst, NULL, arg1->unkC[arg2].unk4);
+    inst->unk28 = func_8022CFC8(inst, NULL, arg1->unkC[arg2].unk4.w);
     return inst;
 }

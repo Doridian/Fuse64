@@ -91,7 +91,7 @@ void func_80278E84(s16 arg0, s16 arg1) {
 
     p = &D_800AEDF0[arg0];
     p->unk20 += arg1;
-    if (p->unk18 & 5) {
+    if (p->unk18.w & 5) {
         max = 7;
     } else {
         max = 4;

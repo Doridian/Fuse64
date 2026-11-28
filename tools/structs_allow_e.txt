@@ -128,8 +128,6 @@ func_80261CD0	param 6	narrow-int	us,eu,jp	int | unsigned char
 func_80261CD0	param 7	narrow-int	us,eu,jp	int | unsigned char
 func_8026437C	param 1	m2c-placeholder	us,eu,jp	TexFile* | void*
 func_80267654	param 0	narrow-int	us,eu,jp	int | short
-func_8026A754	param 2	int-pointer	us,eu,jp	int | void*
-func_8026A754	param 3	int-pointer	us,eu,jp	int | void*
 func_8026A754	ret	narrow-int	us,eu,jp	int | short
 func_8026BF28	param 0	narrow-int	us,eu,jp	int | signed char
 func_8026BF90	param 0	narrow-int	us,eu,jp	int | signed char

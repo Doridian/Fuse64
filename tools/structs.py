@@ -625,7 +625,7 @@ OFFSET_RE = re.compile(r"\b(M2C_FIELD|PORT_FIELD|PORT_ELEM|PORT_AT)\(")
 # PORT_AT) left in src/ and include/: --check fails if the total rises above
 # this (CLAUDE.md, "Everything typed, every field a field"); lower it as
 # they go
-OFFSET_BASELINE = 440
+OFFSET_BASELINE = 255
 
 
 def offset_counts():

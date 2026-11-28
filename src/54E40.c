@@ -173,8 +173,6 @@
 #include "m2c.h"
 #include "tex.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
-#define M2C_BITWISE(type, expr) ((type)(expr))
 
 #define F3DEX_GBI
 #define _SHIFTL(v, s, w) ((unsigned int) (((unsigned int)(v) & ((0x01 << (w)) - 1)) << (s)))
@@ -251,7 +249,7 @@ typedef struct {
     /* 0xE8 */ s32 unkE8[4];
 } UnkStruct_802AC660; /* size >= 0xF8 */
 
-#define PLAYERS ((UnkStruct_800AEDF0 *) D_800AEDF0)
+#define PLAYERS D_800AEDF0
 
 /* A picture drawn by func_80242270: its entry and its rectangle. */
 typedef struct {
@@ -263,43 +261,43 @@ typedef struct {
 } Rect54E40; /* size 0x14 */
 
 void func_802268F4(s32);
-PORT_RET(s32, void) func_8022979C(PORT_RET(s32, void *), s32, s32);
-void * func_8022A328(void *, s32, s32, s32, s32);
-PORT_RET(s32, void *) func_8022F550(PORT_RET(s32, void *), s32);
-s32 func_8022FC90(void *);
-void * func_80231274(s32, s32, s32, void *);
-s32 func_80232D18(void *, s32);
-s32 func_80234DD4(f32, f32, f32, void *);
+void func_8022979C(UnkStructA_40 *, s32, s32);
+UnkStructA_40 *func_8022A328(void *, s32, s32, s32, s32);
+UnkStructA *func_8022F550(UnkStructA *, s32);
+s32 func_8022FC90(UnkStructA *);
+UnkStructA *func_80231274(s32, s32, s32, UnkStructA *);
+s32 func_80232D18(UnkStructA *, s32);
+s32 func_80234DD4(f32, f32, f32, UnkStructA_40 *);
 s32 func_80238A10(void *, PORT_UP(u32), PORT_RET(s32, void *), s32, s32);
 s32 func_8023903C(s32);
 PORT_RET(s32, void) func_80239094(void);
 PORT_IP(s32) func_802391F0(void);
-void * func_802443F4(s32);
-f32 func_8026E938(void *);
+UnkStructA *func_802443F4(s32);
+f32 func_8026E938(UnkStructA_40 *);
 PORT_RET(s32, s32) func_80270770(s16, s16);
 void func_80277484(void);
 void func_80277AF8(s16, s16);
 PORT_RET(s32, void) func_80278E84(s32, s32);
 u16 func_8027EFA8(void);
-void func_8027F820(void *);
+void func_8027F820(UnkStructA *);
 void func_8027F858(PORT_IP(s32), s32);
 s32 func_80280C08(u8 *);
 s32 func_80280DB4(s32);
 s32 func_802811F0(u8 *, u16, u16, f32, f32, u8);
-void func_80282430(void *, s32, s32);
-void * func_802867E4(s32, f32, f32, f32);
+void func_80282430(UnkStruct_80288040 *, s32, s32);
+UnkStruct_80288040 *func_802867E4(s32, f32, f32, f32);
 PORT_RET(s32, void) func_80286F04(void);
 PORT_RET(s32, void) func_80287008(s32, s32, s32);
 s32 func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
 PORT_RET(s32, void) func_8028E8E0(void);
-s32 func_802909FC(void *, void (*)());
+s32 func_802909FC(UnkStructA *, void (*)());
 void func_80245150();
-void func_80291944(void *, s32, f32);
+void func_80291944(UnkStructA *, s32, f32);
 
 extern u8 D_1000000[];
 extern u8 D_800AEBBC[];
 extern u8 D_800AED4C[];
-extern u8 D_800AEDF0[];
+extern UnkStruct_800AEDF0 D_800AEDF0[];
 extern s32 D_800AEE04;
 extern s32 D_800AEE14;
 extern s32 D_800AEE58;
@@ -309,7 +307,7 @@ extern s32 D_800AEFA4;
 extern s32 D_800AEFE8;
 extern s32 D_800AF06C;
 extern s32 D_800AF0B0;
-extern u8 D_800BD000[];
+extern UnkStruct_800BCFE8 D_800BCFE8[];
 #ifdef TARGET_PC
 /* five, as the loops over it (i < 5) have it: the N64 names [3]
  * D_800BE824 (docs/PORT.md, "The scattered layout") */
@@ -367,9 +365,9 @@ s32 D_802AC7A0[10];
 s32 D_802AC7C8;
 s32 D_802AC7CC;
 void *D_802AC7D0;
-void *D_802AC7D4;
+UnkStructA_40 *D_802AC7D4;
 s32 D_802AC7D8;
-void *D_802AC7DC;
+UnkStructA_40 *D_802AC7DC;
 void *D_802AC7E0;
 s32 D_802AC7E4;
 s32 D_802AC7E8;
@@ -379,23 +377,22 @@ UnkStructA_40 *D_802AC7F8[5];
 s32 D_802AC80C;
 s32 D_802AC810;
 s32 D_802AC814;
-void *D_802AC818;
-PORT_RET(u8, u8 *) D_802AC820[PORT_HOST(8, 2)]; /* (two objects: pointers) */
-PORT_RET(u8, u8 *) D_802AC828[PORT_HOST(0x28, 10)]; /* (two players' five objects: pointers) */
+UnkStructA_40 *D_802AC818;
+UnkStruct_80288040 *D_802AC820[2]; /* one per player of two */
+UnkStructA *D_802AC828[2][5]; /* two players' five */
 s32 D_802AC850;
 s32 D_802AC854;
 u32 D_802AC858[4]; /* one per player (id 0-3) */
 #define AC858(i) (D_802AC858[i])
-u8 D_802AC868[5 * 4]; /* an s32 per entry */
+s32 D_802AC868[5];
 /* names the N64 has inside those variables are their fields */
 #define D_802AC624 (D_802AC610.unk14)
 #define D_802AC628 (D_802AC610.unk18)
-#define D_802AC714 ((u8 *) D_802AC660.unkB4)
+#define D_802AC714 (D_802AC660.unkB4)
 #ifdef TARGET_PC
 /* names the N64 has inside other variables are their fields here, so the
  * port doesn't depend on where those variables are (docs/PORT.md, "The
  * scattered layout") */
-extern u8 D_800BCFE8[];
 #undef D_800AEE04
 #undef D_800AEE14
 #undef D_800AEE58
@@ -405,7 +402,6 @@ extern u8 D_800BCFE8[];
 #undef D_800AEFE8
 #undef D_800AF06C
 #undef D_800AF0B0
-#undef D_800BD000
 #define D_800AEE04 (PLAYERS[0].unk14)
 #define D_800AEE14 (PLAYERS[0].unk24)
 #define D_800AEE58 (PLAYERS[0].unk68)
@@ -415,7 +411,6 @@ extern u8 D_800BCFE8[];
 #define D_800AEFE8 (PLAYERS[2].unk68)
 #define D_800AF06C (PLAYERS[3].unk24)
 #define D_800AF0B0 (PLAYERS[3].unk68)
-#define D_800BD000 ((u8 *) &((Port_800BCFE8 *) D_800BCFE8)[0].unk18)
 #endif
 
 void func_8023A640(void);
@@ -454,15 +449,15 @@ PORT_STATIC void func_8023DA04(s32 arg0);
 void func_8023DB0C(void);
 void func_8023E1D8(void);
 static void func_8023E8FC(f32 *arg0);
-static void *func_8023EB28(s32 arg0);
-static void func_8023ECEC(u8 *arg0);
-static void func_8023ECF4(u8 *arg0);
-static void func_8023EE40(PORT_IP(s32) arg0);
-static void func_8023EF38(u8 *arg0);
+static UnkStructA *func_8023EB28(s32 arg0);
+static void func_8023ECEC(UnkStructA *arg0);
+static void func_8023ECF4(UnkStructA *arg0);
+static void func_8023EE40(UnkStructA *arg0);
+static void func_8023EF38(UnkStructA *arg0);
 void func_8023F26C(void);
 void func_8023FAA0(void);
 s32 func_8023FC00(u8 arg0, u16 arg1);
-void func_8023FC80(s32 arg0, u8 **arg1);
+void func_8023FC80(s32 arg0, Gfx **arg1);
 void func_8023FD08();
 void func_80240F34(void);
 void func_80241180(void);
@@ -475,7 +470,7 @@ static void func_80242994(void);
 void func_80242DA8(void);
 void func_80242FB4();
 void func_802434F8();
-void func_8024364C(u8 *arg0);
+void func_8024364C(UnkStructA *arg0);
 void func_80243718(void);
 void func_80243790(void);
 s32 func_80243798(s32 arg0);
@@ -877,7 +872,7 @@ s32 D_802A0750[2] = {
 };
 TexFile *D_802A0758 = NULL;
 TexFile *D_802A075C = NULL;
-u8 *D_802A0760 = NULL;
+UnkStructA_40 *D_802A0760 = NULL;
 s32 D_802A0764[2] = {
     48, 0x10F,
 };
@@ -1230,11 +1225,11 @@ void func_80242FB4() {
     s32 id;
     PORT_IP(s32) i;
     s32 k;
-    u8 *obj;
+    UnkStruct_80288040 *obj;
     s32 lives;
     f32 pos[3];
     s32 st;
-    u8 *p;
+    UnkStructA *p;
 
     lives = 5;
     i = func_802391F0();
@@ -1242,12 +1237,12 @@ void func_80242FB4() {
     func_80287008(id, 0x19, i + 0x1D);
     for (i = 0; i < lives; i++) {
         p = func_80231274(0x130, 0x01000000, 0xD0, NULL);
-        ((u8 * (*)[5]) D_802AC828)[id][i] = p;
-        M2C_FIELD(PORT_FIELD(p, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x10) = D_802A0748[id];
-        M2C_FIELD(PORT_FIELD(p, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x14) = i * 24.0f + 40.0f;
-        M2C_FIELD(PORT_FIELD(p, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x18) = D_802A0748[id] + 16.0f;
-        M2C_FIELD(PORT_FIELD(p, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x1C) = M2C_FIELD(PORT_FIELD(p, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x14) + 16.0f;
-        M2C_FIELD(PORT_FIELD(p, u8 **, 0x40, UnkStructA, unk40), s32 *, 0x38) = D_802A0750[id];
+        D_802AC828[id][i] = p;
+        p->unk40->unk10 = D_802A0748[id];
+        p->unk40->unk14 = i * 24.0f + 40.0f;
+        p->unk40->unk18 = D_802A0748[id] + 16.0f;
+        p->unk40->unk1C = p->unk40->unk14 + 16.0f;
+        p->unk40->unk38 = D_802A0750[id];
     }
 loop_3:
     for (i = 0; i < 4; i++) {
@@ -1259,43 +1254,43 @@ loop_3:
                 func_80239094();
                 goto loop_3;
             }
-            ((u8 **) D_802AC820)[id] = obj;
-            M2C_FIELD(PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x40, Port_UnkStructA, unk40), f32 *, 0x10) = pos[0];
-            M2C_FIELD(PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x40, Port_UnkStructA, unk40), f32 *, 0x18) = pos[2];
-            while (func_8022F550(PORT_PTR(M2C_FIELD(obj, PORT_IP(s32) *, 0)), 0x10) != 0) {
-                M2C_FIELD(PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x40, Port_UnkStructA, unk40), f32 *, 0x14) += 100.0f;
+            D_802AC820[id] = obj;
+            obj->unk0->unk40->unk10 = pos[0];
+            obj->unk0->unk40->unk18 = pos[2];
+            while (func_8022F550(obj->unk0, 0x10) != 0) {
+                obj->unk0->unk40->unk14 += 100.0f;
             }
-            PORT_FIELD(obj, s8 *, 0x6D, Port_80288040, unk6C[1]) = lives;
+            obj->unk6D = lives;
             func_80282430(obj, 0xF, 3);
-            PORT_FIELD(obj, s16 *, 0x6E, Port_80288040, unk6C[2]) = 0x3C;
-            PORT_FIELD(obj, s8 *, 0x78, Port_80288040, unk6C[12]) = 1;
-            func_80231408(M2C_FIELD(obj, void **, 0), 0x0C040000);
+            obj->unk6E = 0x3C;
+            obj->unk78 = 1;
+            func_80231408(obj->unk0, 0x0C040000);
             break;
         }
     }
     i = 0;
     while (TRUE) {
-        st = func_802871D0((PORT_RET(s32, void *)) obj) & 3;
+        st = func_802871D0(obj) & 3;
         if (st == 3) {
-            lives = PORT_FIELD(obj, u8 *, 0x6D, Port_80288040, unk6C[1]);
+            lives = obj->unk6D;
             goto loop_3;
         }
         if ((st != 0) || (lives == 0)) {
-            for (i = 0; i < lives - PORT_FIELD(obj, u8 *, 0x6D, Port_80288040, unk6C[1]); i++) {
-                func_8022FC90(((u8 *(*)[5]) D_802AC828)[id][lives - 1 - i]);
+            for (i = 0; i < lives - obj->unk6D; i++) {
+                func_8022FC90(D_802AC828[id][lives - 1 - i]);
             }
             D_802AC760[id] = 0;
             break;
         }
-        if (((PORT_FIELD(obj, u8 *, 0x7A, Port_80288040, unk6C[14]) & 0xF) == 3) && (lives != PORT_FIELD(obj, u8 *, 0x6D, Port_80288040, unk6C[1]))) {
-            for (i = 0; i < lives - PORT_FIELD(obj, u8 *, 0x6D, Port_80288040, unk6C[1]); i++) {
-                func_8022FC90(((u8 *(*)[5]) D_802AC828)[id][lives - 1 - i]);
+        if (((obj->unk7A & 0xF) == 3) && (lives != obj->unk6D)) {
+            for (i = 0; i < lives - obj->unk6D; i++) {
+                func_8022FC90(D_802AC828[id][lives - 1 - i]);
             }
-            lives = PORT_FIELD(obj, u8 *, 0x6D, Port_80288040, unk6C[1]);
-            if (PORT_FIELD(obj, u8 **, 0x68, Port_80288040, unk68) != NULL) {
-                M2C_FIELD(PORT_FIELD(obj, u8 **, 0x68, Port_80288040, unk68), f32 *, 0x1C) = 0.0f;
+            lives = obj->unk6D;
+            if (obj->unk68 != NULL) {
+                obj->unk68->unk1C = 0.0f;
             }
-            p = PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x44, Port_UnkStructA, unk44);
+            p = obj->unk0->unk44;
             if (p != NULL) {
                 i = func_802441AC(p);
                 func_80244C30(i, 0);
@@ -1303,11 +1298,11 @@ loop_3:
             }
             i = 0;
             func_8023E8FC(pos);
-            M2C_FIELD(PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x40, Port_UnkStructA, unk40), f32 *, 0x10) = pos[0];
-            M2C_FIELD(PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x40, Port_UnkStructA, unk40), f32 *, 0x14) = pos[1] + 600.0f;
-            M2C_FIELD(PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x40, Port_UnkStructA, unk40), f32 *, 0x18) = pos[2];
-            while (func_8022F550(PORT_PTR(M2C_FIELD(obj, PORT_IP(s32) *, 0)), 0x10) != 0) {
-                M2C_FIELD(PORT_FIELD(M2C_FIELD(obj, u8 **, 0), u8 **, 0x40, Port_UnkStructA, unk40), f32 *, 0x14) += 100.0f;
+            obj->unk0->unk40->unk10 = pos[0];
+            obj->unk0->unk40->unk14 = pos[1] + 600.0f;
+            obj->unk0->unk40->unk18 = pos[2];
+            while (func_8022F550(obj->unk0, 0x10) != 0) {
+                obj->unk0->unk40->unk14 += 100.0f;
             }
         }
         func_80239094();
@@ -1663,7 +1658,7 @@ void func_80241180() {
     f32 k;
     f32 d;
     s32 flag;
-    u8 *obj;
+    UnkStructA *obj;
     s32 n;
 
     obj = func_802443F4(0);
@@ -1672,17 +1667,17 @@ void func_80241180() {
     func_80234858(&yaw, &pitch, &dist);
     speed = 3.0f;
     step = 30.0f;
-    diff = (yaw < M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x20)) ? -(yaw - M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x20))
-                                                                      : (yaw - M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x20));
+    diff = (yaw < obj->unk40->unk20) ? -(yaw - obj->unk40->unk20)
+                                    : (yaw - obj->unk40->unk20);
     if (diff > 180.0f) {
-        diff = ((yaw + 360.0f) < M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x20))
-                   ? -((yaw + 360.0f) - M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x20))
-                   : ((yaw + 360.0f) - M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x20));
+        diff = ((yaw + 360.0f) < obj->unk40->unk20)
+                   ? -((yaw + 360.0f) - obj->unk40->unk20)
+                   : ((yaw + 360.0f) - obj->unk40->unk20);
     }
     k = dist / 30.0f;
     diff = diff / k;
     n = 180.0f / k;
-    flag = func_80234DD4(yaw, pitch, dist, PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40));
+    flag = func_80234DD4(yaw, pitch, dist, obj->unk40);
     while (dist > 600.0f) {
         prev = yaw;
         dist -= step;
@@ -1696,7 +1691,7 @@ void func_80241180() {
             pitch -= 0.08f;
         }
         speed *= 0.9f;
-        d = yaw - M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x20);
+        d = yaw - obj->unk40->unk20;
         if (d < 0.0f) {
             d += 360.0f;
         } else if (d >= 360.0f) {
@@ -1714,7 +1709,7 @@ void func_80241180() {
         } else if (yaw >= 360.0f) {
             yaw -= 360.0f;
         }
-        if (func_80234DD4(yaw, pitch, dist, PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40)) != 0) {
+        if (func_80234DD4(yaw, pitch, dist, obj->unk40) != 0) {
             if (flag == 0) {
                 yaw = prev;
             }
@@ -1792,7 +1787,7 @@ void func_8023FD08() {
     s32 k;
     s32 n;
     s32 (*v)[4];
-    u8 *obj;
+    UnkStructA *obj;
     s32 msg;
     void *model;
     s32 flagI;
@@ -1868,14 +1863,14 @@ void func_8023FD08() {
     }
     func_8023903C(0x1E);
     D_802AC610.unk0 &= ~8;
-    func_802313DC((UnkStructA *) obj, 0x08000000);
-    func_80231408((UnkStructA *) obj, 0x04000000);
-    M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), s32 *, 0xC) &= ~0x4000;
-    func_80229E38(PORT_FIELD(obj, void **, 0x40, UnkStructA, unk40), 0x16, 0);
-    func_80229E38(PORT_FIELD(obj, void **, 0x40, UnkStructA, unk40), -1, 1);
-    func_8022979C((PORT_RET(s32, void *)) PORT_FIELD(obj, void **, 0x40, UnkStructA, unk40), 4, 0xE);
-    func_8022979C((PORT_RET(s32, void *)) PORT_FIELD(obj, void **, 0x40, UnkStructA, unk40), 5, 0xF);
-    while (!(M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x40)) {
+    func_802313DC(obj, 0x08000000);
+    func_80231408(obj, 0x04000000);
+    obj->unk40->unkC &= ~0x4000;
+    func_80229E38(obj->unk40, 0x16, 0);
+    func_80229E38(obj->unk40, -1, 1);
+    func_8022979C(obj->unk40, 4, 0xE);
+    func_8022979C(obj->unk40, 5, 0xF);
+    while (!(obj->unk40->unkC & 0x40)) {
         func_80239094();
     }
     func_8023B318(D_802A0A68, 1);
@@ -2088,16 +2083,16 @@ void func_8023FD08() {
     func_80239430();
 }
 
-void func_8023FC80(s32 arg0, u8 **arg1) {
+void func_8023FC80(s32 arg0, Gfx **arg1) {
     Gfx *gfx;
 
-    gfx = *(Gfx **) arg1;
+    gfx = *arg1;
     gDPSetPrimColor(gfx++, 0, 0, 0, 0, 0, 0x80);
     gDPSetCombine(gfx++, 0xFFFFFF, 0xFFFDF6FB);
     gDPSetColorImage(gfx++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 320, D_1000000);
     gDPSetFillColor(gfx++, 0x10001);
     gDPFillRectangle(gfx++, 0, 0, 319, 239);
-    *(Gfx **) arg1 = gfx;
+    *arg1 = gfx;
 }
 
 s32 func_8023FC00(u8 arg0, u16 arg1) {
@@ -2123,16 +2118,16 @@ s32 func_8023FC00(u8 arg0, u16 arg1) {
 void func_8023FAA0() {
     s32 temp_v1_2;
     s32 var_v0;
-    u8 *temp_v0;
-    u8 *temp_v1;
+    UnkStructA *temp_v0;
+    UnkStructA_40 *temp_v1;
     s32 sp44[PORT_HOST(3, 6)]; /* (func_8026DCAC writes three floats after the three ints) */
     u8 *temp_v1_3;
 
-    temp_v0 = (u8 *)(func_802391F0());
-    PORT_FIELD(temp_v0, f32 *, 0x70, UnkStructA, unk70) = 1.6333334f;
-    PORT_FIELD(temp_v0, f32 *, 0x6C, UnkStructA, unk6C) = 16.333334f;
+    temp_v0 = (UnkStructA *) func_802391F0();
+    temp_v0->unk70 = 1.6333334f;
+    temp_v0->unk6C = 16.333334f;
 loop_1:
-    var_v0 = (M2C_FIELD(PORT_FIELD(temp_v0, void **, 0x40, UnkStructA, unk40), f32 *, 0x14) <= func_8026E8B8()) ? 1 : 0;
+    var_v0 = (temp_v0->unk40->unk14 <= func_8026E8B8()) ? 1 : 0;
     if (var_v0 != 0) {
         func_8027F820(temp_v0);
 loop_5:
@@ -2140,18 +2135,18 @@ loop_5:
         goto loop_5;
     }
     func_80291944(temp_v0, 1, 0.0f);
-    temp_v1 = PORT_FIELD(temp_v0, void **, 0x40, UnkStructA, unk40);
-    func_8026DCAC(M2C_FIELD(temp_v1, f32 *, 0x10), M2C_FIELD(temp_v1, f32 *, 0x14), M2C_FIELD(temp_v1, f32 *, 0x18), sp44, 2);
+    temp_v1 = temp_v0->unk40;
+    func_8026DCAC(temp_v1->unk10, temp_v1->unk14, temp_v1->unk18, sp44, 2);
     temp_v1_2 = func_8026D7D8(sp44[0], sp44[1], sp44[2]) & 0x1C00;
     if (temp_v1_2 != 0) {
         func_8027F858((PORT_IP(s32)) temp_v0, temp_v1_2 >> 0xA);
     }
-    func_80230914((UnkStructA *) temp_v0);
+    func_80230914(temp_v0);
     func_802909FC(temp_v0, func_80245150);
-    temp_v1 = PORT_FIELD(temp_v0, void **, 0x40, UnkStructA, unk40);
-    PORT_FIELD(temp_v0, f32 *, 0x58, UnkStructA, unk58) = (f32) M2C_FIELD(temp_v1, f32 *, 0x10);
-    PORT_FIELD(temp_v0, f32 *, 0x5C, UnkStructA, unk5C) = (f32) M2C_FIELD(temp_v1, f32 *, 0x14);
-    PORT_FIELD(temp_v0, f32 *, 0x60, UnkStructA, unk60) = (f32) M2C_FIELD(temp_v1, f32 *, 0x18);
+    temp_v1 = temp_v0->unk40;
+    temp_v0->unk58 = (f32) temp_v1->unk10;
+    temp_v0->unk5C = (f32) temp_v1->unk14;
+    temp_v0->unk60 = (f32) temp_v1->unk18;
     func_80239094();
     goto loop_1;
 }
@@ -2163,13 +2158,13 @@ void func_8023F26C() {
     PORT_IP(s32) idp;
     u32 mode;
     s32 entry;
-    void *model;
+    UnkStructA *model;
     f32 ox;
     f32 oy;
     f32 oz;
     s32 i;
     s32 task;
-    u8 *obj;
+    UnkStructA *obj;
 
     D_802A0B94 = 1;
     idp = func_802391F0();
@@ -2189,8 +2184,8 @@ void func_8023F26C() {
         obj = func_802443F4(0);
         id = 0;
     }
-    func_802313DC((UnkStructA *) obj, 0x7FFFF);
-    ((s32 *) D_802AC868)[id] = mode;
+    func_802313DC(obj, 0x7FFFF);
+    D_802AC868[id] = mode;
     switch (mode) {
     case 3:
         if (!(D_802AC5D0 & 8) || (id == 0)) {
@@ -2205,14 +2200,14 @@ void func_8023F26C() {
         break;
     case 1:
         if ((D_802AC5D0 & 8) && (id != 0)) {
-            func_8023EE40((PORT_IP(s32)) obj);
+            func_8023EE40(obj);
         } else {
             func_8023EF38(obj);
         }
         break;
     case 0:
         if ((D_802AC5D0 & 8) && (id != 0)) {
-            func_8023EE40((PORT_IP(s32)) obj);
+            func_8023EE40(obj);
         } else {
             func_8023ECF4(obj);
         }
@@ -2228,14 +2223,14 @@ void func_8023F26C() {
             D_802AC7F0 = 0;
             D_802AC7EC = D_802AC7F0;
         }
-        func_8022979C(PORT_PTR(PORT_FIELD(obj, PORT_IP(s32) *, 0x40, UnkStructA, unk40)), 4, 0xC);
-        func_8022979C(PORT_PTR(PORT_FIELD(obj, PORT_IP(s32) *, 0x40, UnkStructA, unk40)), 5, 0xD);
+        func_8022979C(obj->unk40, 4, 0xC);
+        func_8022979C(obj->unk40, 5, 0xD);
         for (i = 0; i < 20; i++) {
             f32 t = (f32) i / 20.0f;
 
-            M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x30) = 1.0f - t;
-            M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x28) = 1.0f - t;
-            M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x2C) = t + 1.0f;
+            obj->unk40->unk30 = 1.0f - t;
+            obj->unk40->unk28 = 1.0f - t;
+            obj->unk40->unk2C = t + 1.0f;
             func_80239094();
         }
         if (D_802AC7EC != 0) {
@@ -2245,9 +2240,9 @@ void func_8023F26C() {
         break;
     }
     if (D_802AC5D0 & 4) {
-        func_802313DC((UnkStructA *) obj, 0x0507FFFF);
+        func_802313DC(obj, 0x0507FFFF);
         if (D_802AC660.unk0 == 0) {
-            func_802313DC((UnkStructA *) obj, 0x01000000);
+            func_802313DC(obj, 0x01000000);
             func_8023903C(2);
             if ((D_802AC660.unk4[id] == 1) && (D_802AC660.unk40[id] == 1)) {
                 entry = D_802AC660.unkE8[id];
@@ -2267,9 +2262,9 @@ void func_8023F26C() {
                     if (PLAYERS[id].unk24 == 3) {
                         break;
                     }
-                    M2C_FIELD(PORT_FIELD(model, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x10) = M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x10);
-                    M2C_FIELD(PORT_FIELD(model, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x14) = M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x14);
-                    M2C_FIELD(PORT_FIELD(model, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x18) = M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x18);
+                    model->unk40->unk10 = obj->unk40->unk10;
+                    model->unk40->unk14 = obj->unk40->unk14;
+                    model->unk40->unk18 = obj->unk40->unk18;
                     func_80239094();
                 }
                 if (PLAYERS[id].unk24 != 3) {
@@ -2279,7 +2274,7 @@ void func_8023F26C() {
                 func_8022FC90(model);
             }
         } else {
-            func_802313DC((UnkStructA *) obj, 0x01000000);
+            func_802313DC(obj, 0x01000000);
             func_8023903C(2);
             if ((D_802AC660.unk4[id] == 1) && (D_802AC660.unk40[id] == 1)) {
                 func_80227EE0(D_802AC660.unkE8[id]);
@@ -2317,24 +2312,24 @@ void func_8023F26C() {
     func_80239430();
 }
 
-void func_8024364C(u8 *arg0) {
+void func_8024364C(UnkStructA *arg0) {
     func_802362B8(0x7F);
     if (D_802AC768 != NULL) {
         D_802AC768(arg0);
     }
 }
 
-static void func_8023EF38(u8 *arg0) {
+static void func_8023EF38(UnkStructA *arg0) {
     f64 r;
     s32 task;
     s32 i;
-    u8 *temp_v0;
+    UnkStructA_40 *temp_v0;
 
-    func_802313DC((UnkStructA *) arg0, 0x0C000000);
-    temp_v0 = PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40);
-    M2C_FIELD(temp_v0, s32 *, 0xC) = (s32) (M2C_FIELD(temp_v0, s32 *, 0xC) & ~0x4000);
-    func_80229E38(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 0x14, 0);
-    func_80229E38(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), -1, 1);
+    func_802313DC(arg0, 0x0C000000);
+    temp_v0 = arg0->unk40;
+    temp_v0->unkC = temp_v0->unkC & ~0x4000;
+    func_80229E38(arg0->unk40, 0x14, 0);
+    func_80229E38(arg0->unk40, -1, 1);
     task = func_80238A10(func_8023FAA0, (PORT_IP(s32)) arg0, 0, 0, 0x130);
     func_802362B8(0x7F);
     D_802A0038 = 0;
@@ -2346,14 +2341,14 @@ static void func_8023EF38(u8 *arg0) {
         D_802AC7EC = D_802AC7F0;
     }
     func_8026C660(0x1E);
-    func_8022979C((PORT_RET(s32, void *)) PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 4, 0xC);
-    func_8022979C((PORT_RET(s32, void *)) PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 5, 0xD);
-    func_8029279C(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 0, 0, 0, 0.7f);
+    func_8022979C(arg0->unk40, 4, 0xC);
+    func_8022979C(arg0->unk40, 5, 0xD);
+    func_8029279C(arg0->unk40, 0, 0, 0, 0.7f);
     func_80239094();
-    func_80231408((UnkStructA *) arg0, 0x04000000);
-    PORT_FIELD(arg0, f32 *, 0x68, UnkStructA, unk68) = 13.0f;
+    func_80231408(arg0, 0x04000000);
+    arg0->unk68 = 13.0f;
     i = 0;
-    PORT_FIELD(arg0, f32 *, 0x70, UnkStructA, unk70) = 0.40833336f;
+    arg0->unk70 = 0.40833336f;
     do {
         r = func_8025E63C();
         func_8028A81C(7, ((f32) r * 100.0f) - 50.0f, 100.0f, ((f32) func_8025E63C() * 100.0f) - 50.0f, (PORT_IP(s32)) arg0);
@@ -2366,7 +2361,7 @@ static void func_8023EF38(u8 *arg0) {
         func_8023903C(8);
     }
     func_8023903C(0x3C);
-    while (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x41) && ((PORT_FIELD(arg0, f32 *, 0x68, UnkStructA, unk68) != 0.0f) || (PORT_FIELD(arg0, f32 *, 0x6C, UnkStructA, unk6C) != 0.0f))) {
+    while (!(arg0->unk40->unkC & 0x41) && ((arg0->unk68 != 0.0f) || (arg0->unk6C != 0.0f))) {
         func_80239094();
     }
     func_80238EA8(task);
@@ -2376,30 +2371,30 @@ static void func_8023EF38(u8 *arg0) {
     }
 }
 
-static void func_8023EE40(PORT_IP(s32) arg0) {
+static void func_8023EE40(UnkStructA *arg0) {
     s32 temp_s1;
-    u8 *temp_v0;
+    UnkStructA_40 *temp_v0;
 
-    temp_s1 = func_80238A10(func_8023FAA0, arg0, 0, 0, 0x130);
-    func_802313DC((void *) arg0, 0x0C000000);
-    temp_v0 = PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40);
-    M2C_FIELD(temp_v0, s32 *, 0xC) = (s32) (M2C_FIELD(temp_v0, s32 *, 0xC) & ~0x4000);
-    func_80229E38(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 0x14, 0);
-    func_80229E38(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), -1, 1);
+    temp_s1 = func_80238A10(func_8023FAA0, (PORT_IP(s32)) arg0, 0, 0, 0x130);
+    func_802313DC(arg0, 0x0C000000);
+    temp_v0 = arg0->unk40;
+    temp_v0->unkC = temp_v0->unkC & ~0x4000;
+    func_80229E38(arg0->unk40, 0x14, 0);
+    func_80229E38(arg0->unk40, -1, 1);
     if (D_802AC758 < 2) {
         func_802362B8(0x7F);
     }
-    func_80231408((void *) arg0, 0x04000000);
-    if (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x41)) {
+    func_80231408(arg0, 0x04000000);
+    if (!(arg0->unk40->unkC & 0x41)) {
         do {
             func_80239094();
-        } while (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x41));
+        } while (!(arg0->unk40->unkC & 0x41));
     }
     func_80238EA8(temp_s1);
     func_8023903C(0x3C);
 }
 
-static void func_8023ECF4(u8 *arg0) {
+static void func_8023ECF4(UnkStructA *arg0) {
     s32 temp_s1;
 
     func_802362B8(0x7F);
@@ -2409,61 +2404,61 @@ static void func_8023ECF4(u8 *arg0) {
         func_80238A10(func_80240F34, 0, 0, 0, 0x130);
     }
     func_8023ECEC(arg0);
-    func_8022979C((PORT_RET(s32, void *)) PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 4, 0xC);
-    func_8022979C((PORT_RET(s32, void *)) PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 5, 0xD);
+    func_8022979C(arg0->unk40, 4, 0xC);
+    func_8022979C(arg0->unk40, 5, 0xD);
     func_8026C660(0x1E);
     temp_s1 = func_80238A10(func_8023FAA0, (PORT_IP(s32)) arg0, 0, 0, 0x130);
-    if (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x41)) {
+    if (!(arg0->unk40->unkC & 0x41)) {
         do {
             func_80239094();
-        } while (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x41));
+        } while (!(arg0->unk40->unkC & 0x41));
     }
     func_80238EA8(temp_s1);
     func_8023903C(0x3C);
 }
 
 /* Inlined into func_8023ECF4 (its stub's place); its extent is a guess (header). */
-static void func_8023ECEC(u8 *arg0) {
-    u8 *temp_v0;
+static void func_8023ECEC(UnkStructA *arg0) {
+    UnkStructA_40 *temp_v0;
 
-    func_802313DC((UnkStructA *) arg0, 0x08000000);
-    temp_v0 = PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40);
-    M2C_FIELD(temp_v0, s32 *, 0xC) = (s32) (M2C_FIELD(temp_v0, s32 *, 0xC) & ~0x4000);
-    func_80229E38(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 0x13, 0);
-    func_80229E38(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), -1, 1);
+    func_802313DC(arg0, 0x08000000);
+    temp_v0 = arg0->unk40;
+    temp_v0->unkC = temp_v0->unkC & ~0x4000;
+    func_80229E38(arg0->unk40, 0x13, 0);
+    func_80229E38(arg0->unk40, -1, 1);
 }
 
-static void *func_8023EB28(s32 arg0) {
-    u8 *obj;
+static UnkStructA *func_8023EB28(s32 arg0) {
+    UnkStructA *obj;
     f32 pos[3];
-    u8 *pl;
+    UnkStruct_800AEDF0 *pl;
     s32 i;
 
-    pl = D_800AEDF0 + arg0 * PORT_HOST(0xC8, sizeof(Port_800AEDF0));
-    M2C_FIELD(pl, s32 *, 0x24) = (D_802AC660.unk4[arg0] == 1) ? 1 : 2;
+    pl = &PLAYERS[arg0];
+    pl->unk24 = (D_802AC660.unk4[arg0] == 1) ? 1 : 2;
     func_802459BC(arg0);
-    M2C_FIELD(pl, s32 *, 0x18) = 0x200;
-    M2C_FIELD(pl, s32 *, 0x1C) = 2;
-    M2C_FIELD(pl, s32 *, 0x20) = 3;
-    M2C_FIELD(pl, s32 *, 0x14) = 1;
+    pl->unk18 = 0x200;
+    pl->unk1C = 2;
+    pl->unk20 = 3;
+    pl->unk14 = 1;
     obj = func_802443F4(arg0);
     if (D_802AC660.unk4[arg0] == 2) {
-        *(u8 **) (D_800BD000 + arg0 * PORT_HOST(0x128, sizeof(Port_800BCFE8))) = obj;
+        D_800BCFE8[arg0].unk18 = obj;
     }
     if ((D_802AC660.unk4[arg0] == 1) && (D_802AC660.unk40[arg0] == 1)) {
-        D_802AC660.unkE8[arg0] = func_802280F4(PORT_PTR(PORT_FIELD(obj, PORT_IP(s32) *, 0x40, UnkStructA, unk40)), 0xF);
+        D_802AC660.unkE8[arg0] = func_802280F4(obj->unk40, 0xF);
         for (i = 0; i < 4; i++) {
             func_8023A734(D_802AC660.unkE8[arg0], i, D_802AC660.unk50[arg0][i]);
         }
     }
     if (D_802AC660.unk0 == 1) {
         func_8023E8FC(pos);
-        M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x10) = pos[0];
-        M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x14) = pos[1] + 600.0f;
-        M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x18) = pos[2];
+        obj->unk40->unk10 = pos[0];
+        obj->unk40->unk14 = pos[1] + 600.0f;
+        obj->unk40->unk18 = pos[2];
     }
     while (func_80232D18(obj, 0x10) != 0) {
-        M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), f32 *, 0x14) += 100.0f;
+        obj->unk40->unk14 += 100.0f;
     }
     return obj;
 }
@@ -2528,7 +2523,7 @@ void func_8023E1D8() {
     s32 k;
     s32 sel;
     s32 keys;
-    u8 *cur;
+    UnkStructA_40 *cur;
     TextItem *items;
 
     for (i = 0; i < 5; i++) {
@@ -2567,10 +2562,10 @@ void func_8023E1D8() {
         h2 = func_802811F0(buf, 0xD6U, 0x50U, 0.8f, 0.8f, 2U);
         cur = func_8026CE28(0x130);
         cur = func_8022A6C4(cur, 0x40);
-        M2C_FIELD(cur, f32 *, 0x10) = 123.0f;
-        M2C_FIELD(cur, f32 *, 0x14) = 108.0f;
-        M2C_FIELD(cur, f32 *, 0x18) = 137.0f;
-        M2C_FIELD(cur, f32 *, 0x1C) = 122.0f;
+        cur->unk10 = 123.0f;
+        cur->unk14 = 108.0f;
+        cur->unk18 = 137.0f;
+        cur->unk1C = 122.0f;
         func_8026C93C(0x26);
         i = 0;
         k = 9;
@@ -2579,12 +2574,12 @@ void func_8023E1D8() {
             keys = func_8027EFA8();
             if ((keys & 0x800) && (sel == 1)) {
                 sel = 0;
-                M2C_FIELD(cur, f32 *, 0x14) = 108.0f;
-                M2C_FIELD(cur, f32 *, 0x1C) = 122.0f;
+                cur->unk14 = 108.0f;
+                cur->unk1C = 122.0f;
             } else if ((keys & 0x400) && (sel == 0)) {
                 sel = 1;
-                M2C_FIELD(cur, f32 *, 0x14) = 126.0f;
-                M2C_FIELD(cur, f32 *, 0x1C) = 140.0f;
+                cur->unk14 = 126.0f;
+                cur->unk1C = 140.0f;
             } else if (func_802399AC(0) & 0x8000) {
                 func_8026C660(1);
                 if (sel == 0) {
@@ -3006,7 +3001,7 @@ static s32 func_8023D0F8() {
     D_802AC5D0 &= ~0x6E;
     func_8023D0F0();
     PORT_ORDER(); PLAYERS[0].unk24 = 1;
-    PORT_ELEM(D_800AEDF0, s32 *, 0x344, Port_800AEDF0, 4, unk0[36]) = 0;
+    PLAYERS[4].unk24 = 0;
     func_80234858(&yaw, NULL, NULL);
     a = (s32) (yaw / 45.0f) * 45;
     func_80234778((a >= 360.0f) ? a - 360.0f : ((a < 0.0f) ? a + 360.0f : a), 32768.0f, 32768.0f);
@@ -3080,7 +3075,7 @@ static s32 func_8023D0F8() {
             D_802A0758 = func_8026CE28(0x130);
             D_802A075C = func_8026CE28(0x131);
             D_802A0760 = func_8022A328(func_80242270, 0x3F, 1, 0, 0);
-            M2C_FIELD(D_802A0760, s32 *, 0xC) |= 0x210;
+            D_802A0760->unkC |= 0x210;
         }
         if (D_802AC5D0 & 0x20) {
             func_8026C6D0(1);
@@ -3180,7 +3175,7 @@ static void func_8023CECC() {
         D_802AC7C8 = x;
         D_802A0760 = func_8022A328(func_80241590, 0x3F, 1, 0, 0);
     }
-    M2C_FIELD(D_802A0760, s32 *, 0xC) |= 0x210;
+    D_802A0760->unkC |= 0x210;
 }
 
 static void func_8023CD1C() {
@@ -3244,7 +3239,7 @@ static void func_8023CA94() {
                 func_80251804(i);
                 D_802AC660.unkB4[i] |= 8;
             } else if ((D_802AC660.unk4[i] == 1) && (D_802AC660.unk40[i] == 1)) {
-                D_802AC660.unkE8[i] = func_802280F4(PORT_PTR(PORT_FIELD(func_802443F4(i), PORT_IP(s32) *, 0x40, UnkStructA, unk40)), 0xF);
+                D_802AC660.unkE8[i] = func_802280F4(func_802443F4(i)->unk40, 0xF);
                 q = D_802AC660.unk50[i];
                 for (j = 0; j < 4; j++) {
                     func_8023A734(D_802AC660.unkE8[i], j, q[j]);
@@ -3254,7 +3249,7 @@ static void func_8023CA94() {
         if (D_802AC660.unk0 == 1) {
             D_802AC610.unk10 = 0;
             D_802AC760[0] = D_802AC760[1] = 1;
-            ((PORT_IP(s32) *) D_802AC820)[0] = ((PORT_IP(s32) *) D_802AC820)[1] = 0;
+            D_802AC820[0] = D_802AC820[1] = NULL;
             func_80238A10(func_80242FB4, 1, 0, 0, 0x130);
             func_80238A10(func_80242FB4, 2, 0, 0, 0x130);
         }
@@ -3436,21 +3431,21 @@ static void func_8023AF5C(f32 x, f32 y) {
         w = 16.0f;
         D_802AC7E0 = func_8026CE28(0x34E);
         D_802AC7DC = func_8022A6C4(D_802AC7E0, 0x3F);
-        M2C_FIELD(D_802AC7DC, f32 *, 0x10) = (x - 28.0f) - 28.0f + 16.0f;
-        M2C_FIELD(D_802AC7DC, f32 *, 0x14) = y + 1.0f;
-        M2C_FIELD(D_802AC7DC, f32 *, 0x18) = (x - 28.0f) - 28.0f + w + 16.0f;
-        M2C_FIELD(D_802AC7DC, f32 *, 0x1C) = y + 1.0f + 16.0f;
+        D_802AC7DC->unk10 = (x - 28.0f) - 28.0f + 16.0f;
+        D_802AC7DC->unk14 = y + 1.0f;
+        D_802AC7DC->unk18 = (x - 28.0f) - 28.0f + w + 16.0f;
+        D_802AC7DC->unk1C = y + 1.0f + 16.0f;
     } else {
         w = 0.0f;
         D_802AC7E0 = NULL;
     }
     D_802AC7D0 = func_8026CE28(0x130);
     D_802AC7D4 = func_8022A6C4(D_802AC7D0, 0x3F);
-    M2C_FIELD(D_802AC7D4, s32 *, 0xC) |= 0x10;
-    M2C_FIELD(D_802AC7D4, f32 *, 0x10) = (x - 28.0f) + w;
-    M2C_FIELD(D_802AC7D4, f32 *, 0x14) = y + 1.0f;
-    M2C_FIELD(D_802AC7D4, f32 *, 0x18) = (x - 28.0f) + 16.0f + w;
-    M2C_FIELD(D_802AC7D4, f32 *, 0x1C) = y + 1.0f + 16.0f;
+    D_802AC7D4->unkC |= 0x10;
+    D_802AC7D4->unk10 = (x - 28.0f) + w;
+    D_802AC7D4->unk14 = y + 1.0f;
+    D_802AC7D4->unk18 = (x - 28.0f) + 16.0f + w;
+    D_802AC7D4->unk1C = y + 1.0f + 16.0f;
     D_802AC7D8 = func_802811F0(buf, (x - 36.0f) + 24.0f + 8.0f + w, y, 0.6f, 0.8f, 2);
 }
 
@@ -3531,7 +3526,7 @@ s32 func_8023BBCC() {
         func_80238CF8(0x170, 0x170);
     }
     D_802AC818 = func_8022A328(func_8023FC80, 0x9D, 1, 0, 0);
-    M2C_FIELD(D_802AC818, s32 *, 0xC) |= 0x80;
+    D_802AC818->unkC |= 0x80;
     func_8023B8D0();
     func_8026BF90(0x40);
     if (D_802AC5D0 & 0x2C) {
@@ -3641,12 +3636,12 @@ static void func_8023AB4C(TextItem *items, s32 n) {
 
 static s32 func_8023AB90(void) {
     s32 id;
-    u8 *obj;
+    UnkStructA *obj;
 
     id = func_80243DDC();
     obj = func_802443F4(id);
-    if ((PLAYERS[id].unk24 == 3) || (PORT_FIELD(obj, f32 *, 0x68, UnkStructA, unk68) != 0.0f) ||
-        (PORT_FIELD(obj, f32 *, 0x6C, UnkStructA, unk6C) != 0.0f) || (func_80244BA4(id, 0x20) != 0)) {
+    if ((PLAYERS[id].unk24 == 3) || (obj->unk68 != 0.0f) ||
+        (obj->unk6C != 0.0f) || (func_80244BA4(id, 0x20) != 0)) {
         return 0;
     }
     return 1;
@@ -3683,11 +3678,11 @@ void func_8023AA78(s32 arg0) {
 }
 
 s32 func_8023AA60(s32 arg0) {
-    return ((s32 *) D_802AC868)[arg0];
+    return D_802AC868[arg0];
 }
 
 s32 func_8023A870(s32 arg0, s32 arg1) {
-    u8 *obj;
+    UnkStructA *obj;
 
     if (!(D_802A01B0 & 2)) {
         if (!(D_802AC5D0 & 1)) {
@@ -3695,8 +3690,8 @@ s32 func_8023A870(s32 arg0, s32 arg1) {
     obj = func_802443F4(arg0);
     *func_8028A060(1) = D_802AC610.unk38;
     if ((D_802AC5D0 & 4) || ((D_802AC5D0 & 8) && (arg0 != 0))) {
-        ((s32 *) D_802AC714)[arg0] = 2;
-        func_802313DC((UnkStructA *) obj, 0x7FFFF);
+        D_802AC714[arg0] = 2;
+        func_802313DC(obj, 0x7FFFF);
         func_8023A858(0);
     } else {
         if (D_802A01BC != 0) {
@@ -3711,8 +3706,8 @@ s32 func_8023A870(s32 arg0, s32 arg1) {
         D_802A01B8 = 0;
         D_802AC5D0 |= 0x92;
     }
-    M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), s32 *, 0xC) &= ~0x4000;
-    M2C_FIELD(PORT_FIELD(obj, u8 **, 0x40, UnkStructA, unk40), s32 *, 0xC) |= 0x40;
+    obj->unk40->unkC &= ~0x4000;
+    obj->unk40->unkC |= 0x40;
     if (arg1 == 4) {
         arg1 = D_802AC798;
     }

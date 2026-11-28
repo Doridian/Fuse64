@@ -47,7 +47,7 @@ typedef struct {
     /* 0x5E */ u16 unk5E;
     /* 0x60 */ f32 unk60;
     /* 0x64 */ f32 unk64;
-    /* 0x68 */ PORT_IP(s32) unk68;
+    /* 0x68 */ struct Ctl87 *unk68; /* its controller (ent.h) */
     /* 0x6C */ u8 unk6C;
     /* 0x6D */ u8 unk6D;
     /* 0x6E */ s16 unk6E;

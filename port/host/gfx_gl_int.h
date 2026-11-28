@@ -78,8 +78,8 @@ void glf_reset(void);
 /* an image's texture (uploaded from RDRAM) into its multisampled copy (and
    its primitives' ids); the multisampled color image resolved into the
    framebuffer bound (its texture), the coverage as the RDP leaves it */
-void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, int z);
-void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_z);
+void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z);
+void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z);
 void glf_tri(const uint32_t *w);
 void glf_fill_rect(uint32_t w0, uint32_t w1);
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip);

@@ -150,13 +150,13 @@ typedef struct {
     uint8_t shadow[TW * TH * 3];        /* RDRAM's bytes, then the hidden bits' (gfx_soft_hb) */
     /* the approximate path with multisampling: what it draws to (tex is
        its resolve, made at each flush: what the readers read) */
-    GLuint ms, ms_id;           /* (and a color image's primitives: gfx_glfast.c's coverage) */
+    GLuint ms, ms_id, ms_cnt;   /* (and a color image's primitives and writes: gfx_glfast.c's coverage) */
     int ms_newer;               /* drawn since tex was resolved from it */
 } Img;
 static Img imgs[NIMG];
 static Img *cur_c, *cur_z;      /* the images fbo draws to (NULL: none, scratch_c or scratch_z) */
 static GLuint fbo, rd_fbo, scratch_c, scratch_z, vao, ibo, prog;
-static GLuint ms_scratch_c, ms_scratch_z, ms_scratch_id, res_fbo;      /* (multisampled: what fbo draws to without an image) */
+static GLuint ms_scratch_c, ms_scratch_z, ms_scratch_id, ms_scratch_cnt, res_fbo;      /* (multisampled: what fbo draws to without an image) */
 GLuint gl_fbo;
 int gl_samples, gl_rdp_samples;
 static GLuint snap_fbo, snap_tex, snap_z;       /* the memory a batch reads (MEM_BLIT): a copy of both images */
@@ -249,7 +249,7 @@ static void img_upload(Img *m) {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TW, TH, GL_RED_INTEGER, GL_UNSIGNED_INT, rb_buf);
     }
     if (m->ms) {
-        glf_ms_upload(m->tex, m->ms, m->ms_id, m->z);
+        glf_ms_upload(m->tex, m->ms, m->ms_id, m->ms_cnt, m->z);
         m->ms_newer = 0;
     }
     img_keep(m);
@@ -273,7 +273,10 @@ void gl_resolve(void) {
         glBindFramebuffer(GL_FRAMEBUFFER, res_fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cur_c->tex, 0);
-        glf_resolve(cur_c->ms, cur_c->ms_id, cur_z ? cur_z->ms : ms_scratch_z);
+        glf_resolve(cur_c->ms, cur_c->ms_id, cur_c->ms_cnt, cur_z ? cur_z->ms : ms_scratch_z);
+        /* (and the samples made the resolved image's again: the next
+           flush's replay starts from the pixel as the RDP keeps it) */
+        glf_ms_upload(cur_c->tex, cur_c->ms, cur_c->ms_id, cur_c->ms_cnt, 0);
         cur_c->ms_newer = 0;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -394,12 +397,15 @@ static Img *img_use(uint8_t *img, int z, const Img *keep) {
             if (!m->ms) {
                 glGenTextures(1, &m->ms);
                 glGenTextures(1, &m->ms_id);
+                glGenTextures(1, &m->ms_cnt);
             }
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms);
             glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, z ? GL_DEPTH_COMPONENT32F : GL_RGBA8, TW,
                                     TH, GL_TRUE);
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_id);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RG32UI, TW, TH, GL_TRUE);
+            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RGBA32UI, TW, TH, GL_TRUE);
+            glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_cnt);
+            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RG16F, TW, TH, GL_TRUE);
             m->ms_newer = 0;
         }
     }
@@ -427,6 +433,8 @@ static void attach(Img *c, Img *z) {
                                    c ? c->ms : ms_scratch_c, 0);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE,
                                    c ? c->ms_id : ms_scratch_id, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE,
+                                   c ? c->ms_cnt : ms_scratch_cnt, 0);
         }
         if (z != cur_z)
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE,
@@ -1851,9 +1859,9 @@ static void gl_init_images(void) {
         host_log("gl: %d samples a pixel\n", gl_samples ? gl_samples : 1);
     }
     if (gl_samples) {
-        GLuint *t[3] = { &ms_scratch_c, &ms_scratch_z, &ms_scratch_id };
-        static const GLenum f[3] = { GL_RGBA8, GL_DEPTH_COMPONENT32F, GL_RG32UI };
-        for (int k = 0; k < 3; k++) {
+        GLuint *t[4] = { &ms_scratch_c, &ms_scratch_z, &ms_scratch_id, &ms_scratch_cnt };
+        static const GLenum f[4] = { GL_RGBA8, GL_DEPTH_COMPONENT32F, GL_RGBA32UI, GL_RG16F };
+        for (int k = 0; k < 4; k++) {
             glGenTextures(1, t[k]);
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, *t[k]);
             glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, f[k], TW, TH, GL_TRUE);
@@ -1861,8 +1869,10 @@ static void gl_init_images(void) {
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_c, 0);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_id, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_cnt, 0);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_z, 0);
-        glDrawBuffers(2, both);
+        static const GLenum three[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
+        glDrawBuffers(3, three);
         gl_sample_locations();
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             host_fatal("gl: the multisampled framebuffer is incomplete");

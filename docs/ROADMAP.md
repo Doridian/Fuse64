@@ -371,8 +371,14 @@ docs/PORT.md), for accuracy and fidelity alike:
       commands exactly in every stage of every version (docs/PORT.md,
       "The HLE front end"); the OpenGL back end at 1x (`--renderer gl`),
       every picture the same as soft's in us's legal, menus and battle and
-      eu and jp's battle ("The OpenGL renderer"); scaling and the
-      enhancements are to come.
+      eu and jp's battle ("The OpenGL renderer"); the approximate path
+      for the enhancements (`--renderer gl-fast`: the GPU's rasterizer,
+      multisampled, the RDP's coverage and memory replayed at each
+      resolve), with `--scale N` (the digest soft's at 3x). Left:
+      gl-fast's pictures within 0.1% of pixels over 24 off (legal is
+      soft's; battle 0.11-0.17%, menus 0.30%: "The approximate path"),
+      the window following the scale, the renderer chosen by the
+      enhancements (DESIGN's policy).
 - [x] **Audio checked**: against mupen64plus's output (RMS and correlation,
       as DozerEncore's "Audio"), and libaudio against the original's (an
       oracle, as DozerEncore's "The libaudio oracle"): docs/PORT.md,
@@ -384,7 +390,9 @@ docs/PORT.md), for accuracy and fidelity alike:
       retrace everywhere, loads included (docs/PORT.md, "Timing").
 - [ ] **Enhancements**, each with a `--no-` option, the game's logic
       unchanged: interpolation and higher frame rates, widescreen,
-      resource packs.
+      resource packs. Done: internal resolution (`--scale N`, gl-fast).
+      Widescreen and interpolation are designed, not built (docs/PORT.md,
+      "The approximate path").
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

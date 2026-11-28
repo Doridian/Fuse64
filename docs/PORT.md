@@ -70,7 +70,8 @@ hash), `--vi-raw` (the color image as it is, without the VI: "The VI"),
 `--renderer soft` (the microcode, the default), `hle-sw` (the HLE front
 end: "Graphics"), `gl` (the HLE front end drawn by OpenGL, offscreen,
 exactly) or `gl-fast` (OpenGL's approximate path: "The OpenGL
-renderer"), `--audio hle` (the audio microcode in C, the
+renderer"), `--scale N` (gl-fast's images at N times the N64's
+resolution, 1 to 8: "The approximate path"), `--audio hle` (the audio microcode in C, the
 default) or `lle` (the game's audio microcode on the RSP interpreter,
 also `PORT_AUDIO_LLE=1`: "Audio"), `-v`. With a window the
 keyboard (arrows, Z, X, C, A, S, Enter) and SDL's game controllers are
@@ -2759,21 +2760,24 @@ the nearest pixel); SDL's dummy driver has no OpenGL, and the picture went
 to SDL's software renderer as before. A window on a display (GLX or EGL
 on X11, Wayland, Windows, macOS) and its vsync are untried.
 
-What it doesn't do yet (the later steps): scaling, or anything but 1x;
+What it doesn't do yet: scaling (gl-fast's, below) or anything but 1x;
 the enhancements; WebGL2 (the z image's write mask is
 `glColorMaski`, which GLES 3.0 lacks, and the context is EGL's).
 
 **The approximate path.** `--renderer gl-fast` (port/host/gfx_glfast.c)
 is OpenGL's second path, DozerEncore's way: the triangles go to the GPU's
 own rasterizer, with its blending and depth test, the combiner in a
-shader, and no per-pixel emulation of the RDP's memory (no layers, no
-barriers, nothing read back between primitives). It is the base for the
+shader, and no emulation of the RDP's memory as it draws (no layers, no
+barriers, nothing read back between primitives: the memory's part is
+replayed per pixel once a flush, below). It is the base for the
 enhancements (scaling, widescreen, interpolation), which the exact
 shader, walking the RDP's edges at 1x, can't carry. Which path is used
 (DESIGN's policy, to be wired with the enhancements): with a window and
 any enhancement on, gl-fast; with them all off, the exact `gl`; headless,
-deterministic runs and replays stay `soft`. Until then gl-fast is only
-picked by hand.
+deterministic runs and replays stay `soft`. Until then gl-fast and
+`--scale` are picked by hand (the window's default is still soft): the
+policy goes in with the window's scale and widescreen, which need a
+window to try.
 
 It shares gfx_gl.c's images (textures, read back where RDRAM is read, as
 above), texture cache, draw state and the VI's shaders. The rest:
@@ -2781,51 +2785,77 @@ above), texture cache, draw state and the VI's shaders. The rest:
 - A triangle command is the polygon its edges bound (a triangle, or a
   rectangle's quad), its corners where the edges cross the top, middle
   and bottom lines, with the attributes' planes (shade, s t w, z)
-  evaluated there; the GPU interpolates them linearly in the screen as
-  the RDP steps them. The shader truncates them as the RDP does, a hair
-  (0.002) up: a texture rectangle's texels and a flat shade are exact
-  integers that interpolation leaves just under (the HUD's digits lost
-  columns without it). Fill and copy rectangles are quads over their
-  whole pixels.
+  evaluated there, which the GPU interpolates linearly in the screen.
+  At 1x the shader takes them as the RDP has them at the pixel instead
+  (each vertex carries the eight attributes' coefficients, `FVtx.a`,
+  and the shader steps them from the major edge as the exact shader
+  does, with the centroid correction): interpolated, a texture's line
+  came a fraction of a pixel off where it changes fast. Scaled, the
+  interpolated values (truncated a hair, 0.002, up, as a rectangle's
+  texels and a flat shade are exact integers that interpolation leaves
+  just under). Fill and copy rectangles are quads over their whole
+  pixels.
 - The images are drawn with 8 samples a pixel (`PORT_GL_MSAA=N`, 0 for
-  none). The driver's eight sit at odd sixteenths, one in each column and
-  row (radeonsi; `ARB_sample_locations`, which would put them at the
-  RDP's places, is used where the driver has it), so the polygons are
-  drawn a sixteenth of a pixel down and right and an edge covers as many
-  of them as of the RDP's (at quarters, two to a subscanline). An eighth,
-  the two patterns' centres together, gave more pixels off.
-- The RDP's antialiasing depends on its memory: a silhouette's pixel gets
-  the front primitive's color, unblended (the memory's coverage full, the
-  sum wraps), and its coverage less one, and the VI's filter then blends
-  it toward its fully covered neighbours. MSAA's average differs most
-  where both sides are fully covered (a face's edge on a head). So the
-  color image has a second attachment, each sample's primitive (a number)
-  and flags (it drew over: no depth compared or kept, a fill or copy, or
-  no z image; and the coverage the shader wrote), and at each flush's end
-  it is resolved into the image's texture as the RDP would have left it:
-  a pixel all of one primitive's samples, or of primitives meeting inside
-  a surface (all within 0.0015 of the front's depth), gets their average
-  and the coverage written (the least); a silhouette's gets the front
-  primitive's samples' average (the last primitive's if it drew over,
-  else the nearest samples) and their count less one. The depth is
-  blitted.
-- The shader is the exact one's pixel without the edges and the memory
-  (the perspective divide, the tile's clamp, mask, mirror and three-point
-  filter, the combiner, the dither, alpha compare, coverage times alpha,
-  the noise, in integers), the memory's coverage taken as full (7):
-  CVG_DST's clamp writes cvg - 1, zap 7. Save, and wrap, keep the
-  memory's (the samples' primitives masked): a full primitive's wrap
-  gives the memory's back, which is what the game's full-screen layers
-  and translucent panels draw (a menu's tree kept the coverage they left).
-- The blender's cycle that reads the memory is GL's blend (ONE,
+  none). At 1x the samples a triangle writes are the RDP's: the shader
+  walks the RDP's edges at the pixel (the exact shader's walk: x in
+  eighths, the four subscanlines, the scissor), takes its coverage, and
+  writes the GL samples the RDP's covered ones stand for
+  (`gl_SampleMask`, GL 4.0 or ARB_sample_shading; the RDP's eight mapped
+  to the driver's nearest at startup, at most 0.36 pixels apart on
+  radeonsi); the polygon is drawn larger by that distance and a quarter
+  pixel (`grow_poly`: each edge moved out, the corners kept within the
+  grown box), so GL draws every pixel the RDP's coverage touches. So
+  neighbouring primitives share a pixel's samples as they share the
+  RDP's, and a sample's owner is the last primitive the RDP would have
+  given it. (GL's own sample mask wasn't it: a rectangle's two
+  triangles each cover part of the pixels along its diagonal.)
+- Besides the color, each sample keeps its primitive (a number), its
+  flags (the coverage the RDP gives the pixel, after CVG_X_ALPHA;
+  antialiasing, CVG_DEST, COLOR_ON_CVG, the z mode, compare and update,
+  the blender's memory terms and alpha, dz's exponent, whether GL
+  blended it) and the RDP's z at the pixel (`o_id`, RGBA32UI), and how
+  many primitives wrote it since the image was last resolved (`o_cnt`,
+  RG16F, added up by GL's blend) with, apart, the coverage CVG_DEST's
+  wrap adds (a primitive that keeps the coverage, wrap or save, doesn't
+  take the sample's ownership: the shadows' and the translucent panels'
+  coverage tricks).
+- At each flush's end the image is resolved into its texture as the
+  RDP would have left it, a pixel at a time (`glf_resolve`): the
+  primitives its samples show, in the order drawn, replayed as the RDP's
+  pixel pipeline takes them over its memory, each with its coverage
+  (the RDP's, whatever covers its samples since). The memory starts as
+  the image uploaded (its color and coverage) or, under the first
+  primitive, full; the writes the samples don't show (counted) come
+  first, as one layer of opaque coverage for each. A primitive is
+  depth-tested at the pixel as the RDP tests (in front, or within the
+  slopes when the coverages don't reach 8; GL's test at each sample let
+  the samples of one behind through beside a nearer one's), blends where
+  antialiasing, the two coverages under 8 and not in front by more than
+  the slopes (the blender's memory term weighed by the memory's
+  coverage, with the dz shifts), else is drawn over the memory, and
+  leaves the coverage CVG_DEST gives; wrap's added coverage comes last.
+  So two triangles meeting inside a surface give their blend and full
+  coverage, and a silhouette's pixel the front primitive's color and its
+  coverage less one, which the VI's filter then blends with its fully
+  covered neighbours as it does the RDP's. Then the samples are made the
+  resolved pixel again (an upload), so the next flush starts from the
+  memory as the RDP keeps it. The depth is blitted.
+- The shader is the exact one's pixel without the memory (the
+  perspective divide, the tile's clamp, mask, mirror and three-point
+  filter, the combiner, the dither, alpha compare, coverage times
+  alpha, the noise, in integers), the memory's coverage taken as full
+  (7) where the resolve doesn't decide.
+- The blender's cycle that reads the memory, where GL must do it (a
+  FORCE_BL primitive: the translucent ones), is GL's blend (ONE,
   SRC_ALPHA): the shader gives the other terms premultiplied, with the
   dither's rounding less half a unit (the image keeps the sum rounded,
   the RDP truncates it), and the memory's weight as the color's alpha;
-  FORCE_BL's weights over 32 or the divided ones. A blend that would keep
-  the memory where coverage is partial is a discard. A FORCE_BL triangle
-  blends a pixel whatever its coverage, so it is drawn over its pixels'
-  box, the shader taking the coverage from the RDP's edges (the exact
-  shader's walk) and writing every sample of the pixels it touches.
+  one that weighs the memory by its coverage takes it from the color's
+  alpha (DST_ALPHA), where the samples keep the coverage they were
+  written with. A FORCE_BL triangle blends a pixel whatever its
+  coverage, so at 1x it is drawn over its pixels' box, the shader taking
+  the coverage from the RDP's edges and writing every sample of the
+  pixels it touches.
 - The z image is a depth texture (DEPTH_COMPONENT32F, the 18-bit depth
   over 0x3FFFF), cleared by its fill rectangle; Z_CMP is the depth test
   (LEQUAL; LESS for ZMODE_XLU; ZMODE_DEC against the depth less the
@@ -2833,45 +2863,88 @@ above), texture cache, draw state and the VI's shaders. The rest:
   depth clamping. Read back, it is squeezed as the RDP keeps it, the
   slope bits 0.
 
+`PORT_GLF_PROBE=X,Y[,FROM]` logs a pixel's samples (primitive, flags,
+writes, z, color) at each resolve from retrace FROM: with
+`PORT_GFX_TRACE=X,Y` on soft, what a pixel that differs started from.
+
 Against soft (gl_cmp.py's `--approx`, the default for `--gl gl-fast`:
 the thresholds on each scenario's averages, the digest, RDRAM outside
-the images; us, radeonsi, 2026-11-27, every 50 retraces, story's 240):
+the images; radeonsi, 2026-11-28, us at gl_cmp's default intervals, eu and jp's
+battle every 100 retraces), before the replay (2026-11-27) and now:
 
-| us | mean (worst picture) | >24 (worst picture) | digest | RDRAM outside the images |
-|---|---|---|---|---|
-| legal | 0.11 (0.11) | 0.17% (0.17%) | the same | the same |
-| menus | 1.10 (3.63) | 0.50% (2.29%) | the same | the same |
-| battle | 0.62 (4.28) | 0.60% (1.53%) | the same | the same |
-| story | 1.34 (4.43) | 0.86% (3.83%) | the same | the same |
-| warp-stage | 0.64 (3.38) | 0.76% (2.43%) | the same | the same |
-| warp-boss (the after-image) | 0.84 (3.38) | 0.81% (3.20%) | the same | the same |
-| attract (the captures) | 0.91 (21.39) | 0.92% (27.4%) | the same | the demos' pictures differ (0x30F000-, 22048 bytes) |
-| reset | 0.38 (3.38) | 0.15% (0.74%) | the same | the same |
+| | mean (worst picture), before | >24 (worst), before | mean (worst picture), now | >24 (worst), now | digest |
+|---|---|---|---|---|---|
+| us legal | 0.11 (0.11) | 0.17% (0.17%) | 0.00 (0.00) | 0.000% (0.000%) | the same |
+| us menus | 1.10 (3.63) | 0.50% (2.29%) | 0.93 (3.40) | 0.300% (1.223%) | the same |
+| us battle | 0.62 (4.28) | 0.60% (1.53%) | 0.28 (3.96) | 0.155% (0.714%) | the same |
+| us story | 1.34 (4.43) | 0.86% (3.83%) | 1.08 (4.48) | 0.454% (1.525%) | the same |
+| us warp-stage | 0.64 (3.38) | 0.76% (2.43%) | 0.52 (3.38) | 0.583% (1.493%) | the same |
+| us warp-boss | 0.84 (3.38) | 0.81% (3.20%) | 0.59 (3.38) | 0.389% (2.198%) | the same |
+| us attract | 0.91 (21.39) | 0.92% (27.4%) | 0.59 (21.08) | 0.684% (27.3%) | the same |
+| us reset | 0.38 (3.38) | 0.15% (0.74%) | 0.69 (5.17) | 0.218% (1.544%) | the same |
+| eu battle | | | 0.18 (2.41) | 0.114% (0.508%) | the same |
+| jp battle | | | 0.33 (4.55) | 0.171% (0.604%) | the same |
 
-The means are under 3 everywhere; the share of pixels more than 24 off
-is over 0.1% everywhere. Most of those are coverage: edges the VI's
-filter blends differently (soft's coverage of a pixel depends on the
-order the primitives came in and on what the memory held, which the
-resolve only approximates: wrap's subtraction on the shadows, a
-translucent primitive's partial pixels, which keep the memory's
-coverage here), and partial pixels' colors along sprites' and walls'
-edges. The attract demos' pictures (a copy of the shown image the game
-makes with the CPU) are the approximate image's, so they differ, as
-expected; but at retraces 1380 to 1420 the picture with the demos'
-pictures shows other demos' pictures in most of its tiles (mean 22),
-with the digest the same, which is not understood yet (the exact `gl`
-is soft's there). The game's state never depended on the pictures: the
-digest is the same in every scenario. Speed, headless (the same
-machine): battle 6000 retraces 4.1 s (gl 4.0 s), with `--hash` 5.2 s
-(gl 5.7 s); menus 3000 2.8 s (gl 2.7 s), with `--hash` 3.2 s (3.5 s):
-the HLE front end and the CPU's side dominate both.
+The means are under 3 everywhere, and legal is soft's; the share of
+pixels more than 24 off is still over 0.1% elsewhere (battle 0.11% to
+0.17%, menus 0.30%). RDRAM outside the images is soft's everywhere but
+attract's demos' pictures (a copy of the shown image the game makes with
+the CPU: 0x30F000-, the approximate image's, as expected; at retraces
+1380 to 1420 that picture shows other demos' pictures in most of its
+tiles, mean 21, with the digest the same, not understood yet; the exact
+`gl` is soft's there). What is left over 24 (scratch/gl-approx's
+fbcmp.py and trace.sh, with the probe): the menus' translucent bubbles'
+highlights (FORCE_BL layers over each other, one streak brighter than
+soft's: not found yet), and scattered silhouette pixels whose coverage
+differs by a sample or two (the GPU's sample positions are not the
+RDP's, and a sample's owner is decided by GL's depth test at the
+sample, not the RDP's at the pixel). The game's state never depended on
+the pictures: the digest is the same in every scenario and version.
+Speed, headless: battle 6000 retraces 10 s against soft's 122 s, menus
+4.5 s against 98 s (gl_cmp's runs, with the captures).
 
-Where the enhancements go in: the vertices are floats in the N64's
-pixels and the resolve reads N samples a pixel, so scaling is a bigger
-viewport and images (the resolve and the VI's shaders at N×; reading an
-image back means scaling it down); widescreen needs the front end's
-CULLDL and the CPU's culling widened, and the projection; interpolation
-as DozerEncore's (the display list's twins). None of it is done.
+**Scaling.** `--scale N` (1 to 8; gl-fast only, multisampled) draws the
+images at N times the N64's resolution: the multisampled images and the
+viewport N times as large (the vertices stay in the N64's pixels), the
+dither and the noise by the N64's pixel, the attributes interpolated by
+the GPU, the samples GL's own (no edge walk, no sample mask, no box),
+and the resolve the samples' average, full (DozerEncore's), into the
+image's scaled texture (`Img.hi`); the image the readers and the VI
+read (RDRAM's syncs, the screen captures, `--hash`, screenshots) is its
+reduction (linear) to 320x240, and the z image's likewise (nearest). With
+a window the scaled image is what is shown, at 4:3, without the VI's
+filters (the VI's picture is the 1x image's). `PORT_GL_HI_DUMP=N:FILE`
+writes the scaled image at retrace N as a PPM (headless: what the window
+would show). Battle's digest at 3x is soft's (6000 retraces, i386); a
+3x picture of it: scratch/gl-approx/hi3-battle-2950.png in the main
+checkout. Not yet: the scale following the window's size, and the VI's
+filters at the scale.
+
+**Widescreen** (not done; DozerEncore's "Widescreen" is the model). The
+pieces, all in the renderer: the images `off` columns wider each side
+(240 * aspect - 320) / 2, the game's 320 in the middle, at any scale;
+the HLE front end's trivial reject and clipper (`gfx_hle.c`: the guard
+band and the clip flags against the 4:3 frustum) and gfx.c's CULLDL
+widened by the same factor in x, so the world past the 4:3 edges isn't
+culled (CULLDL tests the vertices' clip flags, which are the front
+end's, so widening the flags' x planes does both); scissors and fills
+that cover all 320 columns widened, 2D that spans the frame (w = 1
+throughout, edge to edge) widened with its attributes' planes, other
+texture rectangles left in the middle; the HUD (the battle timer and
+counters, the story's) moved to the sides by recognising its texture
+rectangles (DozerEncore's "The HUD at the sides"); the VI shown at the
+wide aspect (its filters over the wide image). What may not be enough:
+the game's own culling on the CPU (objects not sent at all outside its
+4:3 view); a census of what is missing at the sides is the first step.
+`--aspect W:H|window`, `--widescreen`, `--hud edges|centre` and their
+`--no-` forms as DozerEncore's; 4:3 output pixel for pixel as now.
+
+**Interpolation** (later): the hooks are DozerEncore's display-list
+twins (the previous frame's matrices and vertices matched to this one's,
+an in-between pass drawn through the same front end); gl-fast's vertices
+are floats in the N64's pixels and the replay is per flush, so an
+in-between image is one more flush into a scaled image with nothing read
+back. The exact path's (DESIGN step 13) would hook the microcode's DMEM.
 
 The RDP's side is in integers, as the RDP computes it. A triangle is
 drawn from its command as the RDP walks it (`rdp_tri` in gfx_soft.c, after

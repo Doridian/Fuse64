@@ -617,36 +617,29 @@ f32 ZJ_1806(f32 *arg0, f32 *arg1);
 #ifdef ZJ_1807
 s32 ZJ_1807(UnkStructA *, s32);
 #endif
-/* 0x1808: func_80232C74 (48600); the overlays' view: UnkStructA * for parameter 0's f32 *
- * (definition: s32 func_80232C74(f32 *arg0, s32 arg1)) */
+/* 0x1808: func_80232C74 (48600) */
 #ifdef ZJ_1808
-s32 ZJ_1808(UnkStructA *, s32);
+s32 ZJ_1808(UnkStructA *arg0, s32 arg1);
 #endif
 /* 0x180A: func_8022E884 (48600) */
 #ifdef ZJ_180A
 s32 ZJ_180A(UnkStructA *arg0, UnkStructA *arg1);
 #endif
-/* 0x180B: func_80232A34 (48600); the overlays' view: UnkStructA * for parameter 0's u8 *
- * (definition: void func_80232A34(u8 *arg0, s32 arg1)) */
+/* 0x180B: func_80232A34 (48600) */
 #ifdef ZJ_180B
-void ZJ_180B(UnkStructA *, s32);
+void ZJ_180B(UnkStructA *arg0, s32 arg1);
 #endif
-/* 0x180C: func_80232AA8 (48600); the overlays' view: UnkStructA * for parameter 0's u8 *
- * (definition: void func_80232AA8(u8 *arg0)) */
+/* 0x180C: func_80232AA8 (48600) */
 #ifdef ZJ_180C
-void ZJ_180C(UnkStructA *);
+void ZJ_180C(UnkStructA *arg0);
 #endif
-/* 0x180D: func_80232AC8 (48600); the overlays' view: UnkStructA * for parameter 0's u8 *;
- * UnkStructA * for parameter 1's u8 *
- * (definition: void func_80232AC8(u8 *arg0, u8 *arg1)) */
+/* 0x180D: func_80232AC8 (48600) */
 #ifdef ZJ_180D
-void ZJ_180D(UnkStructA *, UnkStructA *);
+void ZJ_180D(UnkStructA *arg0, UnkStructA *arg1);
 #endif
-/* 0x180E: func_80232B04 (48600); the overlays' view: UnkStructA * for parameter 0's u8 *;
- * UnkStructA * for parameter 1's u8 *; Step3C * for parameter 2's PORT_IP(s32)
- * (definition: void func_80232B04(u8 *arg0, u8 *arg1, PORT_IP(s32) arg2, s32 arg3)) */
+/* 0x180E: func_80232B04 (48600) */
 #ifdef ZJ_180E
-void ZJ_180E(UnkStructA *, UnkStructA *, Step3C *, s32);
+void ZJ_180E(UnkStructA *arg0, UnkStructA *arg1, Step3C *arg2, s32 arg3);
 #endif
 /* 0x1810: func_8022FC0C (48600) */
 #ifdef ZJ_1810
@@ -687,9 +680,8 @@ void *ZJ_1818(UnkStructA *arg0);
 #ifdef ZJ_181A
 void *ZJ_181A(s32 arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4);
 #endif
-/* 0x181C: func_802310BC (48600); the overlays' view: returns void * (the definition's void);
- * UnkStructA * for parameter 2's u8 *
- * (definition: void func_802310BC(s32 arg0, s32 arg1, u8 *arg2)) */
+/* 0x181C: func_802310BC (48600); the overlays' view: returns void * (the definition's void)
+ * (definition: void func_802310BC(s32 arg0, s32 arg1, UnkStructA *arg2)) */
 #ifdef ZJ_181C
 void *ZJ_181C(s32, s32, UnkStructA *);
 #endif
@@ -704,14 +696,14 @@ UnkStructA *ZJ_181F(s32 arg0, PORT_IP(s32) arg1);
 void ZJ_1821(UnkStructA *arg0);
 #endif
 /* 0x1822: func_802308B8 (48600); the overlays' view: returns UnkStructA * (the definition's
- * PORT_RET(void, PORT_IP(s32))); UnkStructA * for parameter 0's f32 *
- * (definition: PORT_RET(void, PORT_IP(s32)) func_802308B8(f32 *arg0, s32 arg1)) */
+ * PORT_RET(void, PORT_IP(s32)))
+ * (definition: PORT_RET(void, PORT_IP(s32)) func_802308B8(UnkStructA *arg0, s32 arg1)) */
 #ifdef ZJ_1822
 UnkStructA *ZJ_1822(UnkStructA *, s32);
 #endif
 /* 0x1823: func_8023085C (48600); the overlays' view: returns UnkStructA * (the definition's
- * void); UnkStructA * for parameter 0's f32 *
- * (definition: void func_8023085C(f32 *arg0, s32 arg1)) */
+ * void)
+ * (definition: void func_8023085C(UnkStructA *arg0, s32 arg1)) */
 #ifdef ZJ_1823
 UnkStructA *ZJ_1823(UnkStructA *, s32);
 #endif

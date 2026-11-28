@@ -20,14 +20,14 @@ PORT_IP(s32) func_802391F0(void);
 
 /* 48600's, for ZeroJump module 0x18's table */
 s32 func_80232D18(UnkStructA *arg0, s32 arg1);
-void func_80232AA8(u8 *arg0);
+void func_80232AA8(UnkStructA *arg0);
 UnkStructA *func_8022F550(UnkStructA *arg0, s32 arg1);
-void func_80232AC8(u8 *arg0, u8 *arg1);
+void func_80232AC8(UnkStructA *arg0, UnkStructA *arg1);
 s32 func_8022FC90(UnkStructA *arg0);
-PORT_RET(void, PORT_IP(s32)) func_80231274(s32 arg0, s32 arg1, s32 arg2, PORT_IP(s32) arg3);
+PORT_RET(void, PORT_IP(s32)) func_80231274(s32 arg0, s32 arg1, s32 arg2, UnkStructA *arg3);
 PORT_RET(void, PORT_IP(s32)) func_80230E6C(s32 arg0, PORT_IP(s32) arg1);
-PORT_RET(void, PORT_IP(s32)) func_802308B8(f32 *arg0, s32 arg1);
-PORT_RET(void, PORT_IP(s32)) func_8022FA88(f32 *arg0, s32 arg1, f32 *arg2);
+PORT_RET(void, PORT_IP(s32)) func_802308B8(UnkStructA *arg0, s32 arg1);
+PORT_RET(void, PORT_IP(s32)) func_8022FA88(UnkStructA *arg0, s32 arg1, f32 *arg2);
 
 extern UnkStructA_40 *D_800A7F08[8];
 

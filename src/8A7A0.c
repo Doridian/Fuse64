@@ -1298,7 +1298,7 @@ void func_80275C7C(s16 arg0, UnkStructA *arg1, s16 arg2) {
     neg = -1;
     id = e->unk0;
     for (i = 0; i < 8; i = (s16) (i + 1)) {
-        p = (s16 *) ((u8 *) row + i * 2);
+        p = (s16 *) ((u8 *) row + i * 2); /* fake: &row[i] does not match */
         cur = *p;
         if (id == cur && arg2 == e->unk74) {
             return;

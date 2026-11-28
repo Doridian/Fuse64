@@ -413,7 +413,7 @@ void func_ovl14_01_80045474(void);
 void func_ovl14_01_800455AC(void);
 void func_ovl14_01_800457F0(void);
 void func_ovl14_01_80045D7C(void);
-void func_ovl14_01_80045FA0(s32 arg0);
+void func_ovl14_01_80045FA0(PORT_IP(s32) arg0);
 void func_ovl14_01_80045FD8(void);
 void func_ovl14_01_80046004(s32 arg0);
 void func_ovl14_01_8004654C(void);
@@ -443,7 +443,7 @@ void func_ovl14_01_8004882C(void);
 void func_ovl14_01_800488B0(void);
 void func_ovl14_01_80048ABC(UnkStructA **arg0, Step3C *arg1);
 void func_ovl14_01_80048CE8(Vec3f *arg0, s32 arg1);
-s32 func_ovl14_01_80048D48(s32 arg0);
+PORT_IP(s32) func_ovl14_01_80048D48(PORT_IP(s32) arg0);
 void func_ovl14_01_80048DE8(s32 arg0);
 void func_ovl14_01_80049368(s32 arg0);
 void func_ovl14_01_800494C8(void);
@@ -1497,7 +1497,7 @@ void func_ovl14_01_80048DE8(s32 arg0) {
     func_ovl14_01_8004697C();
 }
 
-s32 func_ovl14_01_80048D48(s32 arg0) {
+PORT_IP(s32) func_ovl14_01_80048D48(PORT_IP(s32) arg0) {
     if ((D_ovl14_01_8004D54C == 0) && (D_ovl14_01_8004D550 == 0)) {
         return 0;
     }
@@ -2518,7 +2518,7 @@ void func_ovl14_01_80045FD8(void) {
     D_ovl14_01_8004D5F8 = NULL;
 }
 
-void func_ovl14_01_80045FA0(s32 arg0) {
+void func_ovl14_01_80045FA0(PORT_IP(s32) arg0) {
     func_ovl14_01_8004C9E8(func_ovl14_01_80045474, (void *) arg0, 0, 0, 0x110);
 }
 
@@ -3181,7 +3181,7 @@ void func_ovl14_01_80043CC0(UnkStructA *arg0, s32 arg1, s32 arg2, f32 arg3, f32 
 
 void func_ovl14_01_80043B20(void) {
     s32 n;
-    s32 arg;
+    PORT_IP(s32) arg; /* the task's argument */
 
     arg = 0;
     n = 0x8000;

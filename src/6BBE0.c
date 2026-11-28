@@ -2931,7 +2931,7 @@ loop_658:
                 }
             } else {
 block_697:
-                if (*(u32 *) &var_fp->unk4 == 0x21) { /* (unk4 read unsigned: an s32 read here is merged with the others) */
+                if (*(u32 *) &var_fp->unk4 == 0x21) { /* fake: unk4 read unsigned (an s32 read here, cast or not, is merged with the others) */
                     if (func_80252724(var_fp) != 0) {
                         var_fp->unk4 = 0x24;
                     }
@@ -3492,7 +3492,7 @@ static void func_80254EC4(UnkStruct_800BCFE8 *arg0) {
 
 static s32 func_80254E20(UnkStruct_800BCFE8 *arg0, s32 arg2, s32 arg1) {
     s32 t1;
-    PORT_IP(s32) t2;
+    Ent88 *t2;
     f32 sp24;
     s32 n;
     UnkStructA *temp_v0;
@@ -3502,8 +3502,8 @@ static s32 func_80254E20(UnkStruct_800BCFE8 *arg0, s32 arg2, s32 arg1) {
         if (t1 == 0) {
             temp_v0 = func_8022FA88(arg0->unk18, 2, &sp24);
             if (temp_v0 != NULL) {
-                t2 = PORT_INT(func_802703B4((PORT_RET(s32, void *)) temp_v0));
-                n = ((s16) ((Ent88 *) t2)->unk66 >> 1) + arg2;
+                t2 = func_802703B4(temp_v0);
+                n = ((s16) t2->unk66 >> 1) + arg2;
                 if (sp24 <= n * 100.0f) {
                     arg0->unk8 = arg0->unk4;
                     arg0->unk4 = arg1;
@@ -3716,7 +3716,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
                 arg0->unk7C = (f32) D_802ACFB8;
                 target = func_80252CB4(arg0->unk18, &dist);
                 if (target != NULL) {
-                entry = (void *)(func_802703B4((PORT_RET(s32, void *)) target));
+                entry = func_802703B4(target);
                 if (entry == NULL) {
                     range = 3;
                 } else {
@@ -3785,7 +3785,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
                 arg0->unk7C = (f32) D_802ACFB8;
                 target = func_80252CB4(arg0->unk18, &dist);
                 if (target != NULL) {
-                entry = (void *)(func_802703B4((PORT_RET(s32, void *)) target));
+                entry = func_802703B4(target);
                 if (entry == NULL) {
                     range = 3;
                 } else {
@@ -4065,7 +4065,7 @@ static void func_802530A8(UnkStruct_800BCFE8 *arg0) {
             break;
         case 0xF0:
             if (func_80251EE0((f32 *) &arg0->unk20) != 0) {
-                if ((*(u32 *) &arg0->unk4 & 0xF) != 5 /* (as in func_802553D4) */) {
+                if ((*(u32 *) &arg0->unk4 & 0xF) != 5) { /* fake: unsigned, as in func_802553D4 */
                     v = func_80251A24(1, (f32 *) &arg0->unk20, arg0->unk74);
                     if ((tile & 0x60) || (v != 0)) {
                         func_80251E5C(arg0);

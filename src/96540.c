@@ -55,7 +55,7 @@ typedef struct {
 UnkStruct_8023A834 *func_8023A834(void);
 
 extern SaveSlot96540 D_80063000[];
-extern OSMesgQueue *D_800BCDE4;
+PORT_FIXED OSMesgQueue *D_800BCDE4;
 
 /* .data */
 #if VERSION_JP

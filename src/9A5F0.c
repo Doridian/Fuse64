@@ -72,7 +72,7 @@ static void func_80281270(u8 *, u8 *);
 void func_80281464(s32 arg0, f32 arg1, f32 arg2);
 void func_8028155C(void);
 
-extern UnkStruct_800BCAF0 D_800BCAF0[27];
+PORT_FIXED UnkStruct_800BCAF0 D_800BCAF0[27];
 extern s32 D_802AC5CC;
 
 #if !VERSION_JP

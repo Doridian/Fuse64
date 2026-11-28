@@ -81,6 +81,23 @@ extern uintptr_t port_v0;
 #endif
 
 /*
+ * PORT_FIXED: the declaration of a variable the N64 has at a fixed address
+ * (undefined_syms_auto.txt: the work area from 0x80063000, the archive's
+ * buffers, the framebuffers...), in the file that owns it.  IDO's C only
+ * declares those (extern).  In the port's default layout (docs/PORT.md,
+ * "The default layout") that declaration is the variable's definition,
+ * an ordinary global of its C type (16-aligned, as x86-64's ABI has an
+ * array of 16 bytes or more, which a unit that declares one as such takes
+ * for granted); the other files declare it extern.  The N64 and scattered
+ * layouts place it themselves (gen/regions.c, gen/scatter.c): extern there.
+ */
+#if defined(TARGET_PC) && !defined(PORT_LAYOUT_N64) && !defined(PORT_SCATTER_LAYOUT)
+#define PORT_FIXED __attribute__((aligned(16)))
+#else
+#define PORT_FIXED extern
+#endif
+
+/*
  * &a[i], where i runs on from the array a into b, its neighbour in the N64's
  * data (the port's variables are wherever the linker puts them).  For IDO
  * it is &a[i] as it is.

@@ -319,13 +319,12 @@ otherwise reads of the extract (`asm/`, `assets/code.bin`, the N64 link's
 map), and none of the ROM's bytes; nothing in it depends on the target or
 the compiler:
 
-- `asm_data.json`: asm2c.py's reading of `asm/data` (empty now) and of
-  main_code's microcode (src/ucode/: five labels of bytes), the labels,
-  their directives and their symbolic words, with no datum. The asm data is
-  zeros in the C in every build, and a table in `asm_data_fill.c`
-  (`port_asmfill`: each run's place, where in the code image it comes from
-  and how it is laid out, bytes, halfwords, words or a word in a pointer's
-  slot) fills it from the player's ROM ("The ROM's data"), checked by an
+- `asm_data.json`: asm2c.py's reading of main_code's microcode
+  (src/ucode/: five labels of bytes), the labels, their places and sizes,
+  with no datum (the format is the one from when `asm/data` was read). The
+  microcode is zeros in the C in every build, and a table in
+  `asm_data_fill.c` (`port_asmfill`: each run's place and where in the
+  code image it comes from) fills it from the player's ROM ("The ROM's data"), checked by an
   FNV-1a checksum of the values for each pointer size (two 64-bit sums of
   about 25 KB each: they tell this ROM from another and say nothing of a
   value).
@@ -1519,14 +1518,14 @@ the port's SDK headers (`port/include/sdk`: DozerEncore's, with
 F3DEX's macros added) and `-include port_game.h`; gmalloc as the Makefile
 does; and four generated files:
 
-- `asm_data.c` (port/tools/asm2c.py): main_code's data that is still asm,
-  each label a struct of its own ("The default layout"; with
-  `-DPORT_LAYOUT=n64` each file one packed struct at its N64 offsets, each
-  label an alias).
+- `asm_data.c` (port/tools/asm2c.py): main_code's microcode, the only
+  data that isn't C, each of its five labels an array of bytes ("The data
+  still asm").
 - `zerojump.c` (gen_zerojump.py): every ZeroJump stub as a C function that
   calls its target ("ZeroJump").
-- `regions.c` (gen_regions.py): the fixed addresses, each an array of its
-  own ("Memory", "The default layout").
+- `regions.c` (gen_regions.py): the fixed addresses the game's C doesn't
+  define itself, each an object of its own, and the table of all of them
+  ("Memory", "The default layout").
 - `overlays.c` (gen_overlays.py): the overlays' table.
 
 The game's C is compiled through `tools/cdata.py`, which takes the ROM's
@@ -1642,13 +1641,14 @@ overlays' copies (port_reset_init, port_overlay_init) are taken after
 the fill. A build with `PORT_ROM_FREE=OFF` compiles the C as it is and
 has empty C tables.
 
-**The asm data's fill.** `asm_data.c` has none of the asm data's values:
-asm2c.py makes it zeros and writes `asm_data_fill.c`, a table
-(`port_asmfill`) of where each run of values goes, where in the code image
-it comes from and how (bytes, big-endian halfwords or words, or a word in
-a pointer's slot), with the image's size and an FNV-1a checksum of the
-values (about 25 KB of them: it tells this version's ROM from any other,
-and says nothing of any one value). `host_rom_fill_check` (the ROM
+**The microcode's fill.** `asm_data.c` has none of the microcode's bytes
+(the asm data's, when main_code's data was still asm): asm2c.py makes
+them zeros and writes `asm_data_fill.c`, a table (`port_asmfill`) of where
+each run of bytes goes and where in the code image it comes from (romfill.c
+also takes big-endian halfwords or words, or a word in a pointer's slot,
+which the asm data had), with the image's size and an FNV-1a checksum of
+the bytes (about 12 KB of them: it tells this version's ROM from any
+other, and says nothing of any one value). `host_rom_fill_check` (the ROM
 finder) checks that checksum alone, writing nothing.
 
 **The check.** After every link of a build from the extract,
@@ -1866,7 +1866,7 @@ a global `regions.c` defines once (`uint8_t NAME[size]`, 16-aligned, 4 KB
 for 4 KB or more) and the game's C declares with its type, used directly:
 gen_inner.py's macros are left for the names inside another object (110
 fewer: 146 in us, i386), the asm data's labels and the other layouts.
-The definition is bytes, not the C type: most of the types are a `.c`
+The definition was bytes then ("Their C types", below): most of the types are a `.c`
 file's own (530C0.c's `UnkStruct_802AB200`, 87190.c's
 `UnkStruct_800A7F30`), which no
 other unit can name; what the type gives a definition, its size and
@@ -1919,6 +1919,55 @@ the references, and 4908M (`test.py tas`) part 0's 317 and part 1's
 73,577 frames are the emulator's, the digest's hashes and the save the
 reference's.
 
+**Their C types** (us, 2026-11-28). The definitions were bytes; now each
+fixed-address object is defined with its C type, in the file that owns it,
+by the declaration that IDO's C has there: `PORT_FIXED` (include/common.h)
+is `extern` for IDO and in the N64 and scattered layouts, and the
+definition (16-aligned, as the byte arrays were) in the default layout, so
+the ROM is the same and so are the lines. 100 of the 109 (us) are the game
+C's now, e.g. 87190.c's `PORT_FIXED UnkStruct_800A7F30 D_800A7F30[100];`,
+412F0.c's framebuffers `u16 D_80100000[2][320 * 240]`, 86680.c's audio
+heap; each was the declaration whose type has the object's size on both
+hosts (a structure's before bytes), three of them sized where the C had
+`T x[]` (48600.c's `D_800A3F00[PORT_SIZE(128)]`, 5E090.c's
+`D_800AED78[PORT_SIZE(10)]`, 87D80.c's `D_800B15D8[PORT_SIZE(6)]`).
+gen_regions.py takes decls.py's `def` for them: `regions.c` declares them
+(the table of objects, the work area's clear by their sizes) and defines
+only the rest, typed where a header has the type (`DEFS`): ent.h's
+`Rec926 D_8008E658[48]` and `Ent88 D_8008F438[22]`, structs.h's
+`Port_800BCFE8 D_800BCFE8[4]`, 6BBE0.c's thread, its message queue and
+its message (`OSThread`, `OSMesgQueue`, `OSMesg[1]`: the C declares them as
+bytes, as the ones before), the depth buffer `u16 D_200000[240][320]`; and
+as bytes the exception vectors' 0x400 (`D_80000000`) and the sbrk arena
+(`D_80300000`, gmalloc's heap: `PORT_SBRK_SIZE`), which are bytes. A
+`_Static_assert` checks each typed one's size. Three objects are smaller
+than they were: `D_8008F3D8` is 4ED50.c's `Vec3f` (12 bytes; 6BBE0.c's
+`u8[]` had made it its room, 16), `D_800B15D8` six rows of cells (0x4938;
+its room is 0x4948), `D_800A7F28` a pointer (decls.py had no size for a
+`void *`). The names inside another object (144 in us) are no symbols any
+more: an alias can't name a place in another unit's object, and the
+game's C, compiled, used one alone, 6BBE0.c's thread's stack top
+`D_800BEA58`, which the port's `osCreateThread` doesn't take (a host
+thread has its own stack: `PORT_HOST(D_800BEA58, NULL)`); 108 of them no
+C declares (the original's asm named them), and the C that declares the
+rest reaches each as its object's member or element (`#ifdef TARGET_PC`,
+e.g. 6BBE0.c's `D_800AEF94` is `D_800AEDF0[2].unk14`). `regions.c` lists
+them (`/* inner: NAME OBJECT OFFSET */`), gen_inner.py makes no pointer in
+this layout, and a use of one would fail to link. The objects from 0x80100400 on
+that the game's C defines are in the soft reset's sections, which the
+reset puts back as at startup; the N64 keeps that memory over the NMI, so
+reset.c saves them before and puts them back after (`keep_save`,
+`keep_restore`).
+
+Checked: the ROM's sha1 (us, eu, jp); test.py's legal, menus, battle,
+story, warp-stage and warp-boss give the references on i386 and x86-64;
+an ASan and UBSan build (x86-64) legal and battle with no report, and its
+post-link check passes; `-DPORT_LAYOUT=n64` legal; menus with
+`PORT_RESET=1500` gives the N64 layout's pictures retrace for retrace
+(the reset at 1504); the scattered check builds (seeds 1-3) legal and
+battle with an empty `PORT_SCATTER_OUT`; proto_check.py, host_check.py
+(compile, layout, decls, link, zerojump) and structs.py as before.
+
 ### The scattered layout
 
 The N64 layout (`-DPORT_LAYOUT=n64`, the default until 2026-11-27) keeps
@@ -1936,8 +1985,8 @@ DozerEncore, is a port that doesn't depend on that. The scattered builds
 check it (64-bit Linux, clang and lld, off by default):
 
 - `-DPORT_SCATTER=SEED` (`port/tools/gen_scatter.py`): every
-  fixed-address name and every asm data label is an object of its own in
-  `port_scatter_arena`, in an order the seed shuffles. Before each object
+  fixed-address name (and, while main_code's data was asm, every asm data
+  label) is an object of its own in `port_scatter_arena`, in an order the seed shuffles. Before each object
   goes padding of 16 to 2048 bytes, plus the size of the object before it
   up to 16 KB, so an index the N64 had room for lands in padding. Each
   object keeps its offset modulo 16 (4 KB for objects of 4 KB or more).
@@ -1953,10 +2002,10 @@ check it (64-bit Linux, clang and lld, off by default):
     RDRAM, is its room (asm2c.py's `SIZES`).
   - A name inside an object (a member's or an element's own name, a
     label inside a typed table) stays an alias inside it.
-  - At startup each asm `.data` label's bytes are copied from its file's
-    struct (`port_scatter_copy`, after the ROM's data is filled in: "The
-    ROM's data"), and a constructor fills the padding, and all of
-    `port_rdram` (which nothing should reach any more), with 0xA5.
+  - At startup a constructor fills the padding, and all of `port_rdram`
+    (which nothing should reach any more), with 0xA5. (While there was asm
+    data, each `.data` label's bytes were copied from its file's struct
+    after the ROM's fill: `port_scatter_copy`, gone with the asm data.)
   - The C globals (the game's, the overlays', the host's) are shuffled
     by lld (`-fdata-sections`, `--shuffle-sections` with the same seed;
     an overlay's variables within its own section). Each overlay `.bss`
@@ -3424,13 +3473,17 @@ port's exact against. What differs, and the port now does as 2.0I:
   seeds it with the initialized variables' types from the build's DWARF,
   so a table defined as u16s and read as bytes is reported too;
   `widthcheck.py report` symbolizes the runs' reports.
-- **Names inside another name's object** (`port/tools/gen_inner.py`): the
-  fixed-address names (aliases into `port_rdram`) and the asm data's
-  labels are separate symbols to a host compiler, which takes two
-  symbols for two objects and may keep one's value in a register across a
-  store through the other. On the N64 they are one memory (`D_800AEE14` is
-  `D_800AEDF0[0].unk24`). So in the game's C each is `(*port_p_NAME)`, a
-  pointer the compiler can't see through (but the two whose address a
+- **Names inside another name's object** (`port/tools/gen_inner.py`): a
+  fixed-address name inside another one's object (a member's or an
+  element's own name, an end) would be a separate symbol to a host
+  compiler, which takes two symbols for two objects and may keep one's
+  value in a register across a store through the other. On the N64 they
+  are one memory (`D_800AEE14` is `D_800AEDF0[0].unk24`). In the default
+  layout such a name is no symbol: the game's C reaches it as its object's
+  member or element (`#ifdef TARGET_PC`), and a use of the name itself
+  fails to link. In the N64 and scattered layouts every fixed-address name
+  is an alias into their arenas, and in the game's C `(*port_p_NAME)`, a
+  pointer the compiler can't see through (but those whose address a
   static initializer takes).
 - **`port/tools/v0check.py VERSION BUILD`** lists every function defined
   `void` whose value a caller uses (directly or through a ZeroJump stub),
@@ -3649,22 +3702,18 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     rest of each room is behind its progress (switches, doors, the
     bosses' later phases), which a fixed walk doesn't reach.
   - The default build itself ("The default layout", 2026-11-27): each
-    fixed-address name and each asm data label is an object of its own
-    and there is no `port_rdram` (the N64's layout is
-    `-DPORT_LAYOUT=n64`); since 2026-11-28 each fixed-address name that
-    is an object is an ordinary global of its declared size, used
-    directly by the game's C, so an ASan build has a redzone after each
-    ("Ordinary globals, declared sizes"). Left before it is
+    fixed-address name is an object of its own and there is no
+    `port_rdram` (the N64's layout is `-DPORT_LAYOUT=n64`); since
+    2026-11-28 each one is an ordinary global of its C type, defined by
+    the game's C file that owns it (`PORT_FIXED`) or by `regions.c` with a
+    header's type, used directly by the game's C, so an ASan build has a
+    redzone after each ("Ordinary globals, declared sizes", "Their C
+    types"), and the only data that isn't C, main_code's microcode, is
+    five arrays of bytes ("The data still asm"). Left before it is
     DozerEncore's ordinary C program:
-    - The definitions are bytes (`regions.c`), not the C type, which is
-      often a `.c` file's own: a definition with its type would be in
-      the file that declares it (`#ifdef TARGET_PC`, with the N64 and
-      scattered layouts' aliases apart), or the types in headers.
-    - The names inside another object (an element's or a member's own
-      name, an end) are still gen_inner.py's pointers, and so are the
-      asm data's labels, each with the N64's room up to the next label.
-    - The asm data as C: each label's initializer from the ROM (the
-      fill) is a C definition of its type, and asm2c.py goes.
+    - (The names inside another object, an element's or a member's own
+      name, an end, are no symbols in it since 2026-11-28: the C reaches
+      each as its object's member or element.)
     - The image (the N64 layout's offsets) stays as the numbering of what
       the references, the audio microcode's DRAM and the dumps name by
       number; the default build was checked on Linux i386 and x86-64,
@@ -3673,10 +3722,11 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
       gfx_ref.py's and gl_cmp.py's comparisons (2026-11-28: gfx_ref's 20
       screens on i386, gl_cmp's legal and menus on x86-64); eu and macOS
       not yet.
-    - The scattered check build's post-link `rom_free_check.py` finds
-      72 bytes of the ROM in its shuffled `.rodata` (seed 1): a
-      coincidence of order, but the check builds need `-DPORT_ROM_FREE=OFF`
-      until it learns to ignore it or the shuffle avoids it.
+    - (The scattered check build's post-link `rom_free_check.py` found
+      72 bytes of the ROM in its shuffled `.rodata`, and the ASan build's
+      56: gfx.c's F3DEX name in two strings, side by side there. gfx.c
+      compares the name's FNV-1a now, and both builds pass the check with
+      `PORT_ROM_FREE` on, 2026-11-28.)
 - **Packages** (an AppImage, the `.exe` with SDL, a macOS app; Blast
   Corps' "Packages") and a hosted page: after 64-bit, with SDL in the
   Windows cross build. Their first step is done: the executable and the
@@ -3861,8 +3911,13 @@ strings are in its source (src/zerojump.s), and main_code's microcode is
 objects of its own (src/ucode/: rspboot, F3DEX.NoN's text and 0x800 bytes
 of data, aspMain's text and data, the bytes in assets/ucode/). asm2c.py
 reads those five labels alone (`ucode_parts()`: their places from
-bm64.<v>.yaml, each an array of bytes the fill takes from the ROM), and
-its TYPES, SIZES and ENDS are empty.
+bm64.<v>.yaml) and, since the same day, is that alone: each label an
+ordinary global, `uint8_t D_8029D250[0xD0]`, which the fill gives the
+ROM's bytes, and their table (`port_asm_objs`); the asm data's typed
+structs, aliases, pointer words, `TYPES`, `ENDS` and `SIZES` are gone, and
+so are the scattered layout's copy of the asm `.data` (`port_scatter_copy`)
+and gen_inner.py's pointers for the labels. The snapshot's
+`asm_data.json` and the fill's checksum are what they were.
 
 A generator like DozerEncore's `port/tools/asm2c.py` (the extracted asm as
 typed C at build time) covers it if it types each label from the C's

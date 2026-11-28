@@ -71,7 +71,7 @@
 #endif
 
 #ifdef TARGET_PC
-extern UnkStruct_800B5F20 D_800B5F20[6];
+PORT_FIXED UnkStruct_800B5F20 D_800B5F20[6];
 
 /* A cell past D_800B15D8's 0x4948 bytes: Blue Resort's 58:19 fills a box
  * on layer 6 of a map with six (func_8026DA2C through the overlay's
@@ -140,7 +140,7 @@ extern u8 D_800AEE0A[];
 extern s32 D_800AEE0C;
 extern u8 D_800AEE0E[];
 extern s32 D_800AEE10;
-extern UnkStruct_800B15D8 D_800B15D8[];
+PORT_FIXED UnkStruct_800B15D8 D_800B15D8[PORT_SIZE(6)];
 extern s16 D_802A14F0;
 extern u8 D_802A5578[];
 extern s32 D_802AC5D0;

@@ -41,7 +41,7 @@ PORT_RET(s32, u8) func_8026DC74(s32);
  * loop counts in v0 instead of v1. */
 s32 func_8028A7CC(s32, f32 *, PORT_IP(s32));
 
-extern UnkStruct_80090440 D_80090440[50];
+PORT_FIXED UnkStruct_80090440 D_80090440[50];
 #ifdef TARGET_PC
 #undef D_80090468
 #define D_80090468 (D_80090440[1]) /* the sentinel (its own name on the N64) */

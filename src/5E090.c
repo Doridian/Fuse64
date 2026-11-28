@@ -19,7 +19,7 @@ typedef struct {
 } UnkStruct_800AED78; /* size 0xC */
 
 
-extern UnkStruct_800AED78 D_800AED78[];
+PORT_FIXED UnkStruct_800AED78 D_800AED78[PORT_SIZE(10)];
 extern UnkStruct_800B15D8 D_800B15D8[];
 void func_80243A50(s32 arg0, f32 arg1, f32 arg2, f32 arg3, s32 arg4, s16 arg5);
 void func_80243BA8(s32 arg0);

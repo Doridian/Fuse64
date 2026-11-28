@@ -23,8 +23,8 @@ void func_802922A4(s32 arg0);
 void func_802922C4(s32 arg0);
 s32 func_80292418(UnkModel *arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, f32 arg5);
 
-extern UnkStruct_80090080 D_80090080[64];
-extern UnkStruct_80090380 D_80090380[16];
+PORT_FIXED UnkStruct_80090080 D_80090080[64];
+PORT_FIXED UnkStruct_80090380 D_80090380[16];
 
 void *D_802A1D70[] = {
     func_80292418, func_802922A4, func_802923CC, func_8029279C, func_802922C4, func_802926EC, NULL,

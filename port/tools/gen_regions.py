@@ -69,6 +69,17 @@ TYPES = {"D_800A3F00": ("src/48600.c", "UnkStructA[128]"), "D_800BCFE8": ("src/6
 PHYS = {"D_200000": 0x25800}
 # the size of a name no declaration sizes
 SIZES = dict(PHYS)
+# The default layout's objects that the game's C doesn't define (below:
+# objects_layout): defined here with a type of a header's, (header, type,
+# dimensions), where the C declares them as bytes or as one word of them
+# (TYPES's: the type of the file that has the object's type).
+DEFS = {"D_8008E658": ("ent.h", "Rec926", "[48]"), "D_8008F438": ("ent.h", "Ent88", "[22]"),
+        "D_800BCFE8": ("structs.h", "Port_800BCFE8", "[4]"),
+        # 6BBE0.c's thread, its message queue and its message
+        "D_800BE848": ("ultra64.h", "OSMesgQueue", ""), "D_800BE860": ("ultra64.h", "OSMesg", "[1]"),
+        "D_800BE868": ("ultra64.h", "OSThread", ""),
+        # the depth buffer, 320x240 16-bit
+        "D_200000": ("ultra64.h", "u16", "[240][320]")}
 # the exception vectors and libultra's boot words (osTvType at 0x80000300),
 # up to boot_code's entry at 0x80000400 (only F3DEX's data has the number)
 SIZES["D_80000000"] = 0x400
@@ -77,26 +88,43 @@ SIZES["D_80000000"] = 0x400
 def objects_layout(places, own, lp64, full):
     """The default layout (docs/PORT.md, "The default layout"): each name
     the C declares, and that isn't inside another (by the one before's
-    declared size), is a global of its own, defined here (an array of
-    bytes, 16-aligned, 4 KB for 4 KB or more) and declared by the game's C
-    with its type, so that the compiler sees an ordinary global (gen_inner.py
-    makes pointers only for the names inside another).  Its size is its
-    declared size (decls.py's, of the host's pointer size; TYPES's where the
-    declarations disagree); where no declaration has one, or one is
-    `T x[]`, its room up to the next such name (the scattered layout's
-    rule); SIZES's; the sbrk arena PORT_SBRK_SIZE.  A name the C doesn't
-    declare (only the asm data's words or nothing name it) is an alias
-    inside the one before, and an end (ENDS, END_MARKERS) one past the
-    end of the one before, as the C's &x[N] is.  port_region_objs lists
+    declared size), is a global of its own of its C type, so that the
+    compiler sees an ordinary global.  The game's C defines most of them, each in
+    the file that owns it (common.h's PORT_FIXED: decls.py's "def"); the
+    rest are defined here, with DEFS's type, else as an array of bytes
+    (16-aligned, as PORT_FIXED's are).  Its size is its definition's;
+    where the C doesn't define it its declared size (decls.py's, of the
+    host's pointer size; TYPES's where the declarations disagree); where no
+    declaration has one, or one is `T x[]`, its room up to the next such
+    name (the scattered layout's rule); SIZES's; the sbrk arena
+    PORT_SBRK_SIZE.  A name the C doesn't
+    declare (nothing names it, or only the original's asm did), or inside
+    the one before by that one's size (a member's or an element's own
+    name), and an end (ENDS, END_MARKERS: one past the end of the one
+    before, as the C's &x[N] is) is no symbol: OUT lists them (`inner`),
+    and the game's C reaches each as its object's member or element.  port_region_objs lists
     them for port/src/memory.c: each one's place, size, N64 address and
     offset in the N64 layout's port_rdram (the image the RDRAM dumps and
     the references are made of; none for an object outside it).
     FULL: decls.py's declarations (the sizes, of the host's pointer size)."""
     o = ["", "/* the default layout: each name an object of its own */",
          "typedef struct { uint8_t *p; uint32_t size, n64, img; } PortObj;"]
+    o += ["#include \"%s\"" % h for h in sorted({d[0] for d in DEFS.values()})]
     if full is None:
         sys.exit("gen_regions.py: the default layout needs decls.py's sizes (--decls or --sizes)")
     sk = "s64" if lp64 else "s32"
+
+    def cdef(n):
+        """the game's C's definition of n (PORT_FIXED), or None"""
+        ds = [d for d in full["names"].get(n, []) if d["kind"] == "var" and d["def"] and not d["static"]
+              and d["file"].startswith("src/")]
+        if len(ds) > 1:
+            sys.exit("gen_regions.py: %s is defined by %s" % (n, ", ".join(d["file"] for d in ds)))
+        if ds and n in DEFS:
+            sys.exit("gen_regions.py: %s is defined by %s and DEFS" % (n, ds[0]["file"]))
+        if ds and not ds[0].get(sk):
+            sys.exit("gen_regions.py: %s (%s's) has no size" % (n, ds[0]["file"]))
+        return ds[0] if ds else None
 
     def declared(n):
         vs = [d for d in full["names"].get(n, []) if d["kind"] == "var"]
@@ -123,7 +151,10 @@ def objects_layout(places, own, lp64, full):
             room = top[i + 1][3] - hoff
         elif n != "D_80300000":
             sys.exit("gen_regions.py: %s, the last name, has no size" % n)
-        if n == "D_80300000":
+        c = cdef(n)
+        if c:
+            size = c[sk]
+        elif n == "D_80300000":
             size = room = 0x200000 if lp64 else 0x100000      # port_game.h's PORT_SBRK_SIZE
         elif n in SIZES:
             size = min(room, SIZES[n])
@@ -137,13 +168,19 @@ def objects_layout(places, own, lp64, full):
             # (the exception vectors and libultra's boot words end at
             # boot_code's entry: SIZES's D_80000000)
             size = min(size, 0x80000400 - a)
-        # (16-aligned, as x86-64's ABI has an array of 16 bytes or more,
-        # which the compiler takes for granted; 4 KB for 4 KB or more)
-        al = 0x1000 if size >= 0x1000 else 16
-        o.append("uint8_t %s[0x%X] __attribute__((aligned(0x%X)));%s" % (
-            n, size, al, " /* the N64's room 0x%X */" % room if room != size else ""))
+        rc = " /* the N64's room 0x%X */" % room if room != size else ""
+        if c:
+            o.append("extern uint8_t %s[]; /* %s's %s, 0x%X bytes */%s" % (n, c["file"], c["type"], size, rc))
+        elif n in DEFS:
+            # (16-aligned, as x86-64's ABI has an array of 16 bytes or more,
+            # which the compiler takes for granted in a unit that declares one)
+            h, t, dims = DEFS[n]
+            o.append("%s %s%s __attribute__((aligned(16)));%s" % (t, n, dims, rc))
+            o.append("_Static_assert(sizeof %s == 0x%X, \"%s: its declared size\");" % (n, size, n))
+        else:
+            o.append("uint8_t %s[0x%X] __attribute__((aligned(16)));%s" % (n, size, rc))
         store[n] = (n, hoff, size)
-        table.append("    { %s, 0x%X, 0x%X, 0x%X }," % (n, size, a, hoff))
+        table.append("    { (uint8_t *)%s%s, 0x%X, 0x%X, 0x%X }," % ("&" if n in DEFS else "", n, size, a, hoff))
     for n, a, base, hoff, inside in places:
         while inside in inner:
             inside = inner[inside]
@@ -156,17 +193,24 @@ def objects_layout(places, own, lp64, full):
                 d = csize
             elif d >= csize:
                 sys.exit("gen_regions.py: %s is past %s's 0x%X bytes" % (n, sym, csize))
-            o.append("__asm__(\".globl \" PORT_ULP \"%s\\n.set \" PORT_ULP \"%s, \" PORT_ULP \"%s + 0x%X\\n\");"
-                     % (n, n, sym, d))
+            # (no symbol: the game's C reaches it as its object's member or
+            # element, and an alias couldn't name a place in another unit's
+            # object, the game's C's; listed for the reader)
+            o.append("/* inner: %s %s 0x%X */" % (n, sym, d))
         elif base != "port_rdram" and inside is None:
             # (an object of its own in either layout, outside port_rdram:
             # where pointers are 8 bytes, a name past the work area that
             # grew; gen_regions.py's main)
-            o.append("uint8_t %s[0x%X] __attribute__((aligned(16)));" % (n, own[base]))
+            c = cdef(n)
+            if c:
+                if c[sk] != own[base]:
+                    sys.exit("gen_regions.py: %s is 0x%X bytes, %s's 0x%X" % (n, own[base], c["file"], c[sk]))
+                o.append("extern uint8_t %s[]; /* %s's %s, 0x%X bytes */" % (n, c["file"], c["type"], c[sk]))
+            else:
+                o.append("uint8_t %s[0x%X] __attribute__((aligned(16)));" % (n, own[base]))
             table.append("    { %s, 0x%X, 0x%X, 0xFFFFFFFF }," % (n, own[base], a))
         elif base != "port_rdram":
-            o.append("__asm__(\".globl \" PORT_ULP \"%s\\n.set \" PORT_ULP \"%s, \" PORT_ULP \"%s + 0x%X\\n\");"
-                     % (n, n, inside, hoff))
+            o.append("/* inner: %s %s 0x%X */" % (n, inside, hoff))
     o.append("const PortObj port_region_objs[] = {")
     o += table
     o.append("};")
@@ -176,7 +220,7 @@ def objects_layout(places, own, lp64, full):
     o.append("void port_clear_work_area(void) {")
     for n, a, base, hoff, _, _ in top:
         if 0x80063000 <= a < 0x800BEA60:
-            o.append("    __builtin_memset(%s, 0, sizeof %s);" % (n, n))
+            o.append("    __builtin_memset(%s%s, 0, 0x%X);" % ("&" if n in DEFS else "", n, store[n][2]))
     o.append("}")
     return o
 

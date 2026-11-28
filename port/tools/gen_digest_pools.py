@@ -2,13 +2,13 @@
 """The gameplay digest's pools as the host lays them out (docs/PORT.md,
 "The object pools").
 
-  gen_digest_pools.py OUT.c [--decls DECLS.json REGIONS.json ASM_DATA.json]
+  gen_digest_pools.py OUT.c [--decls DECLS.json REGIONS.json]
 
 port/host/digest.c's POOL table names each pool's array, its entries and
 the N64's stride, and its specs give the fields at their N64 offsets.
 Where pointers are 4 bytes the host's layout is the N64's, and OUT.c says
 so (no maps).  Where they are 8 (--decls: decls.py's JSON, and gen_regions.py's
-and asm2c.py's objects, which say which type each array was laid out by),
+objects, which say which type each array was laid out by),
 OUT.c has, for each pool and for D_800AEDF0 (the `e` a pointer may point
 into): the host's stride, the host offset of each N64 offset (0xFFFF
 inside a pointer), the N64 offset of each host offset (for a pointer into
@@ -39,8 +39,8 @@ def pools():
     return out + [("e", "D_800AEDF0", 5, 0xC8)]
 
 
-# pools the game's C defines (no asm2c or gen_regions object says their
-# type): the array's type, as asm2c.py's TYPES names one
+# pools the game's C defines (no gen_regions object says their type): the
+# array's type, FILE:TYPE
 C_POOLS = {
     "D_802AFCE8": ("src/8A7A0.c", "Slot30[5]"),    # 8A7A0.c's .bss: SLOTS
 }
@@ -53,7 +53,7 @@ def maps(lay, objs, key, sym, n, stride):
         if o is not None and o.get("size") not in (None, o.get("n64size")):
             sys.exit("%s (%s): laid out by no type, but %s bytes, not %s" % (sym, key, o["size"], o["n64size"]))
         return None
-    f, t = o.get("cfile", o["file"]), o["type"]      # (asm2c.py's: the C file the type is from)
+    f, t = o.get("cfile", o["file"]), o["type"]      # (C_POOLS's: the C file the type is from)
     m = re.match(r"^(.*?)\s*\[(\d+)\]$", t)
     if not m or int(m.group(2)) < n:
         sys.exit("%s (%s): its type %s isn't an array of %d" % (sym, key, t, n))
@@ -81,7 +81,7 @@ def table(name, vals):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("out")
-    p.add_argument("--decls", nargs=3, metavar=("DECLS", "REGIONS", "ASM_DATA"))
+    p.add_argument("--decls", nargs=2, metavar=("DECLS", "REGIONS"))
     a = p.parse_args()
     lay, objs = None, {}
     if a.decls:

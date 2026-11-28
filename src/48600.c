@@ -183,11 +183,11 @@ f32 func_8029CB40(f32);
 void guMtxIdentF(f32 mf[4][4]);
 f32 sqrtf(f32);
 
-extern UnkStructA D_800A3F00[];
-extern f32 D_800A7F00;
-extern s32 D_800A7F04;
+PORT_FIXED UnkStructA D_800A3F00[PORT_SIZE(128)];
+PORT_FIXED f32 D_800A7F00;
+PORT_FIXED s32 D_800A7F04;
 extern UnkStructA_40 *D_800A7F08[8];
-extern void *D_800A7F28;
+PORT_FIXED void *D_800A7F28;
 
 /* The .bss: func_80230604's statics, then these in address order (the
  * header has how the other statics fall among them). */

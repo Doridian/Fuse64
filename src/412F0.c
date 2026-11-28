@@ -44,10 +44,10 @@ PORT_RET(void, s32) func_80297D98(OSMesgQueue *, PORT_IP(s32), s32);
 
 extern u8 D_1000000[];
 extern u8 D_200000[];
-extern u16 D_80100000[PORT_SIZE(2)][320 * 240];
-extern UnkStruct_802A538C D_8014C8D0[2];
-extern u8 D_8019A8D0[PORT_SIZE(0x800)];
-extern u64 D_801E56C0[0x2000];
+PORT_FIXED u16 D_80100000[PORT_SIZE(2)][320 * 240];
+PORT_FIXED UnkStruct_802A538C D_8014C8D0[2];
+PORT_FIXED u8 D_8019A8D0[PORT_SIZE(0x800)];
+PORT_FIXED u64 D_801E56C0[0x2000];
 extern u8 D_8029D250[PORT_SIZE(0xD0)];
 extern u8 D_8029D320[PORT_SIZE(0x1430)];
 /* F3DEX.NoN 1.21's data, the 0x800 bytes the task gives the RSP (src/ucode/gspF3DEX_NoN_fifo.s) */

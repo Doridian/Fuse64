@@ -39,11 +39,11 @@
 #include "86680.h"
 #include "AA580.h"
 
-extern UnkStruct_800BA8E8 D_800BA8E8[6];
-extern UnkStruct_800BA900 D_800BA900[16];
-extern UnkStruct_800BB340 D_800BB340[16];
-extern s32 D_800BB480;
-extern UnkStruct_80288040 *D_800BB484;
+PORT_FIXED UnkStruct_800BA8E8 D_800BA8E8[6];
+PORT_FIXED UnkStruct_800BA900 D_800BA900[16];
+PORT_FIXED UnkStruct_800BB340 D_800BB340[16];
+PORT_FIXED s32 D_800BB480;
+PORT_FIXED UnkStruct_80288040 *D_800BB484;
 
 UnkStructA *func_8022F550(UnkStructA *, s32);
 PORT_RET(void, s32) func_8022FC90(void *);
@@ -61,8 +61,8 @@ void func_80291944(void *, s32, f32);
 f32 sinf(f32);
 
 extern u8 D_800BA90C[];
-extern u8 D_800BB488[20];
-extern s32 D_800BC520;
+PORT_FIXED u8 D_800BB488[20];
+PORT_FIXED s32 D_800BC520;
 extern s32 D_802A1B50;
 extern u8 D_802A1B54[];
 extern UnkStruct_802B0260 D_802B0260[2];

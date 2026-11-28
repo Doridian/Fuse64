@@ -26,8 +26,8 @@ void func_80226818(void);
 void func_80297D50(void *, s32);
 void func_80297D58(void *, s32);
 
-extern UnkStruct_8019B0D0 D_8019B0D0[PORT_SIZE(0x800)]; /* ROM 0x30800's 0x1000 bytes */
-extern UnkStruct_8019C0D0 D_8019C0D0;
+PORT_FIXED UnkStruct_8019B0D0 D_8019B0D0[PORT_SIZE(0x800)]; /* ROM 0x30800's 0x1000 bytes */
+PORT_FIXED UnkStruct_8019C0D0 D_8019C0D0;
 void func_802268F4(); /* (s32) on TARGET_PC, below */
 
 /* ZeroJump module 11's table (func_80226860); its .data's other two words

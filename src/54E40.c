@@ -313,7 +313,7 @@ extern u8 D_800BD000[];
 #ifdef TARGET_PC
 /* five, as the loops over it (i < 5) have it: the N64 names [3]
  * D_800BE824 (docs/PORT.md, "The scattered layout") */
-extern s32 D_800BE818[5];
+PORT_FIXED s32 D_800BE818[5];
 extern s32 D_800BE824;
 #undef D_800BE824
 #define D_800BE824 (D_800BE818[3])
@@ -323,7 +323,7 @@ extern s32 D_800BE818;
 extern s32 D_800BE824;
 #define BE818(i) ((&D_800BE818)[i])
 #endif
-extern u8 D_800BE830[PORT_SIZE(0x18)]; /* 0x2C flags, a word per 8 */
+PORT_FIXED u8 D_800BE830[PORT_SIZE(0x18)]; /* 0x2C flags, a word per 8 */
 extern s32 D_802A0038;
 extern s32 D_802AC5CC;
 /* .bss (0x802AC5D0-0x802AC880, from the 16-byte boundary after 54BE0's

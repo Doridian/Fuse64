@@ -20,7 +20,7 @@ void func_80239094(void);
 void func_8026D2C4(UnkStructA_40 *, Gfx_80225840 **);
 
 extern u8 D_1000000[];
-extern UnkStruct_800BCDE8 D_800BCDE8[64];
+PORT_FIXED UnkStruct_800BCDE8 D_800BCDE8[64];
 void func_8026D518(s32 arg0, s32 arg1);
 void func_8026D354(void *arg0);
 PORT_RET(void, PORT_IP(s32)) func_8026D4B0(UnkCb_8026D4B0 arg0, s32 arg1);

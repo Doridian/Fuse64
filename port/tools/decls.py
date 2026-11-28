@@ -262,7 +262,7 @@ def one(u):
                 f.write("__attribute__((used)) static char __pt_%s[sizeof(%s)];\n" % (t, t))
         for n in vs:
             t = types[n]
-            if not re.search(r"\[\]", t.split("(")[0]) and not t.startswith("void"):
+            if not re.search(r"\[\]", t.split("(")[0]) and not re.match(r"void\s*$", t):
                 f.write("struct __pz_%s { char c[sizeof(%s)]; };\n" % (n, n))
             if "[" in t:
                 f.write("struct __pe_%s { char c[sizeof((%s)[0])]; };\n" % (n, n))

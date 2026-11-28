@@ -553,7 +553,7 @@ void func_8025E1D4(u8 **arg0) {
 
 void func_8025E16C() {
     D_802ACFD0 = D_802ACFD4 = 0;
-    func_80297DA8(D_800BE868, 2, func_8025E100, NULL, D_800BEA58, 0x7F);
+    func_80297DA8(D_800BE868, 2, func_8025E100, NULL, PORT_HOST(D_800BEA58, NULL), 0x7F); /* (a host thread has its own stack) */
     func_80297DB0(D_800BE868);
 }
 

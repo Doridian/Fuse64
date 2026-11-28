@@ -636,7 +636,7 @@ OFFSET_BASELINE = 0
 # float's bits, osVirtualToPhysical's argument, a `/* fake: */` that matches.
 # --check fails above CAST_BASELINE, like the offsets; lower it as they go
 CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);]")
-CAST_BASELINE = 436
+CAST_BASELINE = 229
 
 
 def macro_counts(regex):

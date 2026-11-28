@@ -195,7 +195,7 @@ The pointer casts that stand in for a type are counted the same way:
 `(u8 *)`, `(s8 *)`, `(s16 *)`, `(u16 *)`, `(s32 *)`, `(u32 *)`, `(f32 *)`
 and `(void *)` with an operand after them (a prototype's `(void *)`
 parameter doesn't count), `#define` and comment lines aside, per file;
-`--check` fails above `CAST_BASELINE` (436 on 2026-11-28) and says to
+`--check` fails above `CAST_BASELINE` (229 on 2026-11-28) and says to
 lower it below. A cast
 goes by typing what it stands for: the variable, parameter, static or
 field that holds the object, a variant's fields as a union where one

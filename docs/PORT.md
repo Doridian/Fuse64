@@ -1970,7 +1970,7 @@ gen_regions.py takes decls.py's `def` for them: `regions.c` declares them
 (the table of objects, the work area's clear by their sizes) and defines
 only the rest, typed where a header has the type (`DEFS`): ent.h's
 `Rec926 D_8008E658[48]` and `Ent88 D_8008F438[22]`, structs.h's
-`Port_800BCFE8 D_800BCFE8[4]`, 6BBE0.c's thread, its message queue and
+`UnkStruct_800BCFE8 D_800BCFE8[4]`, 6BBE0.c's thread, its message queue and
 its message (`OSThread`, `OSMesgQueue`, `OSMesg[1]`: the C declares them as
 bytes, as the ones before), the depth buffer `u16 D_200000[240][320]`; and
 as bytes the exception vectors' 0x400 (`D_80000000`) and the sbrk arena
@@ -2110,8 +2110,8 @@ What the runs found, each fixed under `TARGET_PC` (the ROM is the same):
   NULL takes its time and copies nothing). The overlays are inflated
   into a slot of their own (40FB0.c), and the work area is cleared as
   above. The depth buffer `D_200000` is a buffer, not a number
-  (gen_regions.py's PHYS). The save image `D_80063000` has its size, and
-  its header's second word is `D_80063000[4]` (AD5B0.c). The scrolls'
+  (gen_regions.py's PHYS). The save image `D_80063000` has its type (AD5B0.h), and
+  its header's second word is `&D_80063000.unk4` (AD5B0.c). The scrolls'
   walk ends at `&D_80098C68[6]`, not at the next name (426E0.c).
 - **Past a host-malloc block**: with `PORT_HOST_MALLOC`, a block is
   the size gmalloc gives it: a power-of-two fragment up to 2 KB, whole
@@ -2311,7 +2311,7 @@ same build-port32 build-port64`; "The matrix").
   camera moves (UnkStruct_802363BC, links at 0x3C and 0x40) kept as
   `u32[17]` or with `s32` links in ovl_0A_05, 0D_01, 0D_03, 0D_06, 0F_02,
   10_08, 10_12, 13_01, 15_01, 15_02 (the camera task followed a garbage
-  link into its `while (1) {}`); 6BBE0.c's player (Port_800BCFE8,
+  link into its `while (1) {}`); 6BBE0.c's player (UnkStruct_800BCFE8,
   pointers at 0x18, 0x1C, 0x98, 0x9C) in ovl_0D_07, 10_13, 12_05, 12_06,
   whose task id at 0xA0 they read as the u16 at 0xA2 (`PORT_HALVES`: on
   a little-endian host, i386 too, that was the id's high half, 0, and
@@ -2365,7 +2365,7 @@ same build-port32 build-port64`; "The matrix").
   objects, 8A7A0's slots); a name past the work area that grows is an
   object of its own (`D_8014C8D0`'s frames). A size the C allocates by an
   N64 literal is `PORT_HOST(n, sizeof(T))` (the libaudio players), a
-  stride `PORT_HOST(0xC8, sizeof(Port_800AEDF0))`, a display list's byte
+  stride `PORT_HOST(0xC8, sizeof(UnkStruct_800AEDF0))`, a display list's byte
   area `PORT_GFX_BYTES(n)` (412F0's areas the models' lists are built in:
   the host's commands are 16 bytes), the audio heap twice its size
   (`port_audio_heap`), gmalloc's sbrk arena too (40300.c's limit

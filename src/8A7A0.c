@@ -27,7 +27,7 @@
  * `#line 1 "tail.c"` in func_80277B54 to end an as1 block before its
  * tail; none of them is needed now.)
  * func_80277B54's tail writes the new list nodes through a pointer read
- * back from the link just stored (`e = ENTS[0].next; e->next = NULL;
+ * back from the link just stored (`e = D_8008F438[0].next; e->next = NULL;
  * ...`, `n = D_802AFDE0[0].n.next`). uopt forwards the stored address, and a
  * forwarded use doesn't count for the address constant's colouring, so
  * ENT_4C0 and &D_802AFDE0[1].n have one use each, are not coloured, and ugen
@@ -98,13 +98,7 @@
 
 #define ABSF(x) ((x) < 0.0f ? -(x) : (x))
 
-#ifdef TARGET_PC
-#define ENT_HEAD (ENTS[0].next) /* D_8008F44C, its own name on the N64 */
-#else
-#define ENT_HEAD (*(Ent88 **) &D_8008F44C)
-#endif
-#define PLAYERS ((UnkStruct_800AEDF0 *) D_800AEDF0)
-#define ENTS ((Ent88 *) D_8008F438)
+#define ENT_HEAD (D_8008F438[0].next) /* D_8008F44C, its own name on the N64 */
 
 
 void free(void *);
@@ -126,25 +120,17 @@ s32 func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
 void func_80291944(void *, s32, f32);
 void * malloc(s32);
 
-extern s32 D_8008E658;
-extern u8 D_8008F438[];
-extern s16 *D_8008F44C;
-extern u8 D_8008F4C0[];
-extern u8 D_800AEDF0[];
-extern s32 D_800AEE08;
+extern Ent88 D_8008F438[];
+extern UnkStruct_800AEDF0 D_800AEDF0[];
 extern u8 D_800AEE0A[];
-extern s32 D_800AEE0C;
 extern u8 D_800AEE0E[];
-extern s32 D_800AEE10;
 #ifdef TARGET_PC
 /* the player fields the N64 names on their own (docs/PORT.md, "The
  * scattered layout") */
-#undef D_800AEE08
 #undef D_800AEE0A
 #undef D_800AEE0E
-#define D_800AEE08 (*(s32 *) &((Port_800AEDF0 *) D_800AEDF0)[0].unk0[0x18])
-#define D_800AEE0A (&((Port_800AEDF0 *) D_800AEDF0)[0].unk0[0x1A])
-#define D_800AEE0E (&((Port_800AEDF0 *) D_800AEDF0)[0].unk0[0x1E])
+#define D_800AEE0A ((u8 *) &D_800AEDF0[0].unk18 + 2) /* (unk18's low half on the N64) */
+#define D_800AEE0E ((u8 *) &D_800AEDF0[0].unk1C + 2) /* (unk1C's low half on the N64) */
 #endif
 extern UnkStruct_800B15D8 D_800B15D8[];
 extern u8 D_802A1450[];
@@ -213,15 +199,10 @@ typedef struct {
     u8 pad[0x3C - 8];
 } Node3C;
 
-#ifdef TARGET_PC
-#define ENT_4C0 (&ENTS[1]) /* D_8008F4C0, its own name on the N64 */
-#else
-#define ENT_4C0 ((Ent88 *) D_8008F4C0)
-#endif
+#define ENT_4C0 (&D_8008F438[1]) /* D_8008F4C0, its own name on the N64 */
 #define IDS ((s16 (*)[9]) D_802AFC78)
 #define LIVE(e) ((e)->x != 1e7f)
 #define NODES D_802AFDE0
-#define PLAYERS8E ((UnkStruct_800AEDF0 *) D_800AEDF0)
 
 void *func_80273F30(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4);
 void func_802740AC(s16 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4);
@@ -310,7 +291,7 @@ s32 func_80273AD4(s16 arg0, f32 arg1, f32 arg2, f32 arg3) {
     if (func_80273A5C(v[2], v[1], v[0]) == 0) {
         return 0;
     }
-    pl = &PLAYERS[arg0];
+    pl = &D_800AEDF0[arg0];
     /* the bomb count, which func_80277E1C stores as an s32 and IDO's code
        reads the low half of (the host the word) */
     cnt = PORT_HOST(((s16 *) &pl->unk1C)[1], pl->unk1C);
@@ -410,7 +391,7 @@ void *func_8027361C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
     obj->unk30 = 0x21;
     obj->unk34 = 40.0f;
     obj->unk38 = 40.0f;
-    e = &ENTS[idx];
+    e = &D_8008F438[idx];
     func_80273544(e);
     e->unk4 = func_80238A10(func_8027723C, (PORT_IP(s32)) e, 0, 0, 0xB0);
     if (e->unk4 == -1) {
@@ -452,7 +433,7 @@ void *func_8027361C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
     e->unk4C = 0.0f;
     e->unk50 = 0.0f;
     e->unk54 = 0.0f;
-    e->unk66 = PLAYERS[arg4].unk20 + 1;
+    e->unk66 = D_800AEDF0[arg4].unk20 + 1;
     func_8027036C(&e->unk64, 4);
     e->unk74 = 9;
     if (e->unk10 & 0x800) {
@@ -492,32 +473,32 @@ void func_80277E1C() {
     s32 i;
 
     for (i = 0; i < 5; i++) {
-        PLAYERS8E[i].unk18 = 0x200;
-        PLAYERS8E[i].unk1C = 2;
-        PLAYERS8E[i].unk20 = 2;
+        D_800AEDF0[i].unk18 = 0x200;
+        D_800AEDF0[i].unk1C = 2;
+        D_800AEDF0[i].unk20 = 2;
     }
 }
 
 void func_80277DF4(s16 arg0) {
-    PLAYERS8E[0].unk18 &= ~arg0;
+    D_800AEDF0[0].unk18 &= ~arg0;
 }
 
 void func_80277DA8(s16 arg0, s16 arg1) {
     UnkStruct_800AEDF0 *temp_v0;
 
-    temp_v0 = &PLAYERS8E[arg0];
+    temp_v0 = &D_800AEDF0[arg0];
     temp_v0->unk18 &= ~arg1;
 }
 
 void func_80277D60(s16 arg0, s16 arg1) {
     UnkStruct_800AEDF0 *temp_v0;
 
-    temp_v0 = &PLAYERS8E[arg0];
+    temp_v0 = &D_800AEDF0[arg0];
     temp_v0->unk18 |= arg1;
 }
 
 void func_80277D20(s16 arg0, s16 arg1) {
-    *(s32 *)((u8 *)&D_800AEE08 + (arg0 * PORT_HOST(0xC8, sizeof(Port_800AEDF0)))) = arg1 | 0x200;
+    D_800AEDF0[arg0].unk18 = arg1 | 0x200;
 }
 
 s32 func_80277CEC(s32 arg0) {
@@ -556,20 +537,20 @@ void func_80277B54() {
         D_802AFCE8[i].unk10 = 0;
     }
     for (i = 0; i < 5; i++) {
-        PLAYERS8E[i].unk1C = 2;
+        D_800AEDF0[i].unk1C = 2;
     }
-    for (i = 0, e = ENTS; i < 22; i++, e++) {
+    for (i = 0, e = D_8008F438; i < 22; i++, e++) {
         e->xf = NULL;
     }
     for (i = 0; i < 6; i++) {
         IDS[i][0] = -1;
     }
-    ENTS[0].next = ENT_4C0;
-    e = ENTS[0].next;
-    ENTS[0].prev = NULL;
-    ENTS[0].xf = (UnkStructA_40 *) -1;
+    D_8008F438[0].next = ENT_4C0;
+    e = D_8008F438[0].next;
+    D_8008F438[0].prev = NULL;
+    D_8008F438[0].xf = (UnkStructA_40 *) -1;
     e->next = NULL;
-    e->prev = ENTS;
+    e->prev = D_8008F438;
     e->xf = (UnkStructA_40 *) -1;
     D_802AFDE0[0].n.next = &D_802AFDE0[1].n;
     n = D_802AFDE0[0].n.next;
@@ -579,16 +560,16 @@ void func_80277B54() {
 }
 
 void func_80277AF8(s16 arg0, s16 arg1) {
-    PLAYERS8E[arg0].unk1C += arg1;
-    if (PLAYERS8E[arg0].unk1C >= 9) {
-        PLAYERS8E[arg0].unk1C = 8;
+    D_800AEDF0[arg0].unk1C += arg1;
+    if (D_800AEDF0[arg0].unk1C >= 9) {
+        D_800AEDF0[arg0].unk1C = 8;
     }
 }
 
 void func_80277AA0(s16 arg0, s16 arg1) {
-    PLAYERS8E[arg0].unk1C -= arg1;
-    if (PLAYERS8E[arg0].unk1C <= 0) {
-        PLAYERS8E[arg0].unk1C = 1;
+    D_800AEDF0[arg0].unk1C -= arg1;
+    if (D_800AEDF0[arg0].unk1C <= 0) {
+        D_800AEDF0[arg0].unk1C = 1;
     }
 }
 
@@ -611,7 +592,7 @@ void func_802779C4(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5
 }
 
 void *func_8027799C(s16 arg0) {
-    return (arg0 * PORT_HOST(0x88, sizeof(Ent88))) + D_8008F438;
+    return &D_8008F438[arg0];
 }
 
 void func_80277984(s16 *arg0, s16 arg1) {
@@ -1645,7 +1626,7 @@ s32 func_80274994(s16 arg0) {
 
         e = ENT_HEAD;
         n = e->next;
-        cnt = PORT_WORD_HALF1(D_800AEE0E + arg0 * PORT_HOST(0xC8, sizeof(Port_800AEDF0)));
+        cnt = PORT_WORD_HALF1(D_800AEE0E + arg0 * PORT_HOST(0xC8, sizeof(UnkStruct_800AEDF0)));
         while (n != NULL) {
             live = (e->x != 1e7f) ? 1 : 0;
             if (live && e->xf != NULL && arg0 == e->unkE) {
@@ -1807,7 +1788,7 @@ void func_802741D8(s16 arg0) {
         cur.y = obj->unk40->unk14;
         break;
     }
-    e = func_80273F30(PORT_WORD_HALF1(D_800AEE0A + arg0 * PORT_HOST(0xC8, sizeof(Port_800AEDF0))), obj->unk40->unk10 + base.x, cur.y, obj->unk40->unk18 + base.y, arg0);
+    e = func_80273F30(PORT_WORD_HALF1(D_800AEE0A + arg0 * PORT_HOST(0xC8, sizeof(UnkStruct_800AEDF0))), obj->unk40->unk10 + base.x, cur.y, obj->unk40->unk18 + base.y, arg0);
     if (e != NULL) {
         t5 = func_80232D18(e->obj, 0x10);
         if (t5) {
@@ -1948,7 +1929,7 @@ s16 func_802735CC(void) {
     Ent88 *e;
     s16 i;
 
-    e = ENTS;
+    e = D_8008F438;
     for (i = 0; i < 22; i++, e++) {
         if (e->xf == NULL) {
             break;
@@ -1986,8 +1967,8 @@ s32 func_8027356C(s16 arg0) {
 void func_80273544(Ent88 *arg0) {
     Ent88 *temp_v0;
 
-    temp_v0 = ENTS[1].prev;
-    ENTS[1].prev = arg0;
+    temp_v0 = D_8008F438[1].prev;
+    D_8008F438[1].prev = arg0;
     temp_v0->next = arg0;
     arg0->next = ENT_4C0;
     arg0->prev = temp_v0;

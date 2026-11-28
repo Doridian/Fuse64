@@ -626,7 +626,7 @@ COMMENT_RE = re.compile(r"\s*(/\*|//|\*(\s|/|$))")  # a comment line (not a `*p 
 # PORT_AT) left in src/ and include/: --check fails if the total rises above
 # this (CLAUDE.md, "Everything typed, every field a field"); lower it as
 # they go
-OFFSET_BASELINE = 10
+OFFSET_BASELINE = 0
 
 
 def offset_counts():

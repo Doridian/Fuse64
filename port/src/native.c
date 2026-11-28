@@ -444,7 +444,7 @@ void port_bank_native(void *p, int32_t len) {
 #endif
 }
 
-/* 'T2''s sounds: count records of 16 bytes (80580.c's SndSound) */
+/* 'T2''s sounds: count records of 16 bytes (80580.c's SndSoundFile) */
 void port_sounds_native(void *p, int32_t len, int32_t count) {
 #ifdef PORT_SWAP
     bk_begin(p, (uint32_t)len);

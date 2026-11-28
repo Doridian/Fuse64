@@ -232,9 +232,6 @@ typedef struct SndHeader {
     /* 0x1A */ s16 scriptLen;
 } SndHeader;
 
-/* D_802AD648: the bank file (func_802699C8, libaudio.h's ALBankFile) or
- * 'T2''s sounds (func_80269A84: ALSounds and their ALWaveTables, relocated
- * in place as alBnkfNew does a bank's: SND_PATCH). */
 #ifdef TARGET_PC
 /* 'T2''s records as the file has them (an offset from the file's start
  * where ALSound and ALWaveTable have a pointer), which the port reads into
@@ -263,6 +260,9 @@ static void *port_snd_at(SndSoundFile *file, u32 off) {
 }
 #endif
 
+/* D_802AD648: the bank file (func_802699C8, libaudio.h's ALBankFile) or
+ * 'T2''s sounds (func_80269A84: ALSounds and their ALWaveTables, relocated
+ * in place as alBnkfNew does a bank's: SND_PATCH). */
 typedef union {
     ALBankFile *bank;
     ALSound *sounds;

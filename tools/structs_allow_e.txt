@@ -119,7 +119,6 @@ func_80261CD0	param 4	int-sign	us,eu,jp	int | unsigned int
 func_80261CD0	param 5	int-sign	us,eu,jp	int | unsigned int
 func_80261CD0	param 6	narrow-int	us,eu,jp	int | unsigned char
 func_80261CD0	param 7	narrow-int	us,eu,jp	int | unsigned char
-func_8026437C	param 1	m2c-placeholder	us,eu,jp	TexFile* | void*
 func_80267654	param 0	narrow-int	us,eu,jp	int | short
 func_8026A754	ret	narrow-int	us,eu,jp	int | short
 func_8026BF28	param 0	narrow-int	us,eu,jp	int | signed char
@@ -131,6 +130,7 @@ func_8026CE28	ret	int-pointer	us,eu,jp	unsigned int | void*
 func_8026D4B0	ret	void-read-v0	us,eu,jp	UnkStructA_40* | void | void*
 func_8026D518	ret	void-read-v0	us,eu,jp	UnkStructA_40* | void
 func_8026DC74	ret	narrow-int	us,eu,jp	int | unsigned char
+func_8026DCAC	param 3	m2c-placeholder	us,eu,jp	Unk8026DCAC* | void*
 func_8026E338	param 3	vec3f-f32	us,eu,jp	Vec3f* | float* | int*
 func_8026E938	param 0	m2c-placeholder	us,eu,jp	UnkStructA_40* | void*
 func_8026FF64	count	count	us,eu,jp	1 | 2

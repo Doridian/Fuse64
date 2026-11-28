@@ -27,7 +27,7 @@
  *   `if (!(tileH - i)) {}`, which the others made unnecessary.)
  */
 #include "common.h"
-#include "tex.h"
+#include "model.h"
 #define F3DEX_GBI
 #define _SHIFTL(v, s, w) ((unsigned int) (((unsigned int)(v) & ((0x01 << (w)) - 1)) << (s)))
 #define _SHIFTR(v, s, w) ((unsigned int)(((unsigned int)(v) >> (s)) & ((0x01 << (w)) - 1)))
@@ -230,41 +230,41 @@ static void func_8025EC44(Gfx **gfxp, s32 x0, s32 y0, s32 x1, s32 y1, s32 mode, 
     *gfxp = gfx;
 }
 
-void func_802606C4(Gfx **gdl, TexFile *file, s32 x0, s32 y0, s32 x1, s32 y1, s32 idx) {
+void func_802606C4(Gfx **gdl, UnkModel *file, s32 x0, s32 y0, s32 x1, s32 y1, s32 idx) {
     Gfx *gfx;
-    TexEntry *e;
+    UnkChunk *e;
     s32 offset;
     u32 width;
     u8 *pal;
     u32 height;
     s32 mode;
 
-    e = file->entries;
+    e = file->unkC;
     e += idx;
     gfx = *gdl;
     gDPSetTexturePersp(gfx++, G_TP_NONE);
     gDPSetCombineMode(gfx++, G_CC_DECALRGBA, G_CC_DECALRGBA);
     gSPTexture(gfx++, 0x8000, 0x8000, 0, 0, 1);
-    width = e->width;
-    height = e->height;
-    offset = e->offset;
-    switch (e->type) {
+    width = e->unk4.pic.width;
+    height = e->unk4.pic.height;
+    offset = e->unk8;
+    switch (e->unk0) {
         case 0x12:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return;
             }
-            pal = (u8 *) file + e->offset;
+            pal = (u8 *) file + e->unk8;
             gDPSetTextureLUT(gfx++, G_TT_RGBA16);
             gDPLoadTLUT_pal16(gfx++, 0, pal);
             mode = 0;
             break;
         case 0x15:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return;
             }
-            pal = (u8 *) file + e->offset;
+            pal = (u8 *) file + e->unk8;
             gDPSetTextureLUT(gfx++, G_TT_RGBA16);
             gDPLoadTLUT_pal256(gfx++, pal);
             mode = 1;

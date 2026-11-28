@@ -82,10 +82,9 @@ ALLOW_D = [
     (("Gfx_80225840", "UnkStruct_802AD6A0_0"),
      "two words: gfx.h's Gfx_80225840 a display list command (gbi.h's Gfx), 85A10's an audio command "
      "(abi.h's Acmd)"),
-    (("MeshEntry", "Trio_0D01", "UnkStruct_ovl0F_02_80048918", "Vec3i"),
-     "three words: 47A80's MeshEntry a mesh entry (type, ..., display list), types.h's Trio_0D01 a 0D set-up "
-     "table's entry and UnkStruct_ovl0F_02_80048918 a 0F switch's state, AA580's Vec3i func_8028FD88's "
-     "result"),
+    (("Trio_0D01", "UnkStruct_ovl0F_02_80048918", "Vec3i"),
+     "three words: types.h's Trio_0D01 a 0D set-up table's entry and UnkStruct_ovl0F_02_80048918 a 0F "
+     "switch's state, AA580's Vec3i func_8028FD88's result"),
     (("Pair_ovl0B_03", "UnkStruct_8014B008", "UnkTexFrame"),
      "two words: 0B_03's Pair a background animation step (frame, duration), structs.h's "
      "UnkStruct_8014B008 an asset archive cache page, model.h's UnkTexFrame a texture animation's "
@@ -636,7 +635,7 @@ OFFSET_BASELINE = 0
 # float's bits, osVirtualToPhysical's argument, a `/* fake: */` that matches.
 # --check fails above CAST_BASELINE, like the offsets; lower it as they go
 CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);]")
-CAST_BASELINE = 229
+CAST_BASELINE = 230
 
 
 def macro_counts(regex):

@@ -25,7 +25,7 @@
  *   gives y - 1 its late slot.
  */
 #include "common.h"
-#include "tex.h"
+#include "model.h"
 #define F3DEX_GBI
 #define _SHIFTL(v, s, w) ((unsigned int) (((unsigned int)(v) & ((0x01 << (w)) - 1)) << (s)))
 #define _SHIFTR(v, s, w) ((unsigned int)(((unsigned int)(v) >> (s)) & ((0x01 << (w)) - 1)))
@@ -248,32 +248,32 @@ void func_80261CD0(Gfx **gfxp, Vtx *vtx, s32 mode, u8 *img, u32 width, u32 heigh
     *gfxp = gfx;
 }
 
-void func_80262DE8(Gfx **gdl, Vtx *vtx, u8 *base, s32 idx, u8 align, u8 flip, s32 px, s32 py, s32 pz) {
+void func_80262DE8(Gfx **gdl, Vtx *vtx, UnkModel *base, s32 idx, u8 align, u8 flip, s32 px, s32 py, s32 pz) {
     Gfx *gfx = *gdl;
-    TexEntry *e = &((TexFile *) base)->entries[idx];
-    u32 width = e->width;
-    u32 height = e->height;
-    s32 offset = e->offset;
+    UnkChunk *e = &base->unkC[idx];
+    u32 width = e->unk4.pic.width;
+    u32 height = e->unk4.pic.height;
+    s32 offset = e->unk8;
     u8 *pal;
     s32 dummy;
     s32 mode;
 
-    switch (e->type) {
+    switch (e->unk0) {
         case 0x12:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return;
             }
-            pal = (u8 *) ((PORT_UP(u32)) base + e->offset);
+            pal = (u8 *) ((PORT_UP(u32)) base + e->unk8);
             gDPLoadTLUT_pal16(gfx++, 0, pal);
             mode = 0;
             break;
         case 0x15:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return;
             }
-            pal = (u8 *) ((PORT_UP(u32)) base + e->offset);
+            pal = (u8 *) ((PORT_UP(u32)) base + e->unk8);
             gDPLoadTLUT_pal256(gfx++, pal);
             mode = 1;
             break;
@@ -286,6 +286,6 @@ void func_80262DE8(Gfx **gdl, Vtx *vtx, u8 *base, s32 idx, u8 align, u8 flip, s3
         default:
             return;
     }
-    func_80261CD0(&gfx, vtx, mode, base + offset, width, height, align, flip, px, py, pz);
+    func_80261CD0(&gfx, vtx, mode, (u8 *) base + offset, width, height, align, flip, px, py, pz);
     *gdl = gfx;
 }

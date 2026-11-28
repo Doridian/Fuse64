@@ -8,7 +8,7 @@
 
 #include "common.h"
 
-/* A model file: a count of chunks and the chunks (type, count, offset). */
+/* A "64" file (models, pictures): a header, then records (type, a, offset). */
 typedef struct {
     /* 0x00 */ u32 unk0;
     /* 0x04 */ union {
@@ -16,14 +16,14 @@ typedef struct {
         struct {
             u16 width;
             u16 height;
-        } pic; /* a picture's (TexEntry; port/src/native.c keeps them halves) */
+        } pic; /* a picture's (port/src/native.c keeps them halves) */
     } unk4;
     /* 0x08 */ s32 unk8;
 } UnkChunk; /* size 0xC */
 
 typedef struct UnkModel {
-    /* 0x00 */ s32 unk0;
-    /* 0x04 */ u32 unk4;
+    /* 0x00 */ s32 unk0; /* the magic */
+    /* 0x04 */ u32 unk4; /* how many records */
     /* 0x08 */ s32 unk8;
     /* 0x0C */ UnkChunk unkC[1];
 } UnkModel;
@@ -217,7 +217,7 @@ typedef struct UnkAnim {
 typedef struct {
     /* 0x00 */ s32 unk0;
     /* 0x04 */ UnkStructA_40 *unk4;
-    /* 0x08 */ void **unk8;
+    /* 0x08 */ UnkModel **unk8;
     /* 0x0C */ s32 *unkC;
 } UnkTexOwner; /* size 0x10 */
 

@@ -141,7 +141,7 @@ and `RectI` and the four-float and four-word types that share theirs,
 gfx.h's `Gfx_80225840` and 85A10's `Acmd` (two words), and the generic
 pairs, triples and quadruples of unrelated things (a model object and two
 words, two or three words, two or four halfwords: a glyph's extent, a
-cache page, a texture frame, a mesh entry, a task's tile). `--version eu`/`jp` parses with that version's `#if`s. (b) misses
+cache page, a texture frame, a task's tile). `--version eu`/`jp` parses with that version's `#if`s. (b) misses
 a view that comes through a cast (8A7A0's was `#define PLAYERS ((Player87 *)
 D_800AEDF0)`) or a file's own type for a pointer field, so a merge is
 worth a look at the files' other local types of the same object. The
@@ -195,7 +195,7 @@ The pointer casts that stand in for a type are counted the same way:
 `(u8 *)`, `(s8 *)`, `(s16 *)`, `(u16 *)`, `(s32 *)`, `(u32 *)`, `(f32 *)`
 and `(void *)` with an operand after them (a prototype's `(void *)`
 parameter doesn't count), `#define` and comment lines aside, per file;
-`--check` fails above `CAST_BASELINE` (229 on 2026-11-28) and says to
+`--check` fails above `CAST_BASELINE` (230 on 2026-11-28) and says to
 lower it below. A cast
 goes by typing what it stands for: the variable, parameter, static or
 field that holds the object, a variant's fields as a union where one

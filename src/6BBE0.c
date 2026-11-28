@@ -4680,24 +4680,24 @@ static s32 func_80251708(s32 arg0) {
 }
 
 static void func_802515D8(UnkStruct_800BCFE8 *arg0) {
-    s32 *cur;
-    s32 *hist;
+    Unk8026DCAC *cur;
+    Unk8026DCAC *hist;
 
     func_80250338(arg0->unkC, &arg0->unk20.x);
-    cur = arg0->unk38.i;
+    cur = &arg0->unk38;
     func_8026DCAC(arg0->unk20.x, arg0->unk20.y, arg0->unk20.z, cur, 2);
-    hist = ((s32 (*)[6]) (&arg0->unkA4))[arg0->unk11C];
+    hist = &arg0->unkA4[arg0->unk11C];
     if (func_8025156C(arg0->unk18) != 0) {
-        if (cur[0] != hist[0] || cur[1] != hist[1] || cur[2] != hist[2]) {
+        if (cur->i[0] != hist->i[0] || cur->i[1] != hist->i[1] || cur->i[2] != hist->i[2]) {
             arg0->unk120 = 0;
             if (++arg0->unk11C >= 5) {
                 arg0->unk11C = 0;
             }
-            hist = ((s32 (*)[6]) (&arg0->unkA4))[arg0->unk11C];
-            hist[0] = cur[0];
-            hist[1] = cur[1];
-            hist[2] = cur[2];
-        } else if (cur[0] == hist[0] && cur[1] == hist[1] && cur[2] == hist[2]) {
+            hist = &arg0->unkA4[arg0->unk11C];
+            hist->i[0] = cur->i[0];
+            hist->i[1] = cur->i[1];
+            hist->i[2] = cur->i[2];
+        } else if (cur->i[0] == hist->i[0] && cur->i[1] == hist->i[1] && cur->i[2] == hist->i[2]) {
             arg0->unk120++;
         }
     } else {

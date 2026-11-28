@@ -152,7 +152,7 @@ void func_ovl13_02_8004CCC8(UnkStructA *, f32 *); /* 0x182B, kept: its callers p
 #define ZJ_2202 func_ovl13_02_8004D0A0
 #define ZJ_2203 func_ovl13_02_8004D0A8
 #define ZJ_2601 func_ovl13_02_8004D1A0
-void func_ovl13_02_8004D1C0(void *); /* 0x2701, kept: its callers pass UnkStructA * (the header's u8 *) */
+void func_ovl13_02_8004D1C0(UnkStructA *); /* 0x2701, kept: its callers pass UnkStructA * (the header's u8 *) */
 #define ZJ_2B00 func_ovl13_02_8004D2D0
 void func_ovl13_02_8004D2E0(PORT_IP(s32)); /* 0x2B02, kept: a PORT_IP(s32) parameter: it passes a pointer through it (proto_check.py sees it at the stub) */
 #define ZJ_2B03 func_ovl13_02_8004D2E8
@@ -2382,7 +2382,7 @@ void func_ovl13_02_800460C0(void) {
 
 void func_ovl13_02_80045AB8(void) {
     s32 k;
-    void *tog;
+    s32 tog;
     s32 t1;
     s32 t2;
     s32 t3;
@@ -2396,7 +2396,7 @@ void func_ovl13_02_80045AB8(void) {
     s32 lim;
 
     k = 0;
-    tog = NULL;
+    tog = 0;
     t1 = 0;
     t2 = 0;
     t3 = 0;
@@ -2417,9 +2417,9 @@ void func_ovl13_02_80045AB8(void) {
         D_ovl13_02_8004DE48->unk40->unk14 = func_ovl13_02_8004C220();
         D_ovl13_02_8004DE48->unk40->unk18 = D_ovl13_02_8004DE3C->unk40->unk18;
         if ((++k >= 6) && (func_ovl13_02_8004CFD0(0x41F) != 0)) {
-            func_ovl13_02_8004CD48(func_ovl13_02_80045724, tog, 0, 0, 0x150);
+            func_ovl13_02_8004CD48(func_ovl13_02_80045724, (void *) tog, 0, 0, 0x150);
             k = 0;
-            tog = (void *) ((PORT_IP(s32)) tog ^ 1);
+            tog ^= 1;
         }
         if (func_ovl13_02_8004CFD0(0x41E) != 0) {
             func_ovl13_02_800459D0(&D_ovl13_02_8004DEF0, &D_ovl13_02_8004DEF4, &D_ovl13_02_8004DEC8.x, &D_ovl13_02_8004DED8.x, D_ovl13_02_8004DEFC, D_ovl13_02_8004DF04, D_ovl13_02_8004DF0C, D_ovl13_02_8004DF00, D_ovl13_02_8004DF08, D_ovl13_02_8004DF10);
@@ -2543,7 +2543,7 @@ PORT_IP(s32) func_ovl13_02_800458D8(UnkStructA *arg0) {
     if (r == 0) {
         return 0;
     }
-    /* the count lives in arg0's register: the parameter is reused */
+    /* fake: the count lives in arg0's register: the parameter is reused */
     arg0 = (UnkStructA *) 1;
     if (flags & 0x2000) {
         arg0 = (UnkStructA *) 2;

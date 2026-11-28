@@ -14,7 +14,7 @@ typedef struct UnkStruct_800BB4A8 {
     /* 0x0C */ struct UnkStruct_800BB4A8 *unkC;
     /* 0x10 */ UnkStructA_40 *unk10;
     /* 0x14 */ UnkStructA *unk14;
-    /* 0x18 */ PORT_IP(s32) unk18;
+    /* 0x18 */ struct Ctl87 *unk18; /* its controller (ent.h) */
     /* 0x1C */ s16 unk1C;
     /* 0x1E */ s16 unk1E;
     /* 0x20 */ s16 unk20;

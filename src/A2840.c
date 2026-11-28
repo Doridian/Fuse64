@@ -140,7 +140,7 @@ void func_80289F04(UnkStruct_80288040 *arg0) {
     Vec3f pos;
     f32 angles[3];
 
-    func_80250338(func_80243DDC(), &player);
+    func_80250338(func_80243DDC(), &player.x);
     pos.x = arg0->unk0->unk40->unk10;
     pos.y = arg0->unk0->unk40->unk14;
     pos.z = arg0->unk0->unk40->unk18;
@@ -195,7 +195,7 @@ void func_80289E24(UnkStruct_80288040 *arg0) {
 void func_80289DB8(UnkStruct_80288040 *arg0) {
     Vec3f player;
 
-    func_80250338(func_80243DDC(), &player);
+    func_80250338(func_80243DDC(), &player.x);
     func_80283B04(arg0, &player);
     arg0->unk0->unk40->unk20 = func_8028322C(arg0);
     arg0->unk50.b[1] = arg0->unk1C;
@@ -580,7 +580,7 @@ static s32 func_802884D4(f32 reach, f32 center, f32 pos, f32 reach2, f32 center2
 static s32 func_8028854C(UnkStruct_80288040 *arg0, f32 reach) {
     Vec3f player;
 
-    func_80250338(func_80243DDC(), &player);
+    func_80250338(func_80243DDC(), &player.x);
     if (func_802884D4(reach, arg0->unk0->unk40->unk10, player.x, 0.75f, arg0->unk0->unk40->unk18, player.z)
         && func_802884D4(reach, arg0->unk0->unk40->unk18, player.z, 0.75f, arg0->unk0->unk40->unk10, player.x)) {
         return 1;
@@ -706,7 +706,7 @@ static s32 func_80288644(UnkStruct_80288040 *arg0, f32 px, f32 pz) {
 s32 func_80288654(UnkStruct_80288040 *arg0) {
     Vec3f player;
 
-    func_80250338(func_80243DDC(), &player);
+    func_80250338(func_80243DDC(), &player.x);
     return func_80288644(arg0, player.x, player.z);
 }
 
@@ -761,7 +761,7 @@ void func_802881A0(UnkStruct_80288040 *arg0) {
 
     switch (arg0->unk48) {
         case 0:
-            func_80250338(func_80243DDC(), &player);
+            func_80250338(func_80243DDC(), &player.x);
             if (func_8026EE18(player.y) == func_8026EE18(arg0->unk0->unk40->unk14) || (arg0->unk24 & 1) || (arg0->unk24 & 8)) {
                 if (D_802A1B74[arg0->unk3D](arg0)) {
                     arg0->unk48 = 1;

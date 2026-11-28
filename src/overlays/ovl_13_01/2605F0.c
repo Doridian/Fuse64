@@ -880,10 +880,10 @@ void func_ovl13_01_800491B4(UnkStructA *arg0, f32 *arg1) {
     arg0->unkC = 0;
     if (var_a2 != NULL) {
         if (func_ovl13_01_8004B758(arg0, 0x10, var_a2) != 0) {
-            func_ovl13_01_8004B710((UnkStructA *) sp40, arg0);
+            func_ovl13_01_8004B710(sp40, arg0);
         }
     } else if (func_ovl13_01_8004B5E8(arg0, 0x10) != 0) {
-        func_ovl13_01_8004B710((UnkStructA *) sp40, arg0);
+        func_ovl13_01_8004B710(sp40, arg0);
     }
     arg0->unkC = sp34;
 }
@@ -924,7 +924,7 @@ void func_ovl13_01_80048E2C(void) {
     }
     func_ovl13_01_8004B5D0(&sp60.x, &sp70.x);
     obj = func_ovl13_01_8004B660(0x11D, 0x01080000, 0xD0, NULL);
-    func_ovl13_01_8004B710((UnkStructA *) pos, obj);
+    func_ovl13_01_8004B710(pos, obj);
     obj->unk40->unk14 = obj->unk40->unk14;
     obj->unk40->unkC |= 0x8000;
     func_ovl13_01_8004B340(obj->unk40, 1);
@@ -1200,7 +1200,7 @@ void func_ovl13_01_800481D0(void) {
         func_ovl13_01_8004B6B8(D_ovl13_01_8004C338);
         D_ovl13_01_8004C388.y = D_ovl13_01_8004C338->unk40->unk14;
     }
-    func_ovl13_01_8004B710((UnkStructA *) &D_ovl13_01_8004C388.x, D_ovl13_01_8004C338);
+    func_ovl13_01_8004B710(&D_ovl13_01_8004C388.x, D_ovl13_01_8004C338);
     switch (D_ovl13_01_8004C3B4) {                  /* switch 2; irregular */
     case 2:                                         /* switch 2 */
     case 3:                                         /* switch 2 */
@@ -1507,7 +1507,7 @@ void func_ovl13_01_800471D8(void) {
     func_ovl13_01_8004BD30(0xDC, pos.x, pos.y, pos.z);
     for (i = 0; i < 60; i++) {
         func_ovl13_01_8004377C(&pos.x, &dir.x, &speed, &accel);
-        func_ovl13_01_8004B710((UnkStructA *) &pos.x, obj);
+        func_ovl13_01_8004B710(&pos.x, obj);
         func_ovl13_01_8004B7D0();
     }
     func_ovl13_01_8004B650(obj);
@@ -1885,7 +1885,7 @@ void func_ovl13_01_80045F14(void) {
             } else {
                 obj->unk40->unk28 = obj->unk40->unk2C = obj->unk40->unk30 = scale;
             }
-            func_ovl13_01_8004B710((UnkStructA *) &pos.x, obj);
+            func_ovl13_01_8004B710(&pos.x, obj);
             dir.z = speed;
             speed += dspeed;
             func_ovl13_01_8004B5D0(&dir.x, &step.x);

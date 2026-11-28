@@ -28,9 +28,9 @@
  * tail; none of them is needed now.)
  * func_80277B54's tail writes the new list nodes through a pointer read
  * back from the link just stored (`e = D_8008F438[0].next; e->next = NULL;
- * ...`, `n = D_802AFDE0[0].n.next`). uopt forwards the stored address, and a
+ * ...`, `n = D_802AFDE0[0].next`). uopt forwards the stored address, and a
  * forwarded use doesn't count for the address constant's colouring, so
- * ENT_4C0 and &D_802AFDE0[1].n have one use each, are not coloured, and ugen
+ * ENT_4C0 and &D_802AFDE0[1] have one use each, are not coloured, and ugen
  * keeps each in the temporary it loads it into (t0, t1), as the
  * original does (as1 drops the reloads).
  * func_80270770 stores the flags with a second read of the slot
@@ -102,22 +102,22 @@
 
 
 void free(void *);
-PORT_RET(void, s32) func_8022FC90(void *);
-void * func_802308B8(void *, s32);
-void * func_80231274(s32, s32, s32, void *);
-PORT_RET(s32, void) func_80232AA8(PORT_RET(s32, void *));
-PORT_RET(s32, void) func_80232AC8(PORT_RET(s32, void *), PORT_RET(s32, void *));
+PORT_RET(void, s32) func_8022FC90(UnkStructA *);
+UnkStructA *func_802308B8(UnkStructA *, s32);
+UnkStructA *func_80231274(s32, s32, s32, UnkStructA *);
+void func_80232AA8(UnkStructA *arg0);
+void func_80232AC8(UnkStructA *arg0, UnkStructA *arg1);
 s32 func_80232D18(UnkStructA *arg0, s32 arg1);
 s32 func_80238A10(void *, PORT_IP(s32), PORT_RET(s32, void *), s32, s32);
 void func_80239094(void);
 s32 *func_802391F0(void);
 UnkStructA *func_802443F4(s32 arg0);
-s32 func_8027A1F4(void *, PORT_IP(s32));
+s32 func_8027A1F4(UnkStructA *arg0, Ctl87 *arg1);
 void func_8027F820();
-void func_8027F858(PORT_IP(s32), s32);
+void func_8027F858(UnkStructA *, s32);
 PORT_RET(s32, void) func_80287440(UnkStructA *arg0);
-s32 func_8028A81C(s32, f32, f32, f32, PORT_IP(s32));
-void func_80291944(void *, s32, f32);
+s32 func_8028A81C(s32, f32, f32, f32, UnkStructA *);
+void func_80291944(UnkStructA *, s32, f32);
 void * malloc(s32);
 
 extern Ent88 D_8008F438[];
@@ -146,72 +146,62 @@ void func_802702EC(s16 arg0);
 void func_80270354(s16 *arg0, s16 arg1);
 void func_8027036C(s16 *arg0, s16 arg1);
 s32 func_80270384(Ent88 *arg0);
-s32 func_80270438(u8 *arg0, s32 *arg1);
-PORT_IP(s32) func_80270714(s16 arg0);
+s32 func_80270438(UnkStructA *arg0, Ctl87 *arg1);
 PORT_RET(void, s32) func_80270770(s16 arg0, s16 arg1);
-void func_80270A80(PORT_IP(s32) *arg0);
-void func_80270C24(u8 *arg0, s16 arg1, s32 arg2);
+void func_80270A80(Ctl87 *arg0);
+void func_80270C24(UnkStructA *arg0, s16 arg1, s32 arg2);
 void func_80270EF0(UnkStructA *arg0);
-f32 func_80270F44(u8 *arg0);
+f32 func_80270F44(UnkStructA *arg0);
 f32 func_80270FC0(UnkStructA *arg0);
-void func_80271010(u8 *arg0, s16 arg1);
-void func_80271178(s16 arg0, PORT_IP(s32) arg1);
-void func_802711C8(s16 *arg0);
+void func_80271010(UnkStructA *arg0, s16 arg1);
+void func_80271178(s16 arg0, UnkStructA *arg1);
+void func_802711C8(Ent88 *arg0);
 s16 func_802712A8(s16 *arg0, s16 arg1);
-void func_802712C4(s16 *arg0);
-s32 func_8027130C(u8 *arg0);
+s32 func_8027130C(UnkStructA *arg0);
 void func_80271448(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5);
 void func_802714C4(void);
-void *func_802716F8(s16 arg0);
+UnkStructA *func_802716F8(s16 arg0);
 void func_80271BB8(s16 arg0);
-void func_80271F74(PORT_IP(s32) *arg0);
-void func_802720C8(u8 *arg0);
-s32 func_802721D4(UnkStructA *arg0, PORT_IP(s32) arg1, Ctl87 *arg2);
+void func_80271F74(Ctl87 *arg0);
+void func_802720C8(UnkStructA *arg0);
+s32 func_802721D4(UnkStructA *arg0, UnkStructA *arg1, Ctl87 *arg2);
 s16 func_8027241C(s16 arg0);
 void func_80272494(UnkStructA *arg0, UnkStructA *arg1, Ctl87 *arg2);
 void func_80272FC0(UnkStructA *arg0, s16 arg1);
 void func_802731A4(UnkStructA *arg0, s16 arg1);
-Slot30 *func_80273370(PORT_IP(s32) arg0);
-void func_802733F8(s16 *arg0);
-void func_80273414(s16 *arg0);
+Slot30 *func_80273370(UnkStructA *arg0);
+void func_802733F8(Ent88 *arg0);
+void func_80273414(Ent88 *arg0);
 void func_80273544(Ent88 *arg0);
 s32 func_8027356C(s16 arg0);
 s16 func_802735CC(void);
-void *func_8027361C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4);
+Ent88 *func_8027361C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4);
 s32 func_80273A5C(s32 arg0, s32 arg1, s32 arg2);
 s32 func_80273AD4(s16 arg0, f32 arg1, f32 arg2, f32 arg3);
 void func_80273E2C(s16 arg0);
 void func_80273F0C(void);
 void func_8027723C(void);
 
-typedef struct {
-    Node87 n;
-    u8 pad[0x3C - 8];
-} Node3C;
-
 #define ENT_4C0 (&D_8008F438[1]) /* D_8008F4C0, its own name on the N64 */
 #define LIVE(e) ((e)->x != 1e7f)
 #define NODES D_802AFDE0
 
-void *func_80273F30(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4);
+Ent88 *func_80273F30(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4);
 void func_802740AC(s16 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4);
 void func_802741D8(s16 arg0);
-s16 func_80274F64(s16 arg0);
-PORT_RET(void, PORT_IP(s32)) func_80274F8C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4);
 void func_80274FD4(Ent88 *arg0);
-void func_80275034(s16 *arg0);
-s32 func_802750C0(s16 *arg0, s16 arg1);
+void func_80275034(Ent88 *arg0);
+s32 func_802750C0(Ent88 *arg0, s16 arg1);
 void func_80275120(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5);
-void func_802752BC(s16 *arg0);
-void func_80275590(s16 *arg0);
-void func_802756DC(s16 *arg0);
-void func_802757E0(s16 *arg0);
-void func_80275948(s16 *arg0);
-void func_80275C08(u8 *arg0, UnkStructA *arg1);
-void func_80275C7C(s16 arg0, u8 *arg1, s16 arg2);
+void func_802752BC(Ent88 *arg0);
+void func_80275590(Ent88 *arg0);
+void func_802756DC(Ent88 *arg0);
+void func_802757E0(Ent88 *arg0);
+void func_80275948(Ent88 *arg0);
+void func_80275C08(UnkStructA *arg0, UnkStructA *arg1);
 s32 func_80275DD8(Ent88 *a, Ent88 *b);
-void func_80276184(s16 *arg0, u8 *arg1);
-void func_802763DC(s16 *arg0);
+void func_80276184(Ent88 *arg0, UnkStructA *arg1);
+void func_802763DC(Ent88 *arg0);
 s32 func_8027655C(Ent88 *arg0);
 void func_80276D68(Ent88 *arg0);
 s32 func_802773A8(s16 arg0, s16 arg1);
@@ -221,7 +211,6 @@ void func_802775D8(f32 *arg0);
 void func_80277774(void);
 void func_802777D0(void);
 void func_80277984(s16 *arg0, s16 arg1);
-void *func_8027799C(s16 arg0);
 void func_802779C4(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5);
 void func_80277A28(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5);
 void func_80277AA0(s16 arg0, s16 arg1);
@@ -238,8 +227,9 @@ s32 D_802AFC74;
 s16 D_802AFC78[6][9];
 Slot30 D_802AFCE8[5];
 UnkStructA *D_802AFDD8;
-Node3C D_802AFDE0[2]; /* the list's head and its first node */
-Node87 D_802AFE58;
+Ctl87 D_802AFDE0[2]; /* the controllers' list: its head and its last node */
+s32 D_802AFE58; /* how many controllers are in it */
+s32 D_802AFE5C; /* (nothing reads it) */
 Vec3f D_802AFE60;
 
 void func_80273F0C() {
@@ -249,16 +239,16 @@ void func_80273F0C() {
 }
 
 void func_80273E2C(s16 arg0) {
-    s16 *p;
+    Ent88 *p;
 
-    if (arg0 >= 0 && arg0 < 5 && func_80270714(arg0) != 0) {
-        p = (s16 *) func_802703B4((UnkStructA *) func_80270714(arg0));
+    if (arg0 >= 0 && arg0 < 5 && func_80270714(arg0) != NULL) {
+        p = func_802703B4(func_80270714(arg0));
 #ifdef TARGET_PC
         /* (what is held isn't a bomb, a player say: the N64 adds to the
            half at 0x5C, in ZeroJump's page, which is mapped at 0) */
         if (p != NULL)
 #endif
-        PORT_RET(p[0x2E], ((Ent88 *) p)->unk5C) += 0x1E; /* (the bomb's unk5C: its offset is 0x5C on the N64 only) */
+        p->unk5C += 0x1E;
     }
 }
 
@@ -307,11 +297,11 @@ s32 func_80273AD4(s16 arg0, f32 arg1, f32 arg2, f32 arg3) {
     D_802AFDD8->unk30 = 1;
     D_802AFDD8->unk34 = 40.0f;
     D_802AFDD8->unk38 = 40.0f;
-    if (func_8022F4AC((PORT_RET(s32, void *)) D_802AFDD8, 0x10, (PORT_RET(s32, void *)) pl->unk28) != 0) {
+    if (func_8022F4AC(D_802AFDD8, 0x10, pl->unk28) != 0) {
         return 0;
     }
     if (func_802909FC(D_802AFDD8, func_80277378) != 0) {
-        if (func_8022F4AC((PORT_RET(s32, void *)) D_802AFDD8, 0x10, (PORT_RET(s32, void *)) pl->unk28) != 0) {
+        if (func_8022F4AC(D_802AFDD8, 0x10, pl->unk28) != 0) {
             return 0;
         }
         D_802AFE60.x = D_802AFDD8->unk40->unk10;
@@ -343,7 +333,7 @@ s32 func_80273A5C(s32 arg0, s32 arg1, s32 arg2) {
     return 1;
 }
 
-void *func_8027361C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
+Ent88 *func_8027361C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
     s16 idx;
     s32 size;
     s32 flags;
@@ -500,24 +490,24 @@ s32 func_80277CEC(s32 arg0) {
     return r;
 }
 
-void *func_80277CE0() {
+Ent88 *func_80277CE0() {
     return D_8008F438;
 }
 
-s16 func_80277CC0(u8 *arg0) {
-    return func_802703B4((UnkStructA *) arg0)->unkE;
+s16 func_80277CC0(UnkStructA *arg0) {
+    return func_802703B4(arg0)->unkE;
 }
 
 
 void func_80277B54() {
     s16 i;
     Ent88 *e;
-    Node87 *n;
+    Ctl87 *n;
 
     func_80297D30(0x27, D_802A14B8);
     D_802AFC70 = 0;
     D_802AFC74 = 0;
-    D_802AFE58.next = NULL;
+    D_802AFE58 = 0;
     D_802AFE60.x = 0.0f;
     D_802AFE60.y = 0.0f;
     D_802AFE60.z = 0.0f;
@@ -540,11 +530,11 @@ void func_80277B54() {
     e->next = NULL;
     e->prev = D_8008F438;
     e->xf = (UnkStructA_40 *) -1;
-    D_802AFDE0[0].n.next = &D_802AFDE0[1].n;
-    n = D_802AFDE0[0].n.next;
-    D_802AFDE0[0].n.unk4 = 0;
+    D_802AFDE0[0].next = &D_802AFDE0[1];
+    n = D_802AFDE0[0].next;
+    D_802AFDE0[0].obj = NULL;
     n->next = NULL;
-    n->unk4 = 0;
+    n->obj = NULL;
 }
 
 void func_80277AF8(s16 arg0, s16 arg1) {
@@ -579,7 +569,7 @@ void func_802779C4(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5
     *arg5 = sp24[2];
 }
 
-void *func_8027799C(s16 arg0) {
+Ent88 *func_8027799C(s16 arg0) {
     return &D_8008F438[arg0];
 }
 
@@ -591,8 +581,8 @@ void func_8027783C() {
     s32 i;
     Ent88 *e;
     s32 live;
-    Node87 *n;
-    Node87 *h = &D_802AFDE0[0].n;
+    Ctl87 *n;
+    Ctl87 *h = &D_802AFDE0[0];
 
     func_802777D0();
     for (i = 0; i < 5; i++) {
@@ -603,16 +593,16 @@ void func_8027783C() {
         for (e = ENT_HEAD; e->next != NULL; e = e->next) {
             live = (e->x != 1e7f) ? 1 : 0;
             if (live) {
-                func_80273414((s16 *) e);
+                func_80273414(e);
             }
-            func_802733F8((s16 *) e);
+            func_802733F8(e);
             func_80238EA8(e->unk4);
         }
         func_80278DBC();
     }
-    while (D_802AFE58.next != NULL) {
+    while (D_802AFE58 != 0) {
         n = h->next;
-        func_80270A80((PORT_IP(s32) *) h->next);
+        func_80270A80(h->next);
         free(n);
     }
 }
@@ -630,12 +620,12 @@ void func_802777D0() {
 }
 
 void func_80277774() {
-    Node87 *n;
-    Node87 *h = &D_802AFDE0[0].n;
+    Ctl87 *n;
+    Ctl87 *h = &D_802AFDE0[0];
 
-    while (D_802AFE58.next != NULL) {
+    while (D_802AFE58 != 0) {
         n = h->next;
-        func_80270A80((PORT_IP(s32) *) h->next);
+        func_80270A80(h->next);
         free(n);
     }
 }
@@ -663,7 +653,7 @@ void func_802775D8(f32 *arg0) {
         if (live) {
             s = e->obj->unk40;
             if (!(s->unk10 < minx) && !(maxx < s->unk10) && !(s->unk14 < miny) && !(maxy < s->unk14) && !(s->unk18 < minz) && !(maxz < s->unk18)) {
-                func_802734BC((u8 *) e->obj);
+                func_802734BC(e->obj);
             }
         }
     }
@@ -894,7 +884,7 @@ void func_80276D68(Ent88 *arg0) {
                 arg0->unk10 |= 0x100;
                 func_80231408(arg0->obj, 0x2000);
                 func_8026C660(0x1A);
-                arg0->unk8 = func_8028A81C(0x15, 0.0f, 100.0f, 0.0f, (PORT_IP(s32)) arg0->obj);
+                arg0->unk8 = func_8028A81C(0x15, 0.0f, 100.0f, 0.0f, arg0->obj);
                 arg0->unkC = 0;
                 arg0->obj->unk30 = 0x21;
                 arg0->unk64 |= 0x80;
@@ -911,7 +901,7 @@ s32 func_8027655C(Ent88 *arg0) {
     f32 sp168;
     struct { f32 z, y, x; } v;
     f32 sp158;
-    void *sp154;
+    UnkStructA *sp154;
     s16 fl;
     s32 f8;
     s16 t2;
@@ -936,7 +926,7 @@ s32 func_8027655C(Ent88 *arg0) {
     arg0->obj->unkC = 0xE0;
     arg0->obj->unkC |= 0x10;
     if (arg0->obj->unk10 & 0xE0) {
-        func_80275948((s16 *) arg0);
+        func_80275948(arg0);
     }
     sp168 = 0.0f;
     t2 = func_802712A8(&arg0->unk64, 4);
@@ -947,7 +937,7 @@ s32 func_8027655C(Ent88 *arg0) {
     arg0->x = arg0->xf->unk10;
     arg0->y = arg0->xf->unk14;
     arg0->z = arg0->xf->unk18;
-    func_802763DC((s16 *) arg0);
+    func_802763DC(arg0);
     t3 = func_802712A8(&arg0->unk64, 0x200);
     if (!t3 && !func_802712A8(&arg0->unk64, 0x10)) {
         arg0->obj->unk70 = 1.6333334f;
@@ -975,7 +965,7 @@ s32 func_8027655C(Ent88 *arg0) {
     if (!fl && !func_802712A8(&arg0->unk64, 0x200)) {
         if (func_802909FC(arg0->obj, func_80277378) && func_8023369C(arg0->xf->unk10, arg0->obj->unk58, 1.0f)
             && func_8023369C(arg0->xf->unk18, arg0->obj->unk60, 1.0f) && func_802712A8(&arg0->unk64, 4)) {
-            func_802712C4((s16 *) arg0);
+            func_802712C4(arg0);
         }
     } else if (fl) {
         func_802733C8(arg0->obj);
@@ -1002,16 +992,16 @@ s32 func_8027655C(Ent88 *arg0) {
         if (func_802712A8(&arg0->unk64, 0x400)) {
             sp154 = func_802308B8(arg0->obj, 0x16);
         } else {
-            sp154 = (void *) func_8022F4AC((PORT_RET(s32, void *)) arg0->obj, 0x16, (PORT_RET(s32, void *)) func_802443F4(arg0->unkE));
+            sp154 = func_8022F4AC(arg0->obj, 0x16, func_802443F4(arg0->unkE));
         }
         if (sp154 != NULL) {
             arg0->x = arg0->xf->unk10 = arg0->obj->unk58;
             arg0->y = arg0->xf->unk14 = arg0->obj->unk5C;
             arg0->z = arg0->xf->unk18 = arg0->obj->unk60;
-            func_80276184((s16 *) arg0, sp154);
-            func_802712C4((s16 *) arg0);
+            func_80276184(arg0, sp154);
+            func_802712C4(arg0);
             if (func_802712A8(&arg0->unk64, 8)) {
-                void *r = func_802700EC(arg0->obj, sp154, func_80272024(arg0->unk74), sp168);
+                Ctl87 *r = func_802700EC(arg0->obj, sp154, func_80272024(arg0->unk74), sp168);
                 func_80270354(&arg0->unk64, 0x200);
                 arg0->unk38 = r;
                 func_8027036C(&arg0->unk64, 8);
@@ -1028,19 +1018,19 @@ s32 func_8027655C(Ent88 *arg0) {
         func_80270354(&arg0->unk64, 1);
     }
     if (func_802712A8(&arg0->unk64, 1)) {
-        func_80275948((s16 *) arg0);
+        func_80275948(arg0);
         return 1;
     }
     func_80271448(arg0->x, arg0->y, arg0->z, &v.x, &v.y, &v.z);
     if ((func_8026D7D8((s32) v.x, (s32) v.y, (s32) v.z) & 0xF) == 9) {
-        func_80275948((s16 *) arg0);
+        func_80275948(arg0);
     }
-    func_80275034((s16 *) arg0);
+    func_80275034(arg0);
     return 0;
 }
 
-void func_802763DC(s16 *arg0) {
-    Ent88 *e = (Ent88 *) arg0;
+void func_802763DC(Ent88 *arg0) {
+    Ent88 *e = arg0;
     struct { f32 z, y, x; } v;
     s32 r;
     s16 f;
@@ -1056,48 +1046,48 @@ void func_802763DC(s16 *arg0) {
     t = func_8026D7D8((s32) v.x, (s32) v.y, (s32) v.z);
     t &= 0x1C00;
     if (t != 0) {
-        func_8027F858((PORT_IP(s32))(e->obj), t >> 10);
+        func_8027F858(e->obj, t >> 10);
     }
     e->x = e->xf->unk10;
     e->y = e->xf->unk14;
     e->z = e->xf->unk18;
 }
 
-void func_80276184(s16 *arg0, u8 *arg1) {
+void func_80276184(Ent88 *arg0, UnkStructA *arg1) {
     Ent88 *t;
 
-    if (arg1 != NULL && (((UnkStructA *) arg1)->unk8 & 0x14) && !(((UnkStructA *) arg1)->unk8 & 0x8002)) {
-        func_80275C08(arg1, ((Ent88 *) arg0)->obj);
+    if (arg1 != NULL && (arg1->unk8 & 0x14) && !(arg1->unk8 & 0x8002)) {
+        func_80275C08(arg1, arg0->obj);
         func_802712C4(arg0);
-        func_8026C51C(0x22, ((Ent88 *) arg0)->obj->unk40->unk10, ((Ent88 *) arg0)->obj->unk40->unk14, ((Ent88 *) arg0)->obj->unk40->unk18);
+        func_8026C51C(0x22, arg0->obj->unk40->unk10, arg0->obj->unk40->unk14, arg0->obj->unk40->unk18);
     }
-    if (arg1 != NULL && (((UnkStructA *) arg1)->unk8 & 4) && func_802712A8(&((Ent88 *) arg0)->unk64, 0x80) != 0) {
-        ((Ent88 *) arg0)->unk74 = 9;
+    if (arg1 != NULL && (arg1->unk8 & 4) && func_802712A8(&arg0->unk64, 0x80) != 0) {
+        arg0->unk74 = 9;
     }
-    if (arg1 != NULL && (((UnkStructA *) arg1)->unk8 & 0x8000)) {
-        ((Ent88 *) arg0)->unk74 = func_8027241C(((Ent88 *) arg0)->unk74);
-        func_80275C08(arg1, ((Ent88 *) arg0)->obj);
-        if (((UnkStructA *) arg1)->unk8 & 4) {
-            func_8026C51C(0x22, ((Ent88 *) arg0)->obj->unk40->unk10, ((Ent88 *) arg0)->obj->unk40->unk14, ((Ent88 *) arg0)->obj->unk40->unk18);
+    if (arg1 != NULL && (arg1->unk8 & 0x8000)) {
+        arg0->unk74 = func_8027241C(arg0->unk74);
+        func_80275C08(arg1, arg0->obj);
+        if (arg1->unk8 & 4) {
+            func_8026C51C(0x22, arg0->obj->unk40->unk10, arg0->obj->unk40->unk14, arg0->obj->unk40->unk18);
         } else {
-            func_8026C51C(0x23, ((Ent88 *) arg0)->obj->unk40->unk10, ((Ent88 *) arg0)->obj->unk40->unk14, ((Ent88 *) arg0)->obj->unk40->unk18);
+            func_8026C51C(0x23, arg0->obj->unk40->unk10, arg0->obj->unk40->unk14, arg0->obj->unk40->unk18);
         }
     }
-    if (arg1 != NULL && (((UnkStructA *) arg1)->unk8 & 2) && !(((UnkStructA *) arg1)->unk8 & 0x8000)) {
-        t = func_802703B4((UnkStructA *) arg1);
-        if (func_802712A8(&((Ent88 *) arg0)->unk64, 4) != 0) {
+    if (arg1 != NULL && (arg1->unk8 & 2) && !(arg1->unk8 & 0x8000)) {
+        t = func_802703B4(arg1);
+        if (func_802712A8(&arg0->unk64, 4) != 0) {
             if (func_802712A8(&t->unk64, 4) == 0) {
                 if (func_802712A8(&t->unk64, 0x200) != 0) {
                     func_80271F74(t->unk38);
                 }
-                if (func_80275DD8((Ent88 *) arg0, t) != 0) {
-                    func_80275C7C(((Ent88 *) arg0)->unkE, (u8 *) t->obj, ((Ent88 *) arg0)->unk74);
+                if (func_80275DD8(arg0, t) != 0) {
+                    func_80275C7C(arg0->unkE, t->obj, arg0->unk74);
                 }
             } else {
-                func_802712C4((s16 *) t);
+                func_802712C4(t);
             }
-            func_8026C51C(0x23, ((Ent88 *) arg0)->obj->unk40->unk10, ((Ent88 *) arg0)->obj->unk40->unk14, ((Ent88 *) arg0)->obj->unk40->unk18);
-            func_80275C08(arg1, ((Ent88 *) arg0)->obj);
+            func_8026C51C(0x23, arg0->obj->unk40->unk10, arg0->obj->unk40->unk14, arg0->obj->unk40->unk18);
+            func_80275C08(arg1, arg0->obj);
         }
     }
 }
@@ -1263,7 +1253,7 @@ s32 func_80275DD8(Ent88 *arg0, Ent88 *arg1) {
     return r;
 }
 
-void func_80275C7C(s16 arg0, u8 *arg1, s16 arg2) {
+void func_80275C7C(s16 arg0, UnkStructA *arg1, s16 arg2) {
     s16 f;
     Ent88 *e;
     s16 *row;
@@ -1273,9 +1263,9 @@ void func_80275C7C(s16 arg0, u8 *arg1, s16 arg2) {
     s32 i;
     s32 fl;
     s32 neg;
-    void *n;
+    Ctl87 *n;
 
-    e = func_802703B4((UnkStructA *) arg1);
+    e = func_802703B4(arg1);
     if (e == NULL) {
         return;
     }
@@ -1296,7 +1286,7 @@ void func_80275C7C(s16 arg0, u8 *arg1, s16 arg2) {
     neg = -1;
     id = e->unk0;
     for (i = 0; i < 8; i = (s16) (i + 1)) {
-        p = (s16 *) ((u8 *) row + i * 2);
+        p = (s16 *) ((u8 *) row + i * 2); /* fake: &row[i] does not match */
         cur = *p;
         if (id == cur && arg2 == e->unk74) {
             return;
@@ -1317,7 +1307,7 @@ void func_80275C7C(s16 arg0, u8 *arg1, s16 arg2) {
     }
 }
 
-void func_80275C08(u8 *arg0, UnkStructA *arg1) {
+void func_80275C08(UnkStructA *arg0, UnkStructA *arg1) {
     Ent88 *e;
 
     e = func_802703B4(arg1);
@@ -1327,8 +1317,8 @@ void func_80275C08(u8 *arg0, UnkStructA *arg1) {
     }
 }
 
-void func_80275948(s16 *arg0) {
-    Ent88 *e = (Ent88 *) arg0;
+void func_80275948(Ent88 *arg0) {
+    Ent88 *e = arg0;
     u16 n;
     u16 i;
     f32 x;
@@ -1345,34 +1335,34 @@ void func_80275948(s16 *arg0) {
     }
     switch (e->unk10 & ~0xC02) {
     case 0x200:
-        func_802752BC(arg0);
+        func_802752BC(e);
         n = 3;
         break;
     case 0x201:
     case 0x204:
     case 0x205:
-        func_802757E0(arg0);
+        func_802757E0(e);
         n = 3;
         break;
     case 0x300:
-        func_802756DC(arg0);
+        func_802756DC(e);
         n = 2;
         break;
     case 0x301:
     case 0x304:
     case 0x305:
-        func_80275590(arg0);
+        func_80275590(e);
         n = 3;
         break;
     default:
-        func_802752BC(arg0);
+        func_802752BC(e);
         n = 3;
         break;
     }
     x = e->x;
     y = e->y;
     z = e->z;
-    func_80273414(arg0);
+    func_80273414(e);
     snd = 11;
     e->x = e->y = e->z = 1e7f;
     if (e->unk10 & 1) {
@@ -1419,7 +1409,7 @@ void func_80275948(s16 *arg0) {
     }
     func_8026C51C(snd, x, y, z);
     for (;;) {
-        if (func_802750C0(arg0, n) != 0) {
+        if (func_802750C0(e, n) != 0) {
             break;
         }
         for (i = 0; i < n; i++) {
@@ -1429,95 +1419,95 @@ void func_80275948(s16 *arg0) {
         }
         func_80239094();
     }
-    func_802733F8(arg0);
+    func_802733F8(e);
     e->xf = NULL;
     func_80238EA8(e->unk4);
     func_80239094();
 }
 
-void func_802757E0(s16 *arg0) {
+void func_802757E0(Ent88 *arg0) {
     u16 k;
     u16 id;
     f32 x;
     f32 y;
     f32 z;
 
-    id = ((Ent88 *) arg0)->unkE;
-    k = ((Ent88 *) arg0)->unk66;
-    if (((Ent88 *) arg0)->unk10 & 4) {
+    id = arg0->unkE;
+    k = arg0->unk66;
+    if (arg0->unk10 & 4) {
         k = 8;
     }
-    func_80275120(((Ent88 *) arg0)->x, ((Ent88 *) arg0)->y, ((Ent88 *) arg0)->z, &x, &y, &z);
-    if (((Ent88 *) arg0)->unk10 & 0x100) {
+    func_80275120(arg0->x, arg0->y, arg0->z, &x, &y, &z);
+    if (arg0->unk10 & 0x100) {
         k = 9;
     }
-    ((Ent88 *) arg0)->unk24[0] = func_80277FC4(id, 0, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[0]);
-    ((Ent88 *) arg0)->unk24[1] = func_80277FC4(id, 5, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[1]);
-    ((Ent88 *) arg0)->unk24[2] = func_80277FC4(id, 6, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[2]);
+    arg0->unk24[0] = func_80277FC4(id, 0, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[0]);
+    arg0->unk24[1] = func_80277FC4(id, 5, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[1]);
+    arg0->unk24[2] = func_80277FC4(id, 6, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[2]);
 }
 
-void func_802756DC(s16 *arg0) {
+void func_802756DC(Ent88 *arg0) {
     u16 k;
     u16 id;
     f32 x;
     f32 y;
     f32 z;
 
-    id = ((Ent88 *) arg0)->unkE;
-    k = ((Ent88 *) arg0)->unk66;
-    func_80275120(((Ent88 *) arg0)->x, ((Ent88 *) arg0)->y, ((Ent88 *) arg0)->z, &x, &y, &z);
-    if (((Ent88 *) arg0)->unk10 & 0x100) {
+    id = arg0->unkE;
+    k = arg0->unk66;
+    func_80275120(arg0->x, arg0->y, arg0->z, &x, &y, &z);
+    if (arg0->unk10 & 0x100) {
         k = 9;
     }
-    ((Ent88 *) arg0)->unk24[0] = func_80277FC4(id, 3, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[0]);
-    ((Ent88 *) arg0)->unk24[1] = func_80277FC4(id, 0, ((Ent88 *) arg0)->unk10, 8, 40, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[1]);
+    arg0->unk24[0] = func_80277FC4(id, 3, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[0]);
+    arg0->unk24[1] = func_80277FC4(id, 0, arg0->unk10, 8, 40, x, y, z, k, &arg0->unk24[1]);
 }
 
-void func_80275590(s16 *arg0) {
+void func_80275590(Ent88 *arg0) {
     u16 k;
     u16 id;
     f32 x;
     f32 y;
     f32 z;
 
-    id = ((Ent88 *) arg0)->unkE;
-    k = ((Ent88 *) arg0)->unk66;
-    func_80275120(((Ent88 *) arg0)->x, ((Ent88 *) arg0)->y, ((Ent88 *) arg0)->z, &x, &y, &z);
-    if (((Ent88 *) arg0)->unk10 & 0x100) {
+    id = arg0->unkE;
+    k = arg0->unk66;
+    func_80275120(arg0->x, arg0->y, arg0->z, &x, &y, &z);
+    if (arg0->unk10 & 0x100) {
         k = 9;
     }
-    ((Ent88 *) arg0)->unk24[0] = func_80277FC4(id, 3, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[0]);
-    ((Ent88 *) arg0)->unk24[1] = func_80277FC4(id, 5, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[1]);
-    ((Ent88 *) arg0)->unk24[2] = func_80277FC4(id, 0, ((Ent88 *) arg0)->unk10, 8, 40, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[2]);
+    arg0->unk24[0] = func_80277FC4(id, 3, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[0]);
+    arg0->unk24[1] = func_80277FC4(id, 5, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[1]);
+    arg0->unk24[2] = func_80277FC4(id, 0, arg0->unk10, 8, 40, x, y, z, k, &arg0->unk24[2]);
 }
 
-void func_802752BC(s16 *arg0) {
+void func_802752BC(Ent88 *arg0) {
     u16 k;
     u16 id;
     f32 x;
     f32 y;
     f32 z;
 
-    id = ((Ent88 *) arg0)->unkE;
-    k = ((Ent88 *) arg0)->unk66;
-    func_80275120(((Ent88 *) arg0)->x, ((Ent88 *) arg0)->y, ((Ent88 *) arg0)->z, &x, &y, &z);
-    if (((Ent88 *) arg0)->unk10 & 0x100) {
+    id = arg0->unkE;
+    k = arg0->unk66;
+    func_80275120(arg0->x, arg0->y, arg0->z, &x, &y, &z);
+    if (arg0->unk10 & 0x100) {
         k = 6;
     }
     if (k == 3) {
-        ((Ent88 *) arg0)->unk24[0] = func_80277FC4(id, 0, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[0]);
-        ((Ent88 *) arg0)->unk24[1] = NULL;
-        ((Ent88 *) arg0)->unk24[2] = NULL;
+        arg0->unk24[0] = func_80277FC4(id, 0, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[0]);
+        arg0->unk24[1] = NULL;
+        arg0->unk24[2] = NULL;
     }
     if (k == 4) {
-        ((Ent88 *) arg0)->unk24[0] = func_80277FC4(id, 1, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[0]);
-        ((Ent88 *) arg0)->unk24[1] = func_80277FC4(id, 7, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[1]);
-        ((Ent88 *) arg0)->unk24[2] = func_80277FC4(id, 8, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[2]);
+        arg0->unk24[0] = func_80277FC4(id, 1, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[0]);
+        arg0->unk24[1] = func_80277FC4(id, 7, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[1]);
+        arg0->unk24[2] = func_80277FC4(id, 8, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[2]);
     }
     if (k >= 5) {
-        ((Ent88 *) arg0)->unk24[0] = func_80277FC4(id, 2, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[0]);
-        ((Ent88 *) arg0)->unk24[1] = func_80277FC4(id, 7, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[1]);
-        ((Ent88 *) arg0)->unk24[2] = func_80277FC4(id, 4, ((Ent88 *) arg0)->unk10, 0, 20, x, y, z, k, (PORT_IP(s32) *) &((Ent88 *) arg0)->unk24[2]);
+        arg0->unk24[0] = func_80277FC4(id, 2, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[0]);
+        arg0->unk24[1] = func_80277FC4(id, 7, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[1]);
+        arg0->unk24[2] = func_80277FC4(id, 4, arg0->unk10, 0, 20, x, y, z, k, &arg0->unk24[2]);
     }
 }
 
@@ -1553,11 +1543,11 @@ void func_80275120(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5
     }
 }
 
-s32 func_802750C0(s16 *arg0, s16 arg1) {
+s32 func_802750C0(Ent88 *arg0, s16 arg1) {
     s16 i;
 
     for (i = 0; i < arg1; i++) {
-        if (((Ent88 *) arg0)->unk24[i] != NULL) {
+        if (arg0->unk24[i] != NULL) {
             break;
         }
     }
@@ -1567,15 +1557,15 @@ s32 func_802750C0(s16 *arg0, s16 arg1) {
     return 0;
 }
 
-void func_80275034(s16 *arg0) {
+void func_80275034(Ent88 *arg0) {
     s32 v;
 
-    v = (((Ent88 *) arg0)->y <= func_8026E8B8()) ? 1 : 0;
+    v = (arg0->y <= func_8026E8B8()) ? 1 : 0;
     if (v != 0) {
-        func_8027F820(((Ent88 *) arg0)->obj);
-        func_802313DC(((Ent88 *) arg0)->obj, 0x0103FFFF);
+        func_8027F820(arg0->obj);
+        func_802313DC(arg0->obj, 0x0103FFFF);
         func_80239094();
-        func_802734BC((u8 *)(((Ent88 *) arg0)->obj));
+        func_802734BC(arg0->obj);
     }
 }
 
@@ -1588,9 +1578,9 @@ void func_80274FD4(Ent88 *arg0) {
     arg0->xf->unk30 = arg0->unk78;
 }
 
-PORT_RET(void, PORT_IP(s32)) func_80274F8C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
-    PORT_V0(func_80273F30(arg0, arg1, arg2, arg3, arg4));
-PORT_ONLY(return (intptr_t)port_v0;) }
+Ent88 *func_80274F8C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
+    return func_80273F30(arg0, arg1, arg2, arg3, arg4);
+}
 
 s16 func_80274F64(s16 arg0) {
     return D_802AFC78[arg0][0];
@@ -1686,7 +1676,7 @@ void func_802741D8(s16 arg0) {
     f32 spA0;
     int t4;
     s32 t5;
-    void * found;
+    UnkStructA *found;
     s32 t7;
     int t8;
     int t9;
@@ -1780,29 +1770,29 @@ void func_802741D8(s16 arg0) {
     if (e != NULL) {
         t5 = func_80232D18(e->obj, 0x10);
         if (t5) {
-            func_802734BC((u8 *) e->obj);
+            func_802734BC(e->obj);
         } else {
-            o = (UnkStructA *) func_80271540(arg0);
+            o = func_80271540(arg0);
             if (o != NULL) {
                 found = func_802716F8(arg0);
                 if (found != NULL) {
-                    t7 = func_8027130C((u8 *) o);
+                    t7 = func_8027130C(o);
                     if (t7) {
                         slot = &D_802AFCE8[arg0];
                         slot->unk8 = o->unk8;
                         func_80231408(o, 0x10000);
-                        func_80232AC8((PORT_RET(s32, void *)) obj, (PORT_RET(s32, void *)) o);
+                        func_80232AC8(obj, o);
                         func_80231408(o, 0x200000);
                         if (!((arg0 >= 0 && arg0 < 5) ? 0 : 1)) {
-                            slot->unkC = (PORT_IP(s32)) o;
+                            slot->unkC = o;
                         }
-                        func_80271010((u8 *) o, arg0);
+                        func_80271010(o, arg0);
                         o->unk40->unk20 = obj->unk40->unk20;
                         spA0 = func_80234434(obj->unk40->unk20);
-                        rad1 = func_80270F44((u8 *) obj);
+                        rad1 = func_80270F44(obj);
                         base.x = rad1 * spA0;
                         spA0 = func_80234408(obj->unk40->unk20);
-                        rad2 = func_80270F44((u8 *) obj);
+                        rad2 = func_80270F44(obj);
                         base.y = rad2 * spA0;
                         t8 = func_802336E4(base.x);
                         if (t8) {
@@ -1824,7 +1814,7 @@ void func_802741D8(s16 arg0) {
                     }
                 }
             } else {
-                func_802734BC((u8 *) e->obj);
+                func_802734BC(e->obj);
             }
         }
     }
@@ -1874,12 +1864,12 @@ void func_8027404C(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5
     *arg5 = sp24[2];
 }
 
-void *func_80273F30(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
+Ent88 *func_80273F30(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
     f32 x;
     f32 y;
     f32 z;
     s32 bad;
-    s32 v;
+    UnkStructA *v;
     s32 r;
 
     func_80273F0C();
@@ -1889,11 +1879,11 @@ void *func_80273F30(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
         bad = 1;
     }
     if (bad) {
-        v = 0;
+        v = NULL;
     } else {
-        v = PORT_HOST(D_802AFCE8[arg4].unkC, D_802AFCE8[arg4].unkC != 0);
+        v = D_802AFCE8[arg4].unkC;
     }
-    if (v != 0) {
+    if (v != NULL) {
         func_80273E2C(arg4);
         return NULL;
     }
@@ -1962,22 +1952,21 @@ void func_80273544(Ent88 *arg0) {
     arg0->prev = temp_v0;
 }
 
-void func_802734BC(u8 *arg0) {
-    s16 *e;
+void func_802734BC(UnkStructA *arg0) {
+    Ent88 *e;
 
-    e = (s16 *) func_802703B4((UnkStructA *) arg0);
+    e = func_802703B4(arg0);
     if (e != NULL) {
-        if (func_80270384((Ent88 *) e)) {
+        if (func_80270384(e)) {
             func_80273414(e);
         }
         func_802733F8(e);
-        func_80238EA8(((Ent88 *) e)->unk4);
+        func_80238EA8(e->unk4);
         func_80239094();
     }
 }
 
-void func_80273414(s16 *arg0) {
-    Ent88 *e = (Ent88 *) arg0;
+void func_80273414(Ent88 *e) {
     s16 t1;
 
     func_80270BA4(e->obj);
@@ -1992,19 +1981,19 @@ void func_80273414(s16 *arg0) {
         e->unk8 = -1;
     }
     e->unk74 = 9;
-    func_802711C8(arg0);
+    func_802711C8(e);
     func_8022FC90(e->obj);
 }
 
-void func_802733F8(s16 *arg0) {
+void func_802733F8(Ent88 *arg0) {
     Ent88 *temp_v0;
     Ent88 *temp_v1;
 
-    temp_v0 = ((Ent88 *) arg0)->prev;
-    temp_v1 = ((Ent88 *) arg0)->next;
+    temp_v0 = arg0->prev;
+    temp_v1 = arg0->next;
     temp_v0->next = temp_v1;
     temp_v1->prev = temp_v0;
-    ((Ent88 *) arg0)->xf = NULL;
+    arg0->xf = NULL;
 }
 
 void func_802733C8(UnkStructA *arg0) {
@@ -2012,14 +2001,14 @@ void func_802733C8(UnkStructA *arg0) {
     UnkStructA *obj;
     s16 id;
 
-    temp_v0 = func_80273370((PORT_IP(s32)) arg0);
-    obj = (UnkStructA *) temp_v0->unkC;
+    temp_v0 = func_80273370(arg0);
+    obj = temp_v0->unkC;
     id = temp_v0->unk0;
     func_802731A4(obj, id);
     return;
 }
 
-Slot30 *func_80273370(PORT_IP(s32) arg0) {
+Slot30 *func_80273370(UnkStructA *arg0) {
     s16 i;
     Slot30 *p;
 
@@ -2043,7 +2032,7 @@ void func_802731A4(UnkStructA *arg0, s16 arg1) {
     if (t1 != 0) {
         return;
     }
-    cur = (UnkStructA *) func_80270714(arg1);
+    cur = func_80270714(arg1);
     if (cur == NULL) {
         return;
     }
@@ -2087,9 +2076,9 @@ void func_80272FC0(UnkStructA *arg0, s16 arg1) {
 
     o = func_802443F4(arg1);
     s = func_80234434(o->unk40->unk20);
-    dx = func_80270F44((u8 *) arg0) * s;
+    dx = func_80270F44(arg0) * s;
     s = func_80234408(o->unk40->unk20);
-    dz = func_80270F44((u8 *) arg0) * s;
+    dz = func_80270F44(arg0) * s;
     if (func_802336E4(dx) != 0) {
         dx = 0.0f;
     }
@@ -2115,7 +2104,7 @@ void func_80272FC0(UnkStructA *arg0, s16 arg1) {
         func_80231408(arg0, 0x600000);
         arg0->unk4C = 0.0f;
         arg0->unk50 = func_80270FC0(o);
-        arg0->unk54 = func_80270F44((u8 *) arg0);
+        arg0->unk54 = func_80270F44(arg0);
     }
 }
 
@@ -2140,7 +2129,7 @@ void func_802727D8(Ctl87 *arg0) {
         arg0->unk20 = 1;
         arg0->unk24 = 0.0f;
     }
-    func_802720C8((u8 *) obj);
+    func_802720C8(obj);
     obj->unk70 = 1.6333334f;
     func_80230914(obj);
     blocked = func_802909FC(obj, func_80277378);
@@ -2163,7 +2152,7 @@ void func_802727D8(Ctl87 *arg0) {
             if (i >= 4) {
                 i = 0;
             }
-            hit = (UnkStructA *) func_8022F4AC((PORT_RET(s32, void *)) obj, 0x8016, PORT_PTR(func_802442A8(i)));
+            hit = func_8022F4AC(obj, 0x8016, func_802442A8(i));
         } else {
             hit = func_802308B8(obj, 0x8016);
         }
@@ -2235,8 +2224,8 @@ void func_802727D8(Ctl87 *arg0) {
                         break;
                     }
                 }
-                if (i < 5 && func_80270714(i) != 0) {
-                    p = (UnkStructA *) func_80270714(i);
+                if (i < 5 && func_80270714(i) != NULL) {
+                    p = func_80270714(i);
                     func_80231434(p);
                     if (func_802308B8(p, 0x8016) != NULL) {
                         obj->unk40->unk10 = obj->unk58;
@@ -2266,7 +2255,7 @@ void func_802727D8(Ctl87 *arg0) {
             }
         }
         if (done == 0) {
-            func_80271F74((PORT_IP(s32) *) arg0);
+            func_80271F74(arg0);
         }
     }
 }
@@ -2296,13 +2285,13 @@ void func_80272494(UnkStructA *arg0, UnkStructA *arg1, Ctl87 *arg2) {
     }
     dir = arg2->unk14;
     arg2->unk2C = arg2->unk1C;
-    d = ABSF(ABSF(func_80270F44((u8 *) arg0)) + ABSF(func_80270F44((u8 *) arg1)));
+    d = ABSF(ABSF(func_80270F44(arg0)) + ABSF(func_80270F44(arg1)));
     d += 1.0f;
     for (i = 0; i < 8; i++) {
         for (r = 10.0f; r < d; r += 10.0f) {
             arg2->unk1C = r;
             arg2->unk14 = dir;
-            res = func_802721D4(arg0, (PORT_IP(s32)) arg1, arg2);
+            res = func_802721D4(arg0, arg1, arg2);
             if (res == 2) {
                 break;
             }
@@ -2313,7 +2302,7 @@ void func_80272494(UnkStructA *arg0, UnkStructA *arg1, Ctl87 *arg2) {
         if (d <= r) {
             arg2->unk1C = d;
             arg2->unk14 = dir;
-            if (func_802721D4(arg0, (PORT_IP(s32)) arg1, arg2) == 1) {
+            if (func_802721D4(arg0, arg1, arg2) == 1) {
                 return;
             }
         }
@@ -2351,7 +2340,7 @@ s16 func_8027241C(s16 arg0) {
     return arg0;
 }
 
-s32 func_802721D4(UnkStructA *arg0, PORT_IP(s32) arg1, Ctl87 *arg2) {
+s32 func_802721D4(UnkStructA *arg0, UnkStructA *arg1, Ctl87 *arg2) {
     func_802714C4();
     D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58 = arg0->unk58;
     D_802AFDD8->unk40->unk14 = D_802AFDD8->unk5C = arg0->unk5C;
@@ -2371,7 +2360,7 @@ s32 func_802721D4(UnkStructA *arg0, PORT_IP(s32) arg1, Ctl87 *arg2) {
         arg2->unk20 = 1;
         arg2->unk24 = 0.0f;
     }
-    func_802720C8((u8 *) D_802AFDD8);
+    func_802720C8(D_802AFDD8);
     D_802AFDD8->unk70 = 1.6333334f;
     D_802AFDD8->unk6C = 2.0f;
     D_802AFDD8->unk68 = 22.5f;
@@ -2379,13 +2368,13 @@ s32 func_802721D4(UnkStructA *arg0, PORT_IP(s32) arg1, Ctl87 *arg2) {
     if (func_802909FC(D_802AFDD8, func_80277378) != 0) {
         return 2;
     }
-    if (func_8022E884((PORT_RET(s32, void *)) D_802AFDD8, PORT_PTR(arg1)) != 0) {
+    if (func_8022E884(D_802AFDD8, arg1) != 0) {
         return 0;
     }
     return 1;
 }
 
-void func_802720C8(u8 *arg0) {
+void func_802720C8(UnkStructA *arg0) {
     f32 z;
     f32 p[3];
     s32 t1;
@@ -2396,7 +2385,7 @@ void func_802720C8(u8 *arg0) {
     s16 t;
     Unk8026DCAC info;
 
-    o = (UnkStructA *) arg0;
+    o = arg0;
     z = o->unk60;
     y = o->unk5C;
     func_8026DCAC(o->unk58, y, z, &info, 2);
@@ -2409,7 +2398,7 @@ void func_802720C8(u8 *arg0) {
     t = func_8026D7D8(t1, t2, t3);
     t &= 0x1C00;
     if (t != 0) {
-        func_8027F858((PORT_IP(s32)) arg0, t >> 10);
+        func_8027F858(arg0, t >> 10);
     }
 }
 
@@ -2448,8 +2437,7 @@ s32 func_80272024(s16 arg0) {
     return sp4;
 }
 
-void func_80271F74(PORT_IP(s32) *arg0) {
-    Ctl87 *c = (Ctl87 *) arg0;
+void func_80271F74(Ctl87 *c) {
 
     func_802313DC(c->obj, 0x20000);
     if (c->flags & 2) {
@@ -2461,8 +2449,8 @@ void func_80271F74(PORT_IP(s32) *arg0) {
     } else if (c->flags & 1) {
         func_80244E04(c->obj);
     }
-    func_80270A80(arg0);
-    free(arg0);
+    func_80270A80(c);
+    free(c);
 }
 
 void func_80271BB8(s16 arg0) {
@@ -2482,11 +2470,11 @@ void func_80271BB8(s16 arg0) {
     UnkStructA *obj;
 
     /* func_80270714 spelled out: one inlined parameter fewer, so s fits the original's frame */
-    if ((func_802702BC(arg0) != 0 ? 0 : D_802AFCE8[arg0].unkC) != 0) {
+    if ((func_802702BC(arg0) != 0 ? NULL : D_802AFCE8[arg0].unkC) != NULL) {
         return;
     }
     pl = func_802443F4(arg0);
-    obj = (UnkStructA *) func_80271540(arg0);
+    obj = func_80271540(arg0);
     if (obj == NULL) {
         return;
     }
@@ -2502,7 +2490,7 @@ void func_80271BB8(s16 arg0) {
     flags = obj->unk8;
     hit = 0;
     if (obj->unk8 & 2) {
-        if (func_8027130C((u8 *) obj) == 0) {
+        if (func_8027130C(obj) == 0) {
             hit = 1;
         }
     } else if (obj->unk8 & 8) {
@@ -2530,15 +2518,15 @@ void func_80271BB8(s16 arg0) {
     } else {
         D_802AFCE8[arg0].unk8 = flags;
         func_80231408(obj, 0x10000);
-        func_80232AC8((PORT_RET(s32, void *)) pl, (PORT_RET(s32, void *)) obj);
+        func_80232AC8(pl, obj);
         func_80231408(obj, 0x200000);
-        func_80271178(arg0, (PORT_IP(s32)) obj);
-        func_80271010((u8 *) obj, arg0);
+        func_80271178(arg0, obj);
+        func_80271010(obj, arg0);
         obj->unk40->unk20 = pl->unk40->unk20;
         s = func_80234434(pl->unk40->unk20);
-        dx = func_80270F44((u8 *) pl) * s;
+        dx = func_80270F44(pl) * s;
         s = func_80234408(pl->unk40->unk20);
-        dz = func_80270F44((u8 *) pl) * s;
+        dz = func_80270F44(pl) * s;
         if (func_802336E4(dx) != 0) {
             dx = 0.0f;
         }
@@ -2556,14 +2544,14 @@ void func_80271BB8(s16 arg0) {
     }
 }
 
-void *func_802716F8(s16 arg0) {
+UnkStructA *func_802716F8(s16 arg0) {
     f32 z;
     f32 dx;
     f32 dz;
     f32 r;
     f32 dist;
-    PORT_IP(s32) t1;
-    PORT_IP(s32) t2;
+    UnkStructA *t1;
+    UnkStructA *t2;
     f32 a[3];
     f32 b[3];
     f32 ang[3];
@@ -2582,7 +2570,7 @@ void *func_802716F8(s16 arg0) {
     if (1) {} /* fake: without it arg0 takes a third saved register (an early return for obj == NULL,
                * func_802443F4 called first or after func_80271540: no) */
     pl = func_802443F4(arg0);
-    obj = (UnkStructA *) func_80271540(arg0);
+    obj = func_80271540(arg0);
     if (obj != NULL) {
         z = obj->unk40->unk18;
         px = obj->unk40->unk10;
@@ -2602,8 +2590,8 @@ void *func_802716F8(s16 arg0) {
         b[1] = 0.0f;
         b[2] = obj->unk40->unk18;
         dist = func_8022DF68(a, b);
-        pr = func_80270F44((u8 *) pl);
-        rad = func_80270F44((u8 *) obj);
+        pr = func_80270F44(pl);
+        rad = func_80270F44(obj);
         r = (rad + pr) * 1.2f;
         if (dist < r) {
             func_8022FF58(a, b, ang);
@@ -2620,8 +2608,8 @@ void *func_802716F8(s16 arg0) {
             D_802AFDD8->unk30 = obj->unk30;
             D_802AFDD8->unk34 = obj->unk34;
             D_802AFDD8->unk38 = obj->unk38;
-            t1 = PORT_INT(func_8022F4AC((PORT_RET(s32, void *)) D_802AFDD8, 0x10, (PORT_RET(s32, void *)) obj));
-            if (t1 == 0 && func_802909FC(D_802AFDD8, func_80277378) == 0) {
+            t1 = func_8022F4AC(D_802AFDD8, 0x10, obj);
+            if (t1 == NULL && func_802909FC(D_802AFDD8, func_80277378) == 0) {
                 obj->unk40->unk10 = pl->unk40->unk10 + dx;
                 obj->unk40->unk18 = pl->unk40->unk18 + dz;
             } else {
@@ -2634,8 +2622,8 @@ void *func_802716F8(s16 arg0) {
                 D_802AFDD8->unk30 = pl->unk30;
                 D_802AFDD8->unk34 = pl->unk34;
                 D_802AFDD8->unk38 = pl->unk38;
-                t2 = PORT_INT(func_8022F4AC((PORT_RET(s32, void *)) D_802AFDD8, 0x10, (PORT_RET(s32, void *)) pl));
-                if (t2 == 0 && func_802909FC(D_802AFDD8, func_80277378) == 0) {
+                t2 = func_8022F4AC(D_802AFDD8, 0x10, pl);
+                if (t2 == NULL && func_802909FC(D_802AFDD8, func_80277378) == 0) {
                     pl->unk40->unk10 = D_802AFDD8->unk40->unk10;
                     pl->unk40->unk18 = D_802AFDD8->unk40->unk18;
                 } else {
@@ -2647,7 +2635,7 @@ void *func_802716F8(s16 arg0) {
     return obj;
 }
 
-PORT_IP(s32) func_80271540(s16 arg0) {
+UnkStructA *func_80271540(s16 arg0) {
     int t1;
     f32 sp28;
     f32 sp24;
@@ -2677,7 +2665,7 @@ PORT_IP(s32) func_80271540(s16 arg0) {
     D_802AFDD8->unk30 = 1;
     D_802AFDD8->unk34 = 50.0f;
     D_802AFDD8->unk38 = 50.0f;
-    return (PORT_IP(s32))(func_802308B8(D_802AFDD8, 0xF));
+    return func_802308B8(D_802AFDD8, 0xF);
 }
 
 void func_802714C4() {
@@ -2701,10 +2689,10 @@ void func_80271448(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, f32 *arg4, f32 *arg5
     *arg5 = a.i[2];
 }
 
-s32 func_8027130C(u8 *arg0) {
+s32 func_8027130C(UnkStructA *arg0) {
     Ent88 *e;
 
-    e = func_802703B4((UnkStructA *) arg0);
+    e = func_802703B4(arg0);
     if (e == NULL) {
         return 0;
     }
@@ -2712,14 +2700,14 @@ s32 func_8027130C(u8 *arg0) {
         return 0;
     }
     if (func_802712A8(&e->unk64, 0x10)) {
-        func_80270BA4((UnkStructA *) arg0);
+        func_80270BA4(arg0);
     }
     if (func_802712A8(&e->unk64, 0x200)) {
         func_8027036C(&e->unk64, 0x200);
         func_802313DC(e->obj, 0x20000);
         func_80270B20(e->unk38);
     }
-    func_802712C4((s16 *) e);
+    func_802712C4(e);
     e->obj->unk6C = 1.0f;
     func_80270354(&e->unk64, 0x10);
     func_8027036C(&e->unk64, 0x800);
@@ -2731,18 +2719,17 @@ s32 func_8027130C(u8 *arg0) {
         e->unk68 = 0x96;
     }
     e->unk80 = 1.0; /* a double, so the 1.0f above isn't reused */
-    func_802313DC((UnkStructA *) arg0, 0x20000);
+    func_802313DC(arg0, 0x20000);
     return 1;
 }
 
-void func_802712C4(s16 *arg0) {
-    Ent88 *e = (Ent88 *) arg0;
+void func_802712C4(Ent88 *e) {
 
     if (func_802712A8(&e->unk64, 4)) {
         e->unk74 = 9;
         func_8027036C(&e->unk64, 4);
         e->unk30 = e->obj;
-        func_802711C8(arg0);
+        func_802711C8(e);
     }
 }
 
@@ -2750,14 +2737,14 @@ s16 func_802712A8(s16 *arg0, s16 arg1) {
     return *arg0 & arg1;
 }
 
-void func_802711C8(s16 *arg0) {
+void func_802711C8(Ent88 *arg0) {
     s16 v;
     s16 found;
     s16 i;
     s16 j;
 
     found = 0;
-    v = *arg0;
+    v = arg0->unk0;
     for (i = 0; i < 6; i++) {
         for (j = 0; j < 8; j++) {
             if (v == D_802AFC78[i][j]) {
@@ -2776,13 +2763,13 @@ void func_802711C8(s16 *arg0) {
     }
 }
 
-void func_80271178(s16 arg0, PORT_IP(s32) arg1) {
+void func_80271178(s16 arg0, UnkStructA *arg1) {
     if (func_802702BC(arg0) == 0) {
         D_802AFCE8[arg0].unkC = arg1;
     }
 }
 
-void func_80271010(u8 *arg0, s16 arg1) {
+void func_80271010(UnkStructA *arg0, s16 arg1) {
     f32 dx;
     f32 dz;
     Slot30 *sl;
@@ -2805,11 +2792,11 @@ void func_80271010(u8 *arg0, s16 arg1) {
     }
     sl->unk10 = 0x14;
     sl->unk0 = arg1;
-    sl->unk1C = (pl->unk40->unk10 + dx) - ((UnkStructA *) arg0)->unk40->unk10;
-    sl->unk24 = (dz + pl->unk40->unk18) - ((UnkStructA *) arg0)->unk40->unk18;
+    sl->unk1C = (pl->unk40->unk10 + dx) - arg0->unk40->unk10;
+    sl->unk24 = (dz + pl->unk40->unk18) - arg0->unk40->unk18;
     sl->unk20 = 0.0; /* doubles: the 0.0f of dz isn't reused */
     sl->unk28 = 0.0;
-    sl->unk2C = (pl->unk40->unk14 + func_80270FC0(pl)) - ((UnkStructA *) arg0)->unk40->unk14;
+    sl->unk2C = (pl->unk40->unk14 + func_80270FC0(pl)) - arg0->unk40->unk14;
 }
 
 f32 func_80270FC0(UnkStructA *arg0) {
@@ -2831,8 +2818,7 @@ f32 func_80270FC0(UnkStructA *arg0) {
     return 100.0f * var_fv1;
 }
 
-f32 func_80270F44(u8 *arg0) {
-    UnkStructA *o = (UnkStructA *) arg0;
+f32 func_80270F44(UnkStructA *o) {
     f32 m;
     f32 r;
 
@@ -2862,7 +2848,7 @@ void func_80270EF0(UnkStructA *arg0) {
     temp_v0->unk30 = temp_v0->obj;
 }
 
-void func_80270C24(u8 *arg0, s16 arg1, s32 arg2) {
+void func_80270C24(UnkStructA *arg0, s16 arg1, s32 arg2) {
     s32 i;
     Ctl87 *c;
     s32 ok;
@@ -2871,17 +2857,17 @@ void func_80270C24(u8 *arg0, s16 arg1, s32 arg2) {
     s32 fl;
 
     for (i = 0; i < 5; i++) {
-        if (func_80270714(i) == (PORT_IP(s32)) arg0) {
-            func_80270BA4((UnkStructA *) arg0);
+        if (func_80270714(i) == arg0) {
+            func_80270BA4(arg0);
         }
     }
-    for (c = (Ctl87 *) D_802AFDE0[0].n.next; c->next != NULL; c = c->next) {
-        if (arg0 == (u8 *) c->obj) {
+    for (c = D_802AFDE0[0].next; c->next != NULL; c = c->next) {
+        if (arg0 == c->obj) {
             break;
         }
     }
     if (c->next != NULL) {
-        func_80270A80((PORT_IP(s32) *) c);
+        func_80270A80(c);
         free(c);
     }
     switch (arg2) {
@@ -2907,7 +2893,7 @@ void func_80270C24(u8 *arg0, s16 arg1, s32 arg2) {
     c = malloc(sizeof(Ctl87));
     goto next;
 next:
-    c->obj = (UnkStructA *) arg0;
+    c->obj = arg0;
     c->unk14 = func_8026FFA0(arg1);
     c->unk18 = r;
     c->unk1C = h;
@@ -2918,28 +2904,28 @@ next:
     c->unk2C = 10000.0f;
     c->unk30 = 0;
     ok = 0;
-    c->unk34 = ((UnkStructA *) arg0)->unk40->unk10;
-    c->unk38 = ((UnkStructA *) arg0)->unk40->unk18;
-    fl = ((UnkStructA *) arg0)->unk8;
+    c->unk34 = arg0->unk40->unk10;
+    c->unk38 = arg0->unk40->unk18;
+    fl = arg0->unk8;
     c->flags = fl;
     if (fl & 2) {
-        ok = func_80270438(arg0, (s32 *) c);
+        ok = func_80270438(arg0, c);
     } else if (fl & 8) {
-        ok = func_8027A1F4(arg0, (PORT_IP(s32)) c);
+        ok = func_8027A1F4(arg0, c);
     } else {
         if (fl & 4) {
-            ok = func_802870A8((UnkStructA *) arg0, (PORT_IP(s32)) c);
+            ok = func_802870A8(arg0, c);
         } else if (fl & 1) {
-            ok = func_80244F34(arg0, (PORT_IP(s32)) c);
+            ok = func_80244F34(arg0, c);
         }
     }
     if (ok != 0) {
         func_80270080(c);
-        func_80231408((UnkStructA *) arg0, 0x20000);
-        ((UnkStructA *) arg0)->unk68 = c->unk18;
-        ((UnkStructA *) arg0)->unk6C = 1.0f;
-        c->unk8 = (UnkStructA *) arg0;
-        c->unkC = (UnkStructA *) arg0;
+        func_80231408(arg0, 0x20000);
+        arg0->unk68 = c->unk18;
+        arg0->unk6C = 1.0f;
+        c->unk8 = arg0;
+        c->unkC = arg0;
         return;
     }
     free(c);
@@ -2948,18 +2934,18 @@ next:
 void func_80270BA4(UnkStructA *arg0) {
     s16 temp_v0;
 
-    temp_v0 = func_80270B4C((PORT_IP(s32)) arg0);
+    temp_v0 = func_80270B4C(arg0);
     if (temp_v0 != -1) {
         D_802AFCE8[temp_v0].unk10 = 0;
         func_802702EC(temp_v0);
-        func_802313DC((UnkStructA *) arg0, 0x10000);
-        func_80232AA8((PORT_RET(s32, void *)) arg0);
-        func_802313DC((UnkStructA *) arg0, 0x200000);
-        func_802313DC((UnkStructA *) arg0, 0x600000);
+        func_802313DC(arg0, 0x10000);
+        func_80232AA8(arg0);
+        func_802313DC(arg0, 0x200000);
+        func_802313DC(arg0, 0x600000);
     }
 }
 
-s16 func_80270B4C(PORT_IP(s32) arg0) {
+s16 func_80270B4C(UnkStructA *arg0) {
     s16 i;
 
     for (i = 0; i < 5; i++) {
@@ -2970,26 +2956,26 @@ s16 func_80270B4C(PORT_IP(s32) arg0) {
     return -1;
 }
 
-void func_80270B20(u8 *arg0) {
-    func_80270A80((PORT_IP(s32) *) arg0);
+void func_80270B20(Ctl87 *arg0) {
+    func_80270A80(arg0);
     free(arg0);
 }
 
-void func_80270A80(PORT_IP(s32) *arg0) {
-    Node87 *p;
+void func_80270A80(Ctl87 *arg0) {
+    Ctl87 *p;
     s32 found;
 
-    if (*(s32 *) &D_802AFE58 != 0 && arg0 != NULL) {
+    if (D_802AFE58 != 0 && arg0 != NULL) {
         found = 0;
-        for (p = &D_802AFDE0[0].n; p->next->next != NULL; p = p->next) {
-            if ((Node87 *) arg0 == p->next) {
+        for (p = &D_802AFDE0[0]; p->next->next != NULL; p = p->next) {
+            if (arg0 == p->next) {
                 found = 1;
                 break;
             }
         }
         if (found == 1) {
-            p->next = (Node87 *) *arg0;
-            (*(s32 *) &D_802AFE58)--;
+            p->next = arg0->next;
+            D_802AFE58--;
         }
     }
 }
@@ -3006,7 +2992,7 @@ PORT_RET(void, s32) func_80270770(s16 arg0, s16 arg1) {
     if (PORT_V0(func_80270714(arg0)) == 0) {
         PORT_RET(return, return (intptr_t)port_v0);
     }
-    obj = (UnkStructA *) func_80270714(arg0);
+    obj = func_80270714(arg0);
     switch (arg1) {
         case 0:
             speed = 0;
@@ -3049,13 +3035,13 @@ next:
     flags = D_802AFCE8[arg0].unk8;
     c->flags = D_802AFCE8[arg0].unk8;
     if (flags & 2) {
-        ok = func_80270438((u8 *) obj, (s32 *) c);
+        ok = func_80270438(obj, c);
     } else if (flags & 8) {
-        ok = func_8027A1F4(obj, (PORT_IP(s32)) c);
+        ok = func_8027A1F4(obj, c);
     } else if (flags & 4) {
-        ok = func_802870A8(obj, (PORT_IP(s32)) c);
+        ok = func_802870A8(obj, c);
     } else if (flags & 1) {
-        ok = func_80244F34(obj, (PORT_IP(s32)) c);
+        ok = func_80244F34(obj, c);
     }
     if (ok != 0) {
         func_80270080(c);
@@ -3067,7 +3053,7 @@ next:
         func_802702EC(arg0);
         func_802313DC(obj, 0x10000);
         *(s16 *) ((u8 *) &D_802AFCE8[0].unk10 + arg0 * (s32) sizeof(Slot30)) = 0; /* fake: D_802AFCE8[arg0].unk10 reuses the slot's address; the original keeps only arg0 * 0x30 */
-        func_80232AA8((PORT_RET(s32, void *)) obj);
+        func_80232AA8(obj);
         func_802313DC(obj, 0x200000);
         func_802313DC(obj, 0x600000);
         PORT_RET(return, return (intptr_t)port_v0);
@@ -3075,9 +3061,9 @@ next:
     free(c);
 PORT_ONLY(return (intptr_t)port_v0;) }
 
-PORT_IP(s32) func_80270714(s16 arg0) {
+UnkStructA *func_80270714(s16 arg0) {
     if (func_802702BC(arg0) != 0) {
-        return 0;
+        return NULL;
     }
     return D_802AFCE8[arg0].unkC;
 }
@@ -3111,17 +3097,17 @@ s32 func_802704F8(f32 arg0) {
     return 4;
 }
 
-s32 func_80270438(u8 *arg0, s32 *arg1) {
+s32 func_80270438(UnkStructA *arg0, Ctl87 *arg1) {
     Ent88 *e;
 
-    e = func_802703B4((UnkStructA *) arg0);
+    e = func_802703B4(arg0);
     if (e->unk10 & 0x100) {
         func_80232A34(e->obj, 0x90);
     }
     func_8027036C(&e->unk64, 0x10);
     func_80270354(&e->unk64, 0x200);
     e->unk30 = e->obj;
-    func_80231408((UnkStructA *) arg0, 0x20000);
+    func_80231408(arg0, 0x20000);
     e->unk38 = arg1;
     if (!(e->unk10 & 2)) {
         func_80270354(&e->unk64, 2);
@@ -3174,7 +3160,7 @@ void func_802702EC(s16 arg0) {
     }
     if (var_v0 == 0) {
         temp_v0 = &D_802AFCE8[arg0];
-        temp_v0->unkC = 0;
+        temp_v0->unkC = NULL;
         temp_v0->unk24 = 0.0f;
         temp_v0->unk20 = 0.0f;
         temp_v0->unk1C = 0.0f;
@@ -3235,13 +3221,13 @@ Ctl87 *func_802700EC(UnkStructA *arg0, UnkStructA *arg1, s32 arg2, f32 arg3) {
 }
 
 void func_80270080(Ctl87 *arg0) {
-    Node87 *p;
+    Ctl87 *p;
 
-    for (p = &D_802AFDE0[0].n; p->next->next != NULL; p = p->next) {
+    for (p = &D_802AFDE0[0]; p->next->next != NULL; p = p->next) {
     }
-    arg0->next = (Ctl87 *) p->next;
-    p->next = (Node87 *) arg0;
-    (*(s32 *) &D_802AFE58)++;
+    arg0->next = p->next;
+    p->next = arg0;
+    D_802AFE58++;
 }
 
 s32 func_8026FFA0(s16 arg0) {

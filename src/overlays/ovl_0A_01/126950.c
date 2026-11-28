@@ -1411,7 +1411,7 @@ void func_ovl0A_01_80043AA4(void) {
     pos[1] = 1000.0f;
     pos[0] = 600.0f;
     pos[2] = 2400.0f;
-    func_ovl0A_01_80047F10((UnkStructA *) pos, obj);
+    func_ovl0A_01_80047F10(pos, obj);
     base[0] = pos[0] + 250.0f;
     tgt[0] = pos[0] + 250.0f;
     tgt[1] = pos[1] - 1000.0f;

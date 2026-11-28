@@ -169,8 +169,9 @@ argument), and proto_check.py checks the ones that matter where pointers
 are 8 bytes.
 
 It also counts the byte offsets left in `src/` and `include/` (m2c's
-`M2C_FIELD`, common.h's `PORT_FIELD`, `PORT_ELEM` and `PORT_AT`, their
-`#define`s and comment lines aside), per file, every run; `--check` fails if the total is
+`M2C_FIELD`, from a draft not yet typed, `#define`s and comment lines
+aside; common.h's `PORT_FIELD`, `PORT_ELEM` and `PORT_AT`, the port's
+way to the same offsets, went with the last of them), per file, every run; `--check` fails if the total is
 above `OFFSET_BASELINE` in the script (0 on 2026-11-28, from 3163:
 6BBE0's, ovl_13_02's, 54E40's, 48600's, 80580's, 8A7A0's, 5E3F0's and the
 overlays' (0B_02, 0B_03, 13_01, 14_01, 14_02, 15_01, 15_02) are fields now), and says to lower it when it is below, so
@@ -189,6 +190,25 @@ other operand was loaded first),
 one local for func_8025DC60's two objects (a second moves the frame),
 and an unsigned read of unk4 twice as `*(u32 *) &p->unk4` (a cast on an
 `s32` read is merged with the others).
+
+The pointer casts that stand in for a type are counted the same way:
+`(u8 *)`, `(s8 *)`, `(s16 *)`, `(u16 *)`, `(s32 *)`, `(u32 *)`, `(f32 *)`
+and `(void *)` with an operand after them (a prototype's `(void *)`
+parameter doesn't count), `#define` and comment lines aside, per file;
+`--check` fails above `CAST_BASELINE` and says to lower it below. A cast
+goes by typing what it stands for: the variable, parameter, static or
+field that holds the object, a function's position as a `Vec3f *` where
+its callers' are `Vec3f`s (an `f32 x[3]` local as a `Vec3f`, `x[1]` as
+`x.y`), a ZeroJump view of the type the callers pass (an overlay's own
+declaration where its callers differ from the header's, as for 0x182C,
+`f32 *` in the header and `Vec3f *` in 15_02, 15_01 and 14_02), and an
+integer kept as an integer (15_02's 80046064 id, 14_01's 80048D48).
+What's left is mostly genuine: an integer passed as a task's word
+(ZeroJump 0x1900 takes a `void *`, which some tasks read as a pointer
+and others as a number), a float's bits in an integer argument
+(`/* fake: */` where only that matches), a library call's argument. An
+`f32 x[3]` local can't always become a `Vec3f`: uopt may order a sum's
+operands differently (15_01's 80044C1C keeps its nine arrays, marked).
 
 The overlays' shared structures are in `src/overlays/common/types.h`,
 each under the name the first overlay that has it gave it (its address
@@ -1530,7 +1550,7 @@ D_802A14B4 and module 0x27's table, which only 8A7A0 uses; 8A7A0:
 D_802AFCF4/D_802AFCF8 inside the slots written as offsets from
 D_802AFCE8 (postsplit only defines interior names the asm uses),
 D_802AFCE8 a byte array as before (a `Slot30[5]` changed
-func_80270770's registers) and the nodes a `Node3C[2]`; 9CAB0: .data
+func_80270770's registers) and the nodes a `Node3C[2]` (now `Ctl87[2]`); 9CAB0: .data
 and .rodata, its .bss outside main_code; 949A0: all three, .data module
 0x28's table and .bss all that it and 93850 use (93850 has neither: the
 table is 949A0's functions, and 949A0 their main user); 97610: .data

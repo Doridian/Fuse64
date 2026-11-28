@@ -121,7 +121,7 @@ void func_80279F30(void) {
                 if (func_802712A8(flags, 2)) {
                     func_802733C8(node->unk14);
                 } else {
-                    func_802727D8(PORT_PTR(node->unk18));
+                    func_802727D8(node->unk18);
                     node->unk24 = node->unk10->unk10;
                     node->unk28 = node->unk10->unk14;
                     node->unk2C = node->unk10->unk18;
@@ -228,7 +228,7 @@ void func_802797BC(UnkStructA *arg0, UnkStruct_800BB4A8 *arg1) {
     if (func_802712A8(&arg1->unk54, 1)) {
         func_8027036C(&arg1->unk54, 1);
         func_802313DC(arg1->unk14, 0x20000);
-        func_80270B20(PORT_PTR(arg1->unk18));
+        func_80270B20(arg1->unk18);
     }
     if (func_80243EF0(i) != 1) {
     stats = &D_800BA8A0[i];

@@ -1214,11 +1214,11 @@ none of them on i386:
   (`PORT_IP`);
 - 5E3F0.c's func_8024BF04 tested an Ent88's flags at
   `func_802703B4(...) + 0x64`, the N64's offset added to the pointer
-  the call returns (no `M2C_FIELD`, so m2c_port.py never saw it): on
+  the call returns (no `M2C_FIELD`, so the tools never saw it): on
   the host that is another field, so a CPU player's `0x400` state
   (D_800AEDF0's 0x68) and `0x20` (0x10) weren't cleared, and the
   entities' 0x5C followed (40:24, 40:25, 120:20, from frames 1381, 1315
-  and 1362). It is `PORT_AT(..., Port_Ent88, unk3C[40])` now;
+  and 1362). It reads the Ent88's field by name now;
 - the credits' shots 116:28 and 126:30 crashed at frames 1714 and 1839:
   gmalloc's 1 MiB arena, the N64's, held the host's bigger blocks and
   records, and AFBF0.c's func_802957C0 got NULL for its 0x25818 bytes.
@@ -2326,19 +2326,14 @@ same build-port32 build-port64`; "The matrix").
   `zerojump_narrow.txt` lists what is left (97 in us; those looked at
   are numbers in pointer-wide parameters, sound and task ids: not all
   are read yet).
-- **m2c's field accesses.** `M2C_FIELD(expr, type, offset)` after a
-  pointer becomes `PORT_FIELD(expr, type, offset, S, field)`, the same
-  text for IDO and S's field for a host; `PORT_ELEM` for the i-th of an
-  array, `PORT_AT` for an address `(u8 *)x + offset`.
-  `port/tools/m2c_port.py` writes them from `decls.json` and
-  `port/tools/m2c_kinds.txt`, which says what a base is where its own
-  type doesn't (a function's `u8 *temp_v0`, a line's: `@LINE`), `-` where
-  nothing before the offsets read is a pointer. It leaves an #ifdef
-  TARGET_PC's #else alone, takes a variable of numbers as needing nothing
-  (and checks the variables after it for pointers), and reports what it
-  can't place ("no known struct": none left in us) and a pointer read
-  where the struct has bytes ("disagree"). `port_types.txt` (gen_port_types.py)
-  has the objects no file has a type for, as pointers between N64 bytes.
+- **m2c's field accesses.** Every `M2C_FIELD(expr, type, offset)` the
+  drafts had is its struct's field by name now (docs/DECOMPILING.md,
+  "Types"; `tools/structs.py` counts 0), so the host lays them out like
+  any other field. On the way there an access after a pointer was
+  `PORT_FIELD(expr, type, offset, S, field)` (IDO's offset, S's field on
+  a host; `PORT_ELEM`, `PORT_AT`), written by m2c_port.py from
+  `m2c_kinds.txt`, with gen_port_types.py's `port_types.h` for the
+  objects no file had a type for; those went with the last offset.
 - **Declarations that aren't the definition's.** A file declares another's
   function itself, often without a prototype (IDO's C), and a call
   through such a declaration passes what it is given: a pointer to an
@@ -2404,8 +2399,6 @@ same build-port32 build-port64`; "The matrix").
   (58, the same in us, eu and jp; each read: task arguments that are
   numbers, sizes, draw functions whose unused first parameter is an
   `s32`, calls through typed tables);
-- `port/tools/m2c_port.py build/gen/decls.json FILE...`: 0 to rewrite, 0
-  unknown, 0 disagree;
 - `port/tools/views.py BUILD --check`: the views of a structure linked by
   a call have its pointer slots;
 - `test.py same build-port32 build-port64` and the hashes per retrace
@@ -3778,7 +3771,7 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   and host_check.py gave us's name of 0x250D to jp's 0x2A07, at that
   address in jp ("ZeroJump"); with vermap's names jp's narrow list lost
   it and six more of the kind (97 left, as in us and eu).
-  `ptrcast_scan.py`'s allow-list, `proto_check.py`'s, m2c_port.py's "no known struct" list
+  `ptrcast_scan.py`'s allow-list, `proto_check.py`'s
   and gen_zerojump.py's narrow list are the static side ("Where pointers
   are 8 bytes"); a run that crashes or differs from i386 the dynamic one.
   The sanitizers have run on x86-64 (us, eu, jp) and i386 (us only;

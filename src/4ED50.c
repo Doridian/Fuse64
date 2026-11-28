@@ -139,7 +139,7 @@ void func_80237664(void) {
 
     func_802350F8(1);
     func_80234F6C(1);
-    func_80250338(func_80243DDC(), &sp8C.pos);
+    func_80250338(func_80243DDC(), &sp8C.pos.x);
     func_802346C8(sp8C.pos.x, sp8C.pos.y, sp8C.pos.z);
     func_80234778(32768.0f, 45.0f, 32768.0f);
     func_802362B8(0x7F);

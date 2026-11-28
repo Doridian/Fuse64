@@ -256,11 +256,11 @@ void func_80278788(Rec926 *arg0) {
 void func_80278740(Rec926 *arg0) {
     func_8022FC90(arg0->unk14);
     arg0->unk18 = NULL;
-    *arg0->unk8 = 0;
+    *arg0->unk8 = NULL;
     D_802AFE70--;
 }
 
-Rec926 *func_80277FC4(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4, f32 arg5, f32 arg6, f32 arg7, s16 arg8, PORT_IP(s32) *arg9) {
+Rec926 *func_80277FC4(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4, f32 arg5, f32 arg6, f32 arg7, s16 arg8, Rec926 **arg9) {
     s16 idx;
     s16 alpha;
     s32 flags;

@@ -1170,6 +1170,21 @@ The results (i386, the seed pinned):
 | eu | 282 the same (116:18, 126:18 and 126:19 with them), the rest as us's (the battle stages rerun: eu's input was right) | 248 of 286 the same to the end, 23 credits' shots as far as the N64 goes, 13 where both stop, 126:18 and 126:19 (the same since the .bss residue's model) | 20 the same, every stage entered | the same, 146,210 frames |
 | jp | 282 the same (116:19, 126:18 and 126:19 with them), 116:18 where both stop, the rest as us's (the battle stages rerun with the emulator's input below) | 248 of 286 the same to the end, 23 credits' shots as far as the N64 goes, 13 where both stop, 126:18 and 126:19 (the same since the .bss residue's model) | 20 the same, every stage entered | the same, 144,660 frames |
 
+**On 168daf40** (2026-11-28, i386, the emulator's digests of the runs
+above reused): `--set census,ovl` gives, in each of us, eu and jp, 298
+`same` lines: us and eu 262 to the end (250 census pairs and the 12
+`ovl` targets), the 23 credits' shots and the 9 warp artefacts "where
+both stop" (below) as far as the N64 goes, and 41:23-26, which loop on
+both; jp 261 to the end, with 116:18 a fifth loop. eu's and jp's
+`monkey` and `battle` (306 each) are all `same`: 270 to the end (250
+rooms and the 20 setups; jp's 116:18@m1 plays to the end), the same 23
+and 9 as far as the N64 goes, and the four loops. us's `monkey`,
+`battle` and `extra` (315) are all `same` too: the 38 rooms @m1 that had
+no emulator digest (the stops above, 126:18 and 126:19) were played on
+the emulator, and the extras are as listed below. No difference was
+found, so no fix: the census's nine "first differences" in each version
+were the line the port's crash cut (now dropped: "Where both stop").
+
 **On x86-64** (2026-11-27; the pools by field at the host's offsets:
 "The object pools"): every set run is i386's, result for result and
 every port digest byte for byte but the loops' (41:23-26 everywhere and
@@ -1345,23 +1360,42 @@ battle input, so its census's 144-153:16 played the stages before
 too (rerun: the same).
 
 **Where both stop.** A warp can enter a room in a state play never
-gives it; then the N64 itself dies or hangs, and the port does the same
-at the same frame (it stops reading the controllers there: crashes
-within the frame, or, for a hang, `rooms.py`'s timeout). These are the
-warp's, not the port's:
+gives it; then the N64 itself dies or hangs, and the port stops reading
+the controllers there too: it crashes (a read through NULL, exit -11;
+the credits' next scene, exit 1) or, for a hang, `rooms.py`'s timeout
+(`the port loops`). A crash can cut the port digest's last line, which
+`rooms.py` drops (2026-11-28; before, the cut line was the "first
+difference" of nine targets, and of eight in jp, whose 46:19 happened to
+be cut in the frame number). These are the warp's, not the port's:
 
 - the credits' shots (the AFBF0.c lists, 23 of the census's pairs, as
   92:16 and 97:16 above): the room plays its shot, then asks the
   credits' next scene, NULL outside the credits (scene 16795685 in the
   digest); the port gives the N64's (`port_credits_next`);
 - the attract's demo entries out of the attract (41:29, 80:17, 80:22):
-  B11F0.c's func_80296D4C reads its demo through NULL;
-- rooms whose objects the earlier room makes (45:22 and 46:19, ovl_0C_07's
-  lift; 48:19, ovl_0C_09's object): read through NULL;
+  B11F0.c's func_80296D4C is given no demo (NULL) and writes its header
+  through it;
+- rooms whose objects the earlier room makes (45:22, ovl_0C_06's mover,
+  and 46:19, ovl_0C_07's lift, `obj->unk40` with `obj` NULL; 48:19,
+  ovl_0C_09's object, read by 48600.c's func_80232AC8 through NULL);
 - 116:32, 126:32, 126:33, 24:16 and 155:16: the scene's file is in
   another bank (NULL), the N64 stops at the load;
 - 41:23-26: the room hands over to 40:21-22 or 41:27-28, which loop
   forever in func_8022FDE8 waiting for an object the warp didn't make.
+
+In 48:19, 116:32, 126:32 and 126:33 the port's last read is the N64's
+(the port crashes within the frame after it). In the other five the N64
+reads the controllers a few frames longer (eu and jp: 13 for the demo
+entries, 7 and 8 for 45:22 and 46:19; us 11 to 13, 5 and 7): ZeroJump's page at
+virtual 0 is mapped writable ("Reads through NULL"), so the NULL
+pointer's fields are its words (0x40 is 0 there, so `obj->unk40` is
+NULL again) and the writes land in ZeroJump's own code: the mover and
+the lift write their x, z and angle into the page's words 0x10-0x20
+each frame, and the demo its header and pictures from word 0. The N64
+goes on until something calls through the code it overwrote; the port,
+which has no such page to write, stops at the first access. What the
+N64 does in those frames is the overwritten code's, which no port can
+follow; the digest is the same in every frame both have.
 
 **Overlay .bss residue.** The N64 doesn't clear an overlay's .bss when
 it loads one: 40FB0's func_8022691C inflates the image (text, .data,
@@ -3603,6 +3637,16 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   Windows x64 has run the seven scenarios in us only, big-endian MIPS
   in eu and jp only (us there: the stage runs), the other cross hosts
   the four.
+- **The gameplay digest against the emulator** (docs/ROADMAP.md, phase
+  6, ticked 2026-11-28): every set of "Every room" (census, monkey @m1,
+  battle setup, extras, `ovl`, 4908M's route) is the same in us, eu and
+  jp, or the same as far as the N64 goes where the warp leaves it a
+  state it dies or hangs in ("Where both stop"; census, `ovl`, monkey
+  and battle again on 168daf40, us's monkey, battle and extras too). Left: the room monkey with other seeds
+  against the emulator (@m2, @m3: none has an emulator digest yet), a
+  room's later states (what its progress unlocks, which the warp doesn't
+  give), and the nine artefacts' last frames, which are ZeroJump's
+  overwritten code's on the N64.
 - **The monkey's sweep** (us, 2026-11-20, "Every stage"): the coverage
   build ran all 233 monkey runs (with the fixes above not yet in: the
   demo exits crashed in menus seeds 2 and 3, 153 seed 1 at 3882). With

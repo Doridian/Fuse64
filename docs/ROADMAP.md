@@ -351,8 +351,17 @@ docs/PORT.md), for accuracy and fidelity alike:
       nothing left), 65.5% of the lines; seeds 2-3, eu and jp over every
       room, and what each room's progress unlocks, are left
       (docs/PORT.md, "What's left").
-- [ ] **The gameplay digest equal to the emulator's** in every scene of
+- [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
+      `rooms.py` (docs/PORT.md, "Every room"): every room's entry (the
+      census), with random input (@m1), the battle setups, the scenes
+      off the stages (extras, `ovl`) and 4908M's route are the same in
+      us, eu and jp (on 168daf40: census, `ovl`, monkey and battle
+      setup in all three, us's extras), or the same as far as the N64 goes
+      where a warp leaves a room in a state the N64 itself dies or hangs
+      in (the credits' shots, nine accesses through NULL, four or five
+      loops: "Where both stop"); the overlay .bss word the N64 leaves
+      from the ROM is modelled ("Overlay .bss residue").
 - [x] **A whole-game run**: the TAS movies (docs/TAS.md) replayed on the
       port with `--replay`, as far as they sync on the emulator, the
       digest equal along them (DozerEncore's TAS plays to its end).

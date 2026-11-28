@@ -315,6 +315,7 @@ def one(a, tok):
     last, lastvi = last_read(emu)
     tmp = tempfile.mkdtemp(prefix="rooms-", dir=a.out)
     hung = False
+    crash = 0
     try:
         if eep:
             shutil.copy(eep, os.path.join(tmp, "fuse64.%s.eep" % v))
@@ -335,6 +336,13 @@ def one(a, tok):
                                 os.path.join(ROOT, "baserom.%s.z64" % v)],
                                capture_output=True, text=True, env=env, timeout=a.timeout)
             open(port + ".log", "w").write(r.stdout[-2000:] + r.stderr[-6000:] + "\nexit %d\n" % r.returncode)
+            if r.returncode:
+                # a crash (a read through NULL where the N64 reads
+                # ZeroJump's page and its faulting thread stops a few
+                # frames later) can cut the digest's last line: whole lines
+                crash = r.returncode
+                data = open(port, "rb").read()
+                open(port, "wb").write(data[:data.rfind(b"\n") + 1])
         except subprocess.TimeoutExpired:
             # an endless loop (the N64's game stops there too: no read,
             # and no retrace on the port's virtual clock): whole lines
@@ -351,6 +359,8 @@ def one(a, tok):
     plast, _ = last_read(port)
     if hung:
         res += "; the port loops"
+    if crash:
+        res += "; the port crashes (exit %d)" % crash
     if frames - lastvi > 300:       # the N64 stopped reading the controllers
         res += "; N64 stops at frame %d (retrace %d), the port's last %d" % (last, lastvi, plast)
     elif plast < last:

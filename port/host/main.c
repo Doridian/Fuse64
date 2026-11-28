@@ -170,9 +170,6 @@ static void load_rom(const char *path) {
         host_fatal("%s: %s", path, err);
     /* the game's data, before anything reads it */
     host_rom_fill(rom, rom_size);
-#ifdef PORT_SCATTER_LAYOUT
-    port_scatter_copy();
-#endif
 }
 
 /* ---- time -------------------------------------------------------------------- */

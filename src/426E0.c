@@ -237,11 +237,11 @@ void guMtxCatF(f32 mf[4][4], f32 nf[4][4], f32 res[4][4]);
 void guMtxF2L(f32 mf[4][4], UnkStruct_802A53D8 *m);
 void guMtxIdentF(f32 mf[4][4]);
 
-extern UnkTexOwner D_80098C18[5];
-extern UnkScroll D_80098C68[6];
-extern f32 D_80098CF8[PORT_SIZE(0x200)][4][4]; /* the matrix stack, D_800A0CF8 deep */
-extern s32 D_800A0CF8;
-extern UnkStructA_40 D_800A0D00[0xA0];
+PORT_FIXED UnkTexOwner D_80098C18[5];
+PORT_FIXED UnkScroll D_80098C68[6];
+PORT_FIXED f32 D_80098CF8[PORT_SIZE(0x200)][4][4]; /* the matrix stack, D_800A0CF8 deep */
+PORT_FIXED s32 D_800A0CF8;
+PORT_FIXED UnkStructA_40 D_800A0D00[0xA0];
 extern UnkStructA D_800A3F00[]; /* the pool after D_800A0D00, the end of it here */
 extern s32 D_8029F600;
 extern s32 D_8029F7E0;

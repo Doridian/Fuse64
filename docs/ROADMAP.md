@@ -341,16 +341,19 @@ docs/PORT.md), for accuracy and fidelity alike:
       and each asm data label an object of its own, with no 8 MiB
       `port_rdram` (the N64's layout is `-DPORT_LAYOUT=n64`; docs/PORT.md,
       "The default layout"); since 2026-11-28 each fixed-address object
-      is an ordinary global of its declared size that the game's C uses
-      directly (an ASan build has a redzone after each); left there:
-      definitions of the C type rather than bytes, the names inside
-      another object and the asm data's labels still reached through
-      gen_inner.py's pointers, the asm data as C.
+      is an ordinary global of its C type, defined by the game's C file
+      that owns it (`PORT_FIXED`) or with a header's type, that the game's
+      C uses directly (an ASan build has a redzone after each), and the
+      only data that isn't C is main_code's microcode, five arrays of
+      bytes, and a name inside another object is no symbol (the C reaches
+      it as the object's member or element).
       The runs that find what depends on the layout now cover
       every room's entry (us, seed 1, 2026-11-27: three findings fixed,
-      nothing left), 65.5% of the lines; seeds 2-3, eu and jp over every
-      room, and what each room's progress unlocks, are left
-      (docs/PORT.md, "What's left").
+      nothing left), 65.5% of the lines; since 2026-11-28 also us's room
+      monkey on seeds 2 and 3 (one finding fixed: 40:18's layers' tail)
+      and eu's and jp's census (seed 2) and monkey (seed 3), nothing
+      left. What each room's progress unlocks is left (docs/PORT.md,
+      "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
       `rooms.py` (docs/PORT.md, "Every room"): every room's entry (the

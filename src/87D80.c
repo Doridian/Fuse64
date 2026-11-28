@@ -71,7 +71,7 @@
 #endif
 
 #ifdef TARGET_PC
-extern UnkStruct_800B5F20 D_800B5F20[6];
+PORT_FIXED UnkStruct_800B5F20 D_800B5F20[6];
 
 /* A cell past D_800B15D8's 0x4948 bytes: Blue Resort's 58:19 fills a box
  * on layer 6 of a map with six (func_8026DA2C through the overlay's
@@ -87,7 +87,7 @@ static int port_cell_past(s32 layer, s32 cell, s32 slot, u16 v) {
     s32 *w;
 
     if (off < 0x4948) {
-        return 0;
+        return 0; /* (the layers' or their tail's: port_cell_slot) */
     }
     r = off - 0x4948;
     i = r / 0xC40; /* (the N64's size: the host's has a longer pointer) */
@@ -112,6 +112,33 @@ static int port_cell_past(s32 layer, s32 cell, s32 slot, u16 v) {
     w = r < 4 ? &D_800B5F20[i].unk0 : r < 0xC ? &D_800B5F20[i].unk8 : &D_800B5F20[i].unkC;
     *w = (r & 2) ? (s32) ((*w & 0xFFFF0000) | v) : (s32) ((*w & 0xFFFF) | ((u32) v << 16));
     return 1;
+}
+
+/* The 16 bytes after D_800B15D8's six layers, up to D_800B5F20 (the N64's
+ * 0x4948): no variable's on the N64, where a cell past the last layer's
+ * (as port_cell_past's, sooner) lands; Red Mountain's 40:18 reads and
+ * writes a slot there (func_8026D620, func_8026D7D8).  The port keeps them
+ * here, 0 as the N64's work area is at boot. */
+static u16 port_layers_tail[8];
+extern UnkStruct_800B15D8 D_800B15D8[];
+
+/* a cell's slot (CELL(layer, cell).unk2[slot]) where the layers or their
+ * tail have it; past the tail (port_cell_past's writes, which no stage
+ * reads back) a word of 0 */
+static u16 *port_cell_slot(s32 layer, s32 cell, s32 slot) {
+    static u16 none;
+    u32 off = layer * sizeof(UnkStruct_800B15D8) + offsetof(UnkStruct_800B15D8, unk12) +
+              cell * sizeof(UnkCell_800B15D8) + offsetof(UnkCell_800B15D8, unk2) + slot * sizeof(u16);
+    u32 rows = 6 * sizeof(UnkStruct_800B15D8);
+
+    if (off < rows) {
+        return &CELL(layer, cell).unk2[slot];
+    }
+    if (off - rows < sizeof(port_layers_tail)) {
+        return &port_layers_tail[(off - rows) / sizeof(u16)];
+    }
+    none = 0;
+    return &none;
 }
 #endif
 
@@ -140,7 +167,7 @@ extern u8 D_800AEE0A[];
 extern s32 D_800AEE0C;
 extern u8 D_800AEE0E[];
 extern s32 D_800AEE10;
-extern UnkStruct_800B15D8 D_800B15D8[];
+PORT_FIXED UnkStruct_800B15D8 D_800B15D8[PORT_SIZE(6)];
 extern s16 D_802A14F0;
 extern u8 D_802A5578[];
 extern s32 D_802AC5D0;
@@ -1243,7 +1270,7 @@ s32 func_8026D7D8(s32 arg0, s32 arg1, s32 arg2) {
     } else {
         cell = func_8026D5F8(arg0, arg1, arg2);
         slot = func_8026D5C0(arg0, arg1, arg2);
-        var_a0 = CELL(arg1, cell).unk2[slot];
+        var_a0 = PORT_HOST(CELL(arg1, cell).unk2[slot], *port_cell_slot(arg1, cell, slot));
     }
     if (var_v1 == 1 && (var_a0 & 0xF)) {
         var_a0 = 0xF;
@@ -1276,7 +1303,7 @@ void func_8026D620(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
         return;
     }
 #endif
-    CELL(arg1, cell).unk2[slot] = arg3;
+    PORT_HOST(CELL(arg1, cell).unk2[slot], *port_cell_slot(arg1, cell, slot)) = arg3;
 }
 
 s32 func_8026D5F8(s32 arg0, s32 arg1, s32 arg2) {

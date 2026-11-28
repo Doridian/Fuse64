@@ -385,10 +385,10 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8 OR PORT_LAYOUT STREQUAL "objects")
     endif()
     set(DECLS_DEP ${GEN}/decls.json ${CMAKE_CURRENT_SOURCE_DIR}/tools/layouts.py)
 endif()
+# main_code's microcode, the data that isn't C (asm2c.py)
 add_custom_command(OUTPUT ${GEN}/asm_data.c ${GEN}/asm_data_fill.c
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/asm2c.py ${DECLS_ARG} ${SCATTER_ARG} ${SNAP_ARG}
-            ${GEN}/asm_data.c
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/asm2c.py ${DATA_S} ${CODE_BIN} ${DECLS_DEP} VERBATIM)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/asm2c.py ${SNAP_ARG} ${GEN}/asm_data.c
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/asm2c.py ${DATA_S} ${CODE_BIN} VERBATIM)
 add_custom_command(OUTPUT ${GEN}/zerojump.c
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_zerojump.py ${SNAP_ARG} ${PORT_VERSION}
             ${GEN}/zerojump.c
@@ -403,15 +403,15 @@ if(NOT PORT_SCATTER STREQUAL "")
     set(SCATTER_C ${GEN}/scatter.c)
     add_custom_command(OUTPUT ${GEN}/scatter.c
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_scatter.py ${PORT_SCATTER}
-                ${GEN}/regions_objects.json ${GEN}/asm_data_objects.json --decls ${GEN}/decls.json ${GEN}/scatter.c
-        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_scatter.py ${GEN}/regions.c ${GEN}/asm_data.c VERBATIM)
+                ${GEN}/regions_objects.json --decls ${GEN}/decls.json ${GEN}/scatter.c
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_scatter.py ${GEN}/regions.c VERBATIM)
 endif()
 # the names other names share memory with, through pointers in the game's C
 # (gen_inner.py; docs/PORT.md, "Names inside another name's object")
 add_custom_command(OUTPUT ${GEN}/port_inner.h ${GEN}/inner.c
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_inner.py ${GEN}/regions.c ${GEN}/asm_data.c
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_inner.py ${GEN}/regions.c
             ${GEN}/port_inner.h ${GEN}/inner.c ${SCATTER_C}
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_inner.py ${GEN}/regions.c ${GEN}/asm_data.c ${SCATTER_C} VERBATIM)
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_inner.py ${GEN}/regions.c ${SCATTER_C} VERBATIM)
 add_custom_target(gen_inner DEPENDS ${GEN}/port_inner.h)
 add_custom_command(OUTPUT ${GEN}/overlays.c
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_overlays.py ${GEN}/overlays.c
@@ -477,6 +477,9 @@ list(REMOVE_ITEM RESET_C ${NO_RESET_C})
 reset_wrap(RESET_SRC ${RESET_C})
 add_library(port_n64 OBJECT ${RESET_SRC} ${NO_RESET_C} ${GEN}/zerojump.c ${GEN}/regions.c
     ${GEN}/overlays.c ${GEN}/inner.c ${SCATTER_C})
+# (regions.c, scatter.c, inner.c and decls.json made once, by gen_inner: a
+# rule whose output two targets list runs in both at once with make -j)
+add_dependencies(port_n64 gen_inner)
 set_source_files_properties(${NO_RESET_C} ${GEN}/zerojump.c ${GEN}/regions.c ${GEN}/overlays.c ${GEN}/inner.c
     ${SCATTER_C} PROPERTIES COMPILE_DEFINITIONS PORT_NO_RESET_SECTION)
 # (gu.c's, through its wrapper in WebAssembly)
@@ -506,8 +509,8 @@ file(GLOB HOST_C ${CMAKE_CURRENT_SOURCE_DIR}/host/*.c)
 set(DIGEST_POOLS_ARG)
 set(DIGEST_POOLS_DEP)
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set(DIGEST_POOLS_ARG --decls ${GEN}/decls.json ${GEN}/regions_objects.json ${GEN}/asm_data_objects.json)
-    set(DIGEST_POOLS_DEP ${DECLS_DEP} ${GEN}/regions.c ${GEN}/asm_data.c)
+    set(DIGEST_POOLS_ARG --decls ${GEN}/decls.json ${GEN}/regions_objects.json)
+    set(DIGEST_POOLS_DEP ${DECLS_DEP} ${GEN}/regions.c)
 endif()
 add_custom_command(OUTPUT ${GEN}/digest_pools.c
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_digest_pools.py ${GEN}/digest_pools.c

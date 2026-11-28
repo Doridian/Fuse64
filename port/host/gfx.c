@@ -930,12 +930,21 @@ static void uc_w32(uint32_t at, uint32_t v) { port_wbe32(rsp_dmem + at, v); }
 static int fe_hle;                      /* --renderer hle-sw: the HLE front end (gfx_hle.c) */
 static void hc_begin(void);
 
+/* the FNV-1a (32 bits) of n bytes */
+static uint32_t uc_fnv(const uint8_t *p, uint32_t n) {
+    uint32_t h = 0x811C9DC5u;
+    while (n--)
+        h = (h ^ *p++) * 0x01000193u;
+    return h;
+}
+
 static void uc_begin(void) {
     uc_ok = uc_boot && uc_text && uc_data && uc_data_size >= 0x2D0 &&
-            /* (its name in two parts: the 32 bytes whole are a run of the
-               ROM's, which the executable doesn't carry) */
-            !memcmp(uc_data + 0x2B0, "RSP Gfx ucode F3DEX.NoN", 23) &&
-            !memcmp(uc_data + 0x2B0 + 23, "     1.21", 9);
+            /* (its name, "RSP Gfx ucode F3DEX.NoN     1.21", by its FNV-1a:
+               the executable carries no run of the ROM's, and the name as
+               strings was one wherever the strings sit side by side, as
+               under AddressSanitizer, its redzones zeros between them) */
+            uc_fnv(uc_data + 0x2B0, 32) == 0x10CAA324u;
     uint32_t stack_size = uc_stack_size < sizeof uc_stack ? uc_stack_size : (uint32_t)sizeof uc_stack;
     if (uc_ok && (fe_hle || hle_check)) {
         gfx_hle_out = rdp_cmd;

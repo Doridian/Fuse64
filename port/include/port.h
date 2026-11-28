@@ -145,11 +145,6 @@ void host_rom_fill(const uint8_t *rom, uint32_t size);
 int host_rom_fill_check(const uint8_t *rom, uint32_t size);
 /* the ROM's values of the variables in [lo, hi) again (a .bss cleared) */
 void host_rom_refill(char *lo, char *hi);
-#ifdef PORT_SCATTER_LAYOUT
-/* the scattered layout's copy of the asm data into its objects, after the
-   fill (gen_scatter.py) */
-void port_scatter_copy(void);
-#endif
 
 /* the CPU's count since boot (46.875 MHz) */
 uint64_t host_ticks(void);

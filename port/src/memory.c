@@ -124,10 +124,10 @@ void *port_addr(uintptr_t a) {
 
 #ifndef PORT_LAYOUT_N64
 /* The default layout's objects (docs/PORT.md, "The default layout"): each
-   fixed-address name (gen/regions.c's port_region_objs) and each asm data
-   label (gen/asm_data_fill.c's port_asm_objs) an object of its own, or in
-   the scattered layout each one's place in its arena (gen/scatter.c, all
-   of them in port_region_objs).  Each has its N64 (KSEG0) address and,
+   fixed-address name (gen/regions.c's port_region_objs) an object of its
+   own, or in the scattered layout each one's place in its arena
+   (gen/scatter.c's port_region_objs), and main_code's microcode, the
+   arrays of gen/asm_data.c (gen/asm_data_fill.c's port_asm_objs).  Each has its N64 (KSEG0) address and,
    for a fixed-address name, its offset in the N64 layout's port_rdram
    (the "image": what the RDRAM dumps and the renderer's and the audio's
    references are made of, so that they stay the same files). */

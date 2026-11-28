@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """The scattered layout (docs/PORT.md, "The scattered layout"): every
-fixed-address name and every asm data label in a place of its own.
+fixed-address name in a place of its own.
 
-  gen_scatter.py SEED REGIONS_objects.json ASM_objects.json [--decls DECLS.json] OUT.c
+  gen_scatter.py SEED REGIONS_objects.json [--decls DECLS.json] OUT.c
 
 The N64 layout (-DPORT_LAYOUT=n64) keeps what the N64 has at fixed
-addresses as one buffer laid out as RDRAM (gen/regions.c) and each asm
-data file as one struct (gen/asm_data.c), and the default layout gives
-each object the N64's room up to the next declared name, so that a name
+addresses as one buffer laid out as RDRAM (gen/regions.c), so that a name
 reached through its neighbour (past an end, before a start, an index past
 a too-small declaration, a range cleared from one name to another) still
 reaches what the N64 has there.
@@ -17,11 +15,9 @@ port_scatter_arena in an order SEED shuffles, with padding before it of 16
 to 2048 bytes plus the size of the one before (up to 16 KB: an index the
 N64 had room for lands in padding), keeping its offset modulo 16 (4 KB for
 objects of 4 KB or more).  A name inside another object (a member's or an
-element's own name, a label inside a typed table) stays inside it, at its
-host offset.  At startup each asm .data label's bytes are copied from its
-file's struct (asm2c.py --scatter: the startup image; port_scatter_copy,
-after the ROM's data is filled in) and (a constructor) the padding, and all of port_rdram, which nothing should reach any more,
-are filled with PORT_SCATTER_POISON (0xA5) and, under AddressSanitizer,
+element's own name) stays inside it, at its host offset.  At startup (a
+constructor) the padding, and all of port_rdram, which nothing should
+reach any more, are filled with PORT_SCATTER_POISON (0xA5) and, under AddressSanitizer,
 poisoned, so that each access there is reported with its place.
 
 OUT's _map.json is the layout, for port/tools/scatter_list.py; OUT's
@@ -47,15 +43,14 @@ def main():
         i = args.index("--decls")
         decls = json.load(open(args[i + 1]))
         del args[i:i + 2]
-    seed, reg_p, asm_p, out = args
-    reg, asm = json.load(open(reg_p)), json.load(open(asm_p))
-    bases = dict(asm["bases"])
-    entries = [dict(o, kind="region") for o in reg["objects"]] + [dict(o, kind="asm") for o in asm["objects"]]
+    seed, reg_p, out = args
+    reg = json.load(open(reg_p))
+    entries = [dict(o, kind="region") for o in reg["objects"]]
     bybase = {}
     for e in entries:
         bybase.setdefault(e["base"], []).append(e)
     def used(n):
-        """whether the game's C declares n (else only the asm data's words name it)"""
+        """whether the game's C declares n"""
         return not decls or any(d["kind"] == "var" for d in decls["names"].get(n, []))
 
     objects, inner = [], []     # objects: placed; inner: (entry, container, offset in it)
@@ -71,8 +66,6 @@ def main():
                 nxt = [x["hoff"] for x in es[i + 1:] if x["hoff"] > e["hoff"] and (used(x["name"]) or not only_used)]
                 if nxt:
                     return nxt[0] - e["hoff"]
-                if base in bases:
-                    return bases[base] - e["hoff"]
                 if e["name"] == "D_80300000":
                     return SBRK_SIZE * (2 if decls else 1)
                 return e["room"]
@@ -80,14 +73,12 @@ def main():
             e["hroom"] = hroom
             e["unsized"] = e.get("size") is None and not e.get("end")
             # (where no declaration has a size, or one is `T x[]`, the object
-            # runs to the next name the C uses: the names between that only
-            # the asm data names are inside it)
+            # runs to the next name the C uses: the names between that no C
+            # declares are inside it)
             if e.get("end"):
                 e["size"] = 0
             elif e["unsized"] or e.get("incomplete"):
                 e["size"] = max(e.get("size") or 0, room(True))
-            if base in bases and not e.get("bss"):
-                e["copy"] = max(0, min(e["size"], bases[base] - e["hoff"]))
             cur = e
             objects.append(e)
     rnd = random.Random(int(seed))
@@ -109,8 +100,6 @@ def main():
          "#include <stdint.h>", "#include <string.h>", "#include \"port_game.h\"", "",
          "uint8_t port_scatter_arena[0x%X] __attribute__((aligned(0x2000)));" % total,
          "extern uint8_t port_rdram[];", ""]
-    for b in sorted(bases):
-        c.append("extern uint8_t %s[];" % b)
     for e in sorted(order, key=lambda e: e["off"]):
         c.append("__asm__(\".globl \" PORT_ULP \"%s\\n.set \" PORT_ULP \"%s, \" PORT_ULP \"port_scatter_arena + 0x%X\\n\");"
                  % (e["name"], e["name"], e["off"]))
@@ -118,14 +107,6 @@ def main():
         c.append("__asm__(\".globl \" PORT_ULP \"%s\\n.set \" PORT_ULP \"%s, \" PORT_ULP \"port_scatter_arena + 0x%X\\n\");"
                  % (e["name"], e["name"], cont["off"] + d))
     c.append("")
-    c.append("static const struct { uint32_t off; const uint8_t *src; uint32_t n; } copies[] = {")
-    ncopy = 0
-    for e in sorted(order, key=lambda e: e["off"]):
-        if e.get("copy"):
-            c.append("    { 0x%X, %s + 0x%X, 0x%X }, /* %s */" % (e["off"], e["base"], e["hoff"], e["copy"], e["name"]))
-            ncopy += 1
-    c.append("    { 0, 0, 0 }")
-    c.append("};")
     # 40040.c clears the work area: each of its variables
     c.append("void port_clear_work_area(void) {")
     for e in sorted(order, key=lambda e: e["n64"]):
@@ -163,8 +144,6 @@ def main():
             nobj += 1
     c.append("};")
     c.append("const unsigned port_region_nobjs = %d;" % nobj)
-    c.append("const PortObj port_asm_objs[1];")
-    c.append("const unsigned port_asm_nobjs = 0;")
     c += [
         "",
         "#ifdef PORT_SCATTER_CHECK",
@@ -182,15 +161,6 @@ def main():
         "#ifndef PORT_SCATTER_POISON",
         "#define PORT_SCATTER_POISON 0x%X" % POISON,
         "#endif",
-        "",
-        "/* the asm .data labels' bytes, from their files' structs: after",
-        "   host_rom_fill, which gives those structs the ROM's data (main.c's",
-        "   load_rom; docs/PORT.md, \"The ROM's data\") */",
-        "void port_scatter_copy(void) {",
-        "    unsigned i;",
-        "    for (i = 0; copies[i].n; i++)",
-        "        memcpy(port_scatter_arena + copies[i].off, copies[i].src, copies[i].n);",
-        "}",
         "",
         "/* (before anything of the game's runs: AddressSanitizer's own",
         "   constructors, which make the globals accessible, come first) */",
@@ -239,7 +209,7 @@ def main():
     for e in sorted(uns, key=lambda e: e["n64"]):
         r.append("%s %s 0x%X: %s" % (e["name"], e["kind"], e["size"], users(e["name"]) or "-"))
     r.append("")
-    r.append("# %d objects, %d copied, arena 0x%X bytes" % (len(objects), ncopy, total))
+    r.append("# %d objects, arena 0x%X bytes" % (len(objects), total))
     open(out[:-2] + "_report.txt", "w").write("\n".join(r) + "\n")
 
 

@@ -65,10 +65,10 @@ void *func_802391F0(void);
 void func_80291944(UnkStructA *obj, s32 dir, f32 speed);
 void func_80297D30(s32, void *);
 
-extern UnkStruct_800BC528 D_800BC528[16];
-extern s32 D_800BC768;
-extern s32 D_800BC76C;
-extern UnkStruct_800BC770 D_800BC770[16];
+PORT_FIXED UnkStruct_800BC528 D_800BC528[16];
+PORT_FIXED s32 D_800BC768;
+PORT_FIXED s32 D_800BC76C;
+PORT_FIXED UnkStruct_800BC770 D_800BC770[16];
 
 /* a debris spawn, inlined everywhere with its own frame area (func_8028A978 is its empty stub) */
 /* fake: SPAWN1's n is the caller's loop counter; its dead test and both macros' pads (see the header) */

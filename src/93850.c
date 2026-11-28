@@ -58,11 +58,11 @@ extern UnkStruct_800BB4A8 *D_800BB4A8;
 #endif
 extern UnkStruct_802AFED0 D_802AFED0[PORT_SIZE(5)];
 extern UnkStruct_800AEDF0 D_800AEDF0[];
-extern UnkStruct_800BB4A8 D_800BB4A0[48]; /* [0] the list's head, [1] its sentinel, [2..47] the pool */
+PORT_FIXED UnkStruct_800BB4A8 D_800BB4A0[48]; /* [0] the list's head, [1] its sentinel, [2..47] the pool */
 extern s16 D_802AFF60[PORT_SIZE(7)];
 
 
-extern UnkStruct_800BA8A0 D_800BA8A0[PORT_SIZE(5)];
+PORT_FIXED UnkStruct_800BA8A0 D_800BA8A0[PORT_SIZE(5)];
 extern u8 D_802A1500[];
 extern u8 *D_802AFE80;
 extern u8 *D_802AFE84;
@@ -76,7 +76,7 @@ void func_80278E84(s16, s16);
 void func_802794FC(s16 arg0);
 void func_80279560(void);
 void func_80279780(s16 arg0, s32 arg1);
-extern u8 D_800BD818[PORT_SIZE(0x1000)];
+PORT_FIXED u8 D_800BD818[PORT_SIZE(0x1000)];
 extern s32 D_802AC5D0;
 
 #define ABSF(x) ((x) < 0.0f ? -(x) : (x))

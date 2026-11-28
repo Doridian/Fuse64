@@ -12,7 +12,10 @@
  * The port: the variables of the N64 side's C (port_reset_section.h's
  * sections) as they were at startup, the overlays' too, RDRAM below
  * 0x80100400 as at startup (zero: the port has no IPL3 copy at power-on
- * either), the rest of port_rdram as it is.  osAppNMIBuffer is carried
+ * either), the rest of it as it is: the fixed-address names there that the
+ * game's C defines (common.h's PORT_FIXED: the framebuffers, the archive's
+ * buffers, the audio heap...) are in those sections, and keep what they
+ * had (keep_save, keep_restore).  osAppNMIBuffer is carried
  * over, and port_reset_count() is osInitialize's osResetType.
  */
 #include <stdlib.h>
@@ -21,7 +24,9 @@
 #include "port_overlay.h"
 
 #undef malloc
+#undef free
 void *malloc(size_t n);
+void free(void *p);
 
 #if defined(__EMSCRIPTEN__)
 extern char __start_fuse64r[] __attribute__((weak)), __stop_fuse64r[] __attribute__((weak));
@@ -99,18 +104,66 @@ void port_reset_init(void) {
                  (long)(BSS_HI - BSS_LO));
 }
 
+/* the fixed-address names from 0x80100400 on that are in the reset's
+   sections (the game's C's: PORT_FIXED), whose bytes RDRAM keeps over the
+   NMI: saved (keep_save) before the sections are put back, and put back
+   after them (keep_restore) */
+static struct {
+    char *p;
+    size_t n;
+} keep[64];
+static unsigned nkeep;
+static char *keep_buf;
+
+static int in_sections(const char *p) {
+    return (p >= DATA_LO && p < DATA_HI) || (BSS_LO && p >= BSS_LO && p < BSS_HI);
+}
+
+static void keep_one(const void *p, size_t n) {
+    if (!in_sections(p))
+        return;
+    if (nkeep == sizeof keep / sizeof keep[0])
+        host_fatal("reset: more than %u fixed-address names to keep", nkeep);
+    keep[nkeep].p = (char *)p;
+    keep[nkeep].n = n;
+    nkeep++;
+}
+
+static void keep_save(void) {
+    size_t total = 0, at = 0;
+    unsigned i;
+    nkeep = 0;
+    port_image_each(IPL3_END, PORT_RDRAM_SIZE, keep_one);
+    for (i = 0; i < nkeep; i++)
+        total += keep[i].n;
+    free(keep_buf);
+    keep_buf = malloc(total ? total : 1);
+    if (!keep_buf)
+        host_fatal("no memory for the soft reset's copy of RDRAM");
+    for (i = 0; i < nkeep; at += keep[i].n, i++)
+        copy(keep_buf + at, keep[i].p, keep[i].n);
+}
+
+static void keep_restore(void) {
+    size_t at = 0;
+    unsigned i;
+    for (i = 0; i < nkeep; at += keep[i].n, i++)
+        copy(keep[i].p, keep_buf + at, keep[i].n);
+}
+
 /* how many NMIs since the power-on: osInitialize's osResetType is 1 after one */
 int port_reset_count(void) { return resets; }
 
 /* the NMI: the N64 side's memory as the boot after it finds it (the host
    resets its devices and threads: port/host/main.c) */
 void port_reset_game(void) {
-    s32 keep[16];
+    s32 nmi[16];
     unsigned i;
     if (!data_copy)
         host_fatal("no soft reset in this build (docs/PORT.md, \"The reset button\")");
     resets++;
-    memcpy(keep, osAppNMIBuffer, sizeof keep);
+    memcpy(nmi, osAppNMIBuffer, sizeof nmi);
+    keep_save();
     copy(DATA_LO, data_copy, (size_t)(DATA_HI - DATA_LO));
     if (BSS_LO) {
         zero(BSS_LO, (size_t)(BSS_HI - BSS_LO));
@@ -118,7 +171,8 @@ void port_reset_game(void) {
            executable, docs/PORT.md "The ROM's data") */
         host_rom_refill(BSS_LO, BSS_HI);
     }
-    memcpy(osAppNMIBuffer, keep, sizeof keep);
+    keep_restore();
+    memcpy(osAppNMIBuffer, nmi, sizeof nmi);
     for (i = 0; i < port_noverlays; i++)
         port_overlay_reset(i);
     port_image_zero(IPL3_END);

@@ -28,7 +28,7 @@ void guPerspective(UnkStruct_802A53D8 *, u16 *, f32, f32, f32, f32, f32);
 void guLookAt(UnkStruct_802A53D8 *, f32, f32, f32, f32, f32, f32, f32, f32, f32);
 void guMtxL2F(void *, UnkStruct_802A53D8 *);
 
-extern UnkStruct_800BD5B0 D_800BD5B0[4];
+PORT_FIXED UnkStruct_800BD5B0 D_800BD5B0[4];
 extern s32 D_802A5368;
 extern UnkStruct_802A538C *D_802A538C;
 

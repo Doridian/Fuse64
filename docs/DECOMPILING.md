@@ -265,6 +265,15 @@ and 0F_04's switch state, 0F_01/02/04's route step, the 0E and 17 tasks'
 tile argument, 0F_07's and 0F_10's task argument and 17_07's and 17_10's
 model.
 
+A name at a fixed address (undefined_syms_auto.txt: the work area, the
+archive's buffers, the framebuffers) is declared by every file that uses
+it, and one of them, main_code's file that owns it, declares it
+`PORT_FIXED` (common.h) instead of `extern`: `extern` for IDO, the
+variable's definition in the port's default layout (docs/PORT.md, "Their
+C types"). That declaration has the object's whole type and size
+(`PORT_SIZE(n)` where the C has `T x[]`); port/tools/gen_regions.py fails
+the port's build if two files define one.
+
 ## Prototypes
 
 A main_code or boot_code function that other files call is declared once,

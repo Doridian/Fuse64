@@ -58,7 +58,7 @@ extern UnkStruct_800BA8EA D_800BA8EA[];
 #ifdef TARGET_PC
 extern UnkStruct_800BA8E8 D_800BA8E8[6];
 #endif
-extern UnkStruct_800BC9F0 D_800BC9F0[PORT_SIZE(16)];
+PORT_FIXED UnkStruct_800BC9F0 D_800BC9F0[PORT_SIZE(16)];
 
 s32 func_80232D18(UnkStructA *arg0, s32 arg1);
 PORT_RET(void, s32) func_8023903C(s32);

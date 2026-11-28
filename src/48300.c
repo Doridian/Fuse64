@@ -29,7 +29,7 @@ PORT_RET(void, PORT_IP(s32)) func_80230E6C(s32 arg0, PORT_IP(s32) arg1);
 PORT_RET(void, PORT_IP(s32)) func_802308B8(UnkStructA *arg0, s32 arg1);
 PORT_RET(void, PORT_IP(s32)) func_8022FA88(UnkStructA *arg0, s32 arg1, f32 *arg2);
 
-extern UnkStructA_40 *D_800A7F08[8];
+PORT_FIXED UnkStructA_40 *D_800A7F08[8];
 
 static void func_8022DB28(void);
 void func_8022DBBC(UnkStruct_8022DBBC *arg0);

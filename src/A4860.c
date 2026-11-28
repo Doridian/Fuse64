@@ -6,8 +6,8 @@ typedef struct {
     /* 0x18 */ s32 unk18[45];
 } UnkStruct_8008E570; /* size 0xCC */
 
-extern UnkStruct_8008E570 D_8008E570;
-extern u8 D_8008E640[8];
+PORT_FIXED UnkStruct_8008E570 D_8008E570;
+PORT_FIXED u8 D_8008E640[8];
 s32 func_8028A1DC(s32 arg0);
 void func_8028A24C(s32 arg0);
 void func_8028A2B0(s32 arg0);

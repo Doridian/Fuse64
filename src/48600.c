@@ -169,7 +169,7 @@ void func_80239430(void);
 UnkStruct_802AC610 *func_8023A840(void);
 s32 func_8026D7D8(s32, s32, s32);
 u8 func_8026DC74(s32);
-void func_8026DCAC(f32, f32, f32, void *, s32);
+void func_8026DCAC(f32, f32, f32, Unk8026DCAC *, s32);
 
 void func_8026E6E4(UnkStructA_40 *, f32 *, f32 *);
 f32 func_8026E8B8(void);

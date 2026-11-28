@@ -141,7 +141,7 @@ and `RectI` and the four-float and four-word types that share theirs,
 gfx.h's `Gfx_80225840` and 85A10's `Acmd` (two words), and the generic
 pairs, triples and quadruples of unrelated things (a model object and two
 words, two or three words, two or four halfwords: a glyph's extent, a
-cache page, a texture frame, a mesh entry, a task's tile). `--version eu`/`jp` parses with that version's `#if`s. (b) misses
+cache page, a texture frame, a task's tile). `--version eu`/`jp` parses with that version's `#if`s. (b) misses
 a view that comes through a cast (8A7A0's was `#define PLAYERS ((Player87 *)
 D_800AEDF0)`) or a file's own type for a pointer field, so a merge is
 worth a look at the files' other local types of the same object. The

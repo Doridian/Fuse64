@@ -94,7 +94,7 @@
  * - func_80241590, 80241BB0, 80242270 (digit counters over 16x16
  *   pictures) are written with the GBI macros (gDPLoadTLUT_pal256/pal16,
  *   gDPLoadTextureBlock_4b, gDPLoadTextureTile_4b, gSPTextureRectangle)
- *   over TexFile (7C4D0's) D_802A0758 and D_802A075C; the digits go to
+ *   over picture files (model.h's UnkModel) D_802A0758 and D_802A075C; the digits go to
  *   D_802AC770 as entry indices (digit * 2). func_80242270's original
  *   frame is 0x128 with only 0x34 used.
  * - The IPA statics (func_8023AB54, AF5C, B2AC, B318, B450, B7C0, E8FC,
@@ -159,7 +159,7 @@
  *   player loop (index form, `pl = &PLAYERS[i]`, the type read twice
  *   rather than through a local) was counted under func_8023CD1C.
  * - func_80242270's counters take the x position through a pointer
- *   (`pos = &D_802A0764[i]; ... e = tf->entries; x = *pos;`). uopt gives
+ *   (`pos = &D_802A0764[i]; ... e = tf->unkC; x = *pos;`). uopt gives
  *   coloured expressions spill slots greedily in bit order, and ties in
  *   colouring priority go to the lower bit: the &D_802A0764[i] IV (never
  *   given a register) must come before tf+12 (e) to get the first slot
@@ -171,7 +171,7 @@
 #include "common.h"
 #include "player.h"
 #include "m2c.h"
-#include "tex.h"
+#include "model.h"
 
 
 #define F3DEX_GBI
@@ -870,8 +870,8 @@ f32 D_802A0748[2] = {
 s32 D_802A0750[2] = {
     18, 22,
 };
-TexFile *D_802A0758 = NULL;
-TexFile *D_802A075C = NULL;
+UnkModel *D_802A0758 = NULL;
+UnkModel *D_802A075C = NULL;
 UnkStructA_40 *D_802A0760 = NULL;
 s32 D_802A0764[2] = {
     48, 0x10F,
@@ -1430,8 +1430,8 @@ static void func_80242994() {
 
 void func_80242270(s32 arg0, Gfx **gdl) {
     Gfx *gfx;
-    TexFile *tf;
-    TexEntry *e;
+    UnkModel *tf;
+    UnkChunk *e;
     s32 *digit;
     s32 n;
     s32 x;
@@ -1479,8 +1479,8 @@ void func_80242270(s32 arg0, Gfx **gdl) {
     gDPSetTextureLUT(gfx++, G_TT_RGBA16);
     for (j = 0; j < 2; j++) {
         tf = D_802A0758;
-        gDPLoadTLUT_pal256(gfx++, (u8 *) tf + tf->entries[D_802A0774[j].idx + 1].offset);
-        gDPLoadTextureBlock_4b(gfx++, (u8 *) tf + tf->entries[D_802A0774[j].idx].offset, G_IM_FMT_CI, 16, 16, 0,
+        gDPLoadTLUT_pal256(gfx++, (u8 *) tf + tf->unkC[D_802A0774[j].idx + 1].unk8);
+        gDPLoadTextureBlock_4b(gfx++, (u8 *) tf + tf->unkC[D_802A0774[j].idx].unk8, G_IM_FMT_CI, 16, 16, 0,
                                G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
         gSPTextureRectangle(gfx++, D_802A0774[j].xl, D_802A0774[j].yl, D_802A0774[j].xh, D_802A0774[j].yh, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
     }
@@ -1489,18 +1489,18 @@ void func_80242270(s32 arg0, Gfx **gdl) {
     for (i = 0; i < 2; i++) {
         pos = &D_802A0764[i];
         j = 0;
-        e = tf->entries;
+        e = tf->unkC;
         x = *pos;
         if (D_802A076C[i] > 0) {
             digit = &D_802AC770[n];
             do {
                 n++;
                 if (i == 0 && D_802AC610.unk28 < D_802AC610.unk30) {
-                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[25].offset);
+                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[25].unk8);
                 } else {
-                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[1].offset);
+                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[1].unk8);
                 }
-                gDPLoadTextureTile_4b(gfx++, (u8 *) tf + e[*digit++].offset, G_IM_FMT_CI, 10, 18, 0, 0, 9, 17, 0,
+                gDPLoadTextureTile_4b(gfx++, (u8 *) tf + e[*digit++].unk8, G_IM_FMT_CI, 10, 18, 0, 0, 9, 17, 0,
                                       G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
                 gSPTextureRectangle(gfx++, x << 2, 22 << 2, (x + 10) << 2, 40 << 2, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
                 j++;
@@ -1522,8 +1522,8 @@ void func_80242268() {
 
 void func_80241BB0(s32 arg0, Gfx **gdl) {
     Gfx *gfx;
-    TexFile *tf;
-    TexEntry *e;
+    UnkModel *tf;
+    UnkChunk *e;
     s32 i;
     s32 j;
     s32 n;
@@ -1547,10 +1547,10 @@ void func_80241BB0(s32 arg0, Gfx **gdl) {
     gDPSetTextureLUT(gfx++, G_TT_RGBA16);
     for (i = 0; i < 5; i++) {
         tf = D_802A0758;
-        e = tf->entries;
+        e = tf->unkC;
         if (i == 0 || PLAYERS[i - 1].unk24 != 0) {
-            gDPLoadTLUT_pal256(gfx++, (u8 *) tf + e[D_802A07D4[i].idx + 1].offset);
-            gDPLoadTextureBlock_4b(gfx++, (u8 *) tf + e[D_802A07D4[i].idx].offset, G_IM_FMT_CI, 16, 16, 0,
+            gDPLoadTLUT_pal256(gfx++, (u8 *) tf + e[D_802A07D4[i].idx + 1].unk8);
+            gDPLoadTextureBlock_4b(gfx++, (u8 *) tf + e[D_802A07D4[i].idx].unk8, G_IM_FMT_CI, 16, 16, 0,
                                    G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
             gSPTextureRectangle(gfx++, D_802A07D4[i].xl, D_802A07D4[i].yl, D_802A07D4[i].xh, D_802A07D4[i].yh, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
         }
@@ -1564,13 +1564,13 @@ void func_80241BB0(s32 arg0, Gfx **gdl) {
             do {
                 i++;
                 if (j < 3 || PLAYERS[j - 3].unk24 != 0) {
-                    e = tf->entries;
+                    e = tf->unkC;
                     if (j >= 3 || D_802AC660.unk2C > 0) {
-                        gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[1].offset);
+                        gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[1].unk8);
                     } else {
-                        gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[25].offset);
+                        gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[25].unk8);
                     }
-                    gDPLoadTextureTile_4b(gfx++, (u8 *) tf + e[D_802AC770[n]].offset, G_IM_FMT_CI, 10, 18, 0, 0, 9, 17, 0,
+                    gDPLoadTextureTile_4b(gfx++, (u8 *) tf + e[D_802AC770[n]].unk8, G_IM_FMT_CI, 10, 18, 0, 0, 9, 17, 0,
                                           G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
                     gSPTextureRectangle(gfx++, x << 2, 22 << 2, (x + 10) << 2, 40 << 2, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
                 }
@@ -1587,8 +1587,8 @@ void func_80241BB0(s32 arg0, Gfx **gdl) {
 
 void func_80241590(s32 arg0, Gfx **gdl) {
     Gfx *gfx;
-    TexFile *tf;
-    TexEntry *e;
+    UnkModel *tf;
+    UnkChunk *e;
     s32 n;
     s32 x;
     s32 i;
@@ -1605,9 +1605,9 @@ void func_80241590(s32 arg0, Gfx **gdl) {
     gDPSetTextureLUT(gfx++, G_TT_RGBA16);
     for (j = 0; j < D_802AC7C8; j++) {
         tf = D_802A0758;
-        e = tf->entries;
-        gDPLoadTLUT_pal256(gfx++, (u8 *) tf + e[D_802A084C[j].idx + 1].offset);
-        gDPLoadTextureBlock_4b(gfx++, (u8 *) tf + e[D_802A084C[j].idx].offset, G_IM_FMT_CI, 16, 16, 0,
+        e = tf->unkC;
+        gDPLoadTLUT_pal256(gfx++, (u8 *) tf + e[D_802A084C[j].idx + 1].unk8);
+        gDPLoadTextureBlock_4b(gfx++, (u8 *) tf + e[D_802A084C[j].idx].unk8, G_IM_FMT_CI, 16, 16, 0,
                                G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
         gSPTextureRectangle(gfx++, D_802A084C[j].xl, D_802A084C[j].yl, D_802A084C[j].xh, D_802A084C[j].yh, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
     }
@@ -1617,14 +1617,14 @@ void func_80241590(s32 arg0, Gfx **gdl) {
         x = D_802A0838[i];
         j = 0;
         if (D_802A08D8[i] > 0) {
-            e = tf->entries;
+            e = tf->unkC;
             do {
                 if (i >= 3 || D_802AC660.unk2C > 0) {
-                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[1].offset);
+                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[1].unk8);
                 } else {
-                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[25].offset);
+                    gDPLoadTLUT_pal16(gfx++, 0, (u8 *) tf + e[25].unk8);
                 }
-                gDPLoadTextureTile_4b(gfx++, (u8 *) tf + e[D_802AC770[n++]].offset, G_IM_FMT_CI, 10, 18, 0, 0, 9, 17, 0,
+                gDPLoadTextureTile_4b(gfx++, (u8 *) tf + e[D_802AC770[n++]].unk8, G_IM_FMT_CI, 10, 18, 0, 0, 9, 17, 0,
                                       G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
                 gSPTextureRectangle(gfx++, x << 2, 22 << 2, (x + 10) << 2, 40 << 2, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
                 j++;
@@ -2136,7 +2136,7 @@ loop_5:
     }
     func_80291944(temp_v0, 1, 0.0f);
     temp_v1 = temp_v0->unk40;
-    func_8026DCAC(temp_v1->unk10, temp_v1->unk14, temp_v1->unk18, sp44, 2);
+    func_8026DCAC(temp_v1->unk10, temp_v1->unk14, temp_v1->unk18, (Unk8026DCAC *) sp44, 2); /* (the original's is three ints) */
     temp_v1_2 = func_8026D7D8(sp44[0], sp44[1], sp44[2]) & 0x1C00;
     if (temp_v1_2 != 0) {
         func_8027F858((PORT_IP(s32)) temp_v0, temp_v1_2 >> 0xA);

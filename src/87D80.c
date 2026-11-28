@@ -533,7 +533,8 @@ s32 func_8026EFD0(s32 arg0, s32 arg1, s32 arg2) {
 
 s32 func_8026EF50(f32 arg0, f32 arg1, f32 arg2) {
     s32 restore;
-    s32 sp24[12]; /* only [0..2] are read; the size comes from the frame */
+    s32 pad[6]; /* fake: unused, the original's frame is bigger by its 0x18 bytes */
+    Unk8026DCAC cell;
     s32 v;
 
     restore = 0;
@@ -541,8 +542,8 @@ s32 func_8026EF50(f32 arg0, f32 arg1, f32 arg2) {
         D_802AC89C = 0;
         restore = 1;
     }
-    func_8026DCAC(arg0, arg1, arg2, sp24, 2);
-    v = func_8026D7D8(sp24[0], sp24[1], sp24[2]);
+    func_8026DCAC(arg0, arg1, arg2, &cell, 2);
+    v = func_8026D7D8(cell.i[0], cell.i[1], cell.i[2]);
     if (restore == 1) {
         D_802AC89C = 1;
     }
@@ -650,7 +651,7 @@ f32 func_8026EAF8(UnkStructA *arg0) {
     fy = arg0->unk40->unk14;
     ay = arg0->unk40->unk14 + 50.0f;
     az = arg0->unk40->unk18 + 50.0f;
-    func_8026DCAC(fx, fy, fz, pos.i, 2);
+    func_8026DCAC(fx, fy, fz, &pos, 2);
     attr = func_8026D7D8(pos.i[0], pos.i[1], pos.i[2]);
     if (attr & 0x60) {
         a = 0xF;
@@ -1045,13 +1046,14 @@ void func_8026DFB8(f32 arg0, f32 arg1, f32 arg2, f32 *arg3) {
 }
 
 s32 func_8026DF74(f32 arg0, f32 arg1, f32 arg2) {
-    s32 sp24[7]; /* only [0..2] are read; the size comes from the frame */
+    s32 pad; /* fake: unused, the original's frame is bigger by its 4 bytes */
+    Unk8026DCAC cell;
 
-    func_8026DCAC(arg0, arg1, arg2, sp24, 2);
-    return func_8026D7D8(sp24[0], sp24[1], sp24[2]);
+    func_8026DCAC(arg0, arg1, arg2, &cell, 2);
+    return func_8026D7D8(cell.i[0], cell.i[1], cell.i[2]);
 }
 
-void func_8026DCAC(f32 arg0, f32 arg1, f32 arg2, void *arg3, s32 arg4) {
+void func_8026DCAC(f32 arg0, f32 arg1, f32 arg2, Unk8026DCAC *arg3, s32 arg4) {
     s32 ix;
     s32 iy;
     s32 h;
@@ -1059,13 +1061,13 @@ void func_8026DCAC(f32 arg0, f32 arg1, f32 arg2, void *arg3, s32 arg4) {
     s32 ry;
 
     ry = 0;
-    ((Unk8026DCAC *) arg3)->i[0] = (s32) (arg0 * 0.01f);
-    ((Unk8026DCAC *) arg3)->i[2] = (s32) (arg2 * 0.01f);
+    arg3->i[0] = (s32) (arg0 * 0.01f);
+    arg3->i[2] = (s32) (arg2 * 0.01f);
     if (arg0 < 0.0f) {
-        ((Unk8026DCAC *) arg3)->i[0]--;
+        arg3->i[0]--;
     }
     if (arg2 < 0.0f) {
-        ((Unk8026DCAC *) arg3)->i[2]--;
+        arg3->i[2]--;
     }
     h = 0;
     for (layer = 0; layer < D_800B15D8->unk0 + 1; layer++) {
@@ -1078,14 +1080,14 @@ void func_8026DCAC(f32 arg0, f32 arg1, f32 arg2, void *arg3, s32 arg4) {
         }
         if (iy < h) {
             if (layer > 0) {
-                ((Unk8026DCAC *) arg3)->i[1] = layer - 1;
+                arg3->i[1] = layer - 1;
             } else {
-                ((Unk8026DCAC *) arg3)->i[1] = layer;
+                arg3->i[1] = layer;
             }
             break;
         }
         if (h == iy) {
-            ((Unk8026DCAC *) arg3)->i[1] = layer;
+            arg3->i[1] = layer;
             ry = h;
             break;
         }
@@ -1093,26 +1095,26 @@ void func_8026DCAC(f32 arg0, f32 arg1, f32 arg2, void *arg3, s32 arg4) {
         h += func_8026DC74(layer);
     }
     if (D_800B15D8->unk0 < layer) {
-        ((Unk8026DCAC *) arg3)->i[1] = D_800B15D8->unk0;
+        arg3->i[1] = D_800B15D8->unk0;
     }
     if (arg1 < 0.0f) {
-        ((Unk8026DCAC *) arg3)->i[1] = -1;
+        arg3->i[1] = -1;
     }
-    ix = ((Unk8026DCAC *) arg3)->i[0];
-    ((Unk8026DCAC *) arg3)->f[0] = arg0 - (f32) ix * 100.0f;
-    ((Unk8026DCAC *) arg3)->f[1] = arg1 - (f32) ry * 100.0f;
-    ((Unk8026DCAC *) arg3)->f[2] = arg2 - (f32) ((Unk8026DCAC *) arg3)->i[2] * 100.0f;
+    ix = arg3->i[0];
+    arg3->f[0] = arg0 - (f32) ix * 100.0f;
+    arg3->f[1] = arg1 - (f32) ry * 100.0f;
+    arg3->f[2] = arg2 - (f32) arg3->i[2] * 100.0f;
     if (arg4 & 2) {
-        if (((Unk8026DCAC *) arg3)->f[0] >= 50.0f) {
-            ((Unk8026DCAC *) arg3)->i[0] = ix + 1;
+        if (arg3->f[0] >= 50.0f) {
+            arg3->i[0] = ix + 1;
         }
-        if (((Unk8026DCAC *) arg3)->f[2] >= 50.0f) {
-            ((Unk8026DCAC *) arg3)->i[2]++;
+        if (arg3->f[2] >= 50.0f) {
+            arg3->i[2]++;
         }
-        ((Unk8026DCAC *) arg3)->f[0] = ((Unk8026DCAC *) arg3)->f[0] - 50.0;
-        ((Unk8026DCAC *) arg3)->f[2] = ((Unk8026DCAC *) arg3)->f[2] - 50.0;
+        arg3->f[0] = arg3->f[0] - 50.0;
+        arg3->f[2] = arg3->f[2] - 50.0;
     }
-    if (D_802AC8A0 == 1 && (((Unk8026DCAC *) arg3)->f[0] == 100.0f || ((Unk8026DCAC *) arg3)->f[1] == 100.0f || ((Unk8026DCAC *) arg3)->f[2] == 100.0f)) {
+    if (D_802AC8A0 == 1 && (arg3->f[0] == 100.0f || arg3->f[1] == 100.0f || arg3->f[2] == 100.0f)) {
         func_80297D38(D_802A3B60);
     }
 }

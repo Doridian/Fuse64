@@ -232,7 +232,7 @@ extern UnkChan *D_802A54FC;
 extern UnkAnim *D_802A5500;
 extern UnkTrack *D_802A5504;
 void *func_80227678(s32);
-void func_8026437C(Gfx_80225840 **, void *, f32, f32, f32, f32, f32, f32, f32, f32, s32);
+void func_8026437C(Gfx_80225840 **, UnkModel *, f32, f32, f32, f32, f32, f32, f32, f32, s32);
 void guMtxCatF(f32 mf[4][4], f32 nf[4][4], f32 res[4][4]);
 void guMtxF2L(f32 mf[4][4], UnkStruct_802A53D8 *m);
 void guMtxIdentF(f32 mf[4][4]);
@@ -1144,9 +1144,9 @@ void func_802289C0(UnkStructA_40 *arg0, Gfx_80225840 **arg1) {
             func_8022827C(arg0);
         }
         t1 = arg0->unk44;
-        func_8022DAB0(t1, &gfx, (PORT_IP(s32))arg0->unk3C);
+        func_8022DAB0(t1, &gfx, arg0->unk3C);
     } else if (arg0->unkC & 4) {
-        func_8022D58C(&gfx, (PORT_IP(s32))arg0->unk3C, arg0->unk38);
+        func_8022D58C(&gfx, arg0->unk3C, arg0->unk38);
     } else if (arg0->unkC & 0x10) {
         if (D_802A5470 != 1) {
             gW(gfx++, 0xB9000501, 0);

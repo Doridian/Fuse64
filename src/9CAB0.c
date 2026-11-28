@@ -764,10 +764,7 @@ static void func_80285A8C(UnkStruct_80288040 *a_, UnkStruct_800BA8E8 *e_) {
  * this code here grid sits in this inlined area, below func_80285A7C's,
  * which is where the original has it, without a stub of its own. */
 static void func_80285A94(UnkStruct_80288040 *a_, Vec3f *p, s32 mk) {
-    struct {
-        s32 g[3];
-        Vec3f o;
-    } grid;
+    Unk8026DCAC grid;
     UnkStructA *m;
     u16 size;
     UnkStruct_80288040 *a;
@@ -777,12 +774,12 @@ static void func_80285A94(UnkStruct_80288040 *a_, Vec3f *p, s32 mk) {
     a = a_;
     if (mk) {
         func_8026DCAC(p->x, p->y, p->z, &grid, 0);
-        a->unk4 = grid.g[0];
-        a->unk8 = grid.g[1];
-        a->unkC = grid.g[2];
-        a->unk10 = grid.g[0];
-        a->unk14 = grid.g[1];
-        a->unk18 = grid.g[2];
+        a->unk4 = grid.i[0];
+        a->unk8 = grid.i[1];
+        a->unkC = grid.i[2];
+        a->unk10 = grid.i[0];
+        a->unk14 = grid.i[1];
+        a->unk18 = grid.i[2];
         switch (a->unk44) {
         case 0:
         case 1:
@@ -811,9 +808,9 @@ static void func_80285A94(UnkStruct_80288040 *a_, Vec3f *p, s32 mk) {
         }
         kind = D_800BA8E8[a->unk84].unk2;
         m = func_80230CB4(kind, -1, 0, size, NULL);
-        m->unk40->unk10 = p->x - grid.o.x;
-        m->unk40->unk14 = p->y - grid.o.y;
-        m->unk40->unk18 = p->z - grid.o.z;
+        m->unk40->unk10 = p->x - grid.f[0];
+        m->unk40->unk14 = p->y - grid.f[1];
+        m->unk40->unk18 = p->z - grid.f[2];
         o = m->unk40;
         m->unk58 = o->unk10;
         m->unk5C = o->unk14;
@@ -963,7 +960,7 @@ static s32 func_8028556C(s32 arg0) {
     func_8028555C();
     func_80285554();
     p = D_800BB484;
-#line 856 /* fake: numbering for as1 order (the load before the 0x2000 test); p9: p from a getter static defined after this function (as one of the three stubs) gets the order but colours p->unk24 into a1, not v1 (21 words); the global read directly, a getter of the flags word: worse */
+#line 853 /* fake: numbering for as1 order (the load before the 0x2000 test); p9: p from a getter static defined after this function (as one of the three stubs) gets the order but colours p->unk24 into a1, not v1 (21 words); the global read directly, a getter of the flags word: worse */
     if ((arg0 & 0x2000) ||
         (!(p->unk24 & 0x20) && ((arg0 & 0xF) == 0xF)) ||
         (!(p->unk24 & 0x10) && (arg0 & 0x60)) ||

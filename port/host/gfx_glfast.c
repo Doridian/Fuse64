@@ -175,7 +175,8 @@ static const char *fs_head =
 static const char *fs_main =
     "#define EPS 0.002\n"
     "void main() {\n"
-    "    int X = int(gl_FragCoord.x), Y = int(gl_FragCoord.y);\n"
+    /* (the N64's pixel: scaled, each of its SCALE x SCALE) */
+    "    int X = int(gl_FragCoord.x) / SCALE, Y = int(gl_FragCoord.y) / SCALE;\n"
     "#ifdef MSAA\n"
     "    g_z = gl_FragCoord.z;\n"
     "#endif\n"
@@ -221,7 +222,7 @@ static const char *fs_main =
        FORCE_BL triangle drawn over its pixels' box writes every sample of
        a pixel it touches, as the RDP blends it whatever its coverage; not
        multisampled, where GL draws it, its centre covered) */
-    "    if (v_e0.w != 0) {\n"
+    "    if (v_e0.w != 0 && SCALE == 1) {\n"
     "        int yl = v_e0.x, ym = v_e0.y, yh = v_e0.z;\n"
     "        bool flip = (v_e0.w & 1) != 0;\n"
     "        int xl = v_e1.x, dxldy = v_e1.y, xh = v_e1.z, dxhdy = v_e1.w, xm = v_e2.x, dxmdy = v_e2.y;\n"
@@ -446,7 +447,7 @@ static const char *up_fs_src =
     "layout(location = 1) out uvec4 o_id;\n"
     "layout(location = 2) out vec4 o_cnt;\n"
     "void main() {\n"
-    "    vec4 t = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0);\n"
+    "    vec4 t = texelFetch(u_src, ivec2(gl_FragCoord.xy) / SCALE, 0);\n"
     "    gl_FragDepth = u_z != 0 ? t.r : 0.0;\n"
     "    o_col = vec4(t.rgb, (floor(t.a * 7.0 + 0.5) + 1.0) / 8.0);\n"
     "    uint cv = uint(t.a * 7.0 + 0.5);\n"
@@ -479,6 +480,13 @@ static const char *rs_fs_src =
     "out vec4 o_col;\n"
     "void main() {\n"
     "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    /* (scaled: the samples' average, as DozerEncore's, full) */
+    "#if SCALE > 1\n"
+    "    vec3 a = vec3(0.0);\n"
+    "    for (int i = 0; i < u_n; i++) a += texelFetch(u_c, p, i).rgb;\n"
+    "    o_col = vec4(a / float(u_n), 1.0);\n"
+    "    return;\n"
+    "#endif\n"
     "    uint ids[8], fl[8];\n"
     "    vec3 cs[8];\n"
     "    int nv[8];\n"
@@ -651,9 +659,10 @@ void glf_init(void) {
     for (int k = 0; k < 2; k++) {
         const char *vsrc[1] = { vs_src };
         static char ms[128];
-        snprintf(ms, sizeof ms, "%s#define MSAA %d\n",
-                 sample_mask ? "#extension GL_ARB_sample_shading : enable\n#define SAMPLE_MASK 1\n" : "", gl_samples);
-        const char *fsrc[5] = { gl_samples ? ms : "", k ? "#define FRAG_Z 1\n" : "", fs_head,
+        snprintf(ms, sizeof ms, "%s#define MSAA %d\n#define SCALE %d\n",
+                 sample_mask && gl_scale == 1 ? "#extension GL_ARB_sample_shading : enable\n#define SAMPLE_MASK 1\n" : "",
+                 gl_samples, gl_scale);
+        const char *fsrc[5] = { gl_samples ? ms : "#define SCALE 1\n", k ? "#define FRAG_Z 1\n" : "", fs_head,
                                 gl_fs_lib, fs_main };
         prog[k] = gl_link(gl_compile(GL_VERTEX_SHADER, 1, vsrc), gl_compile(GL_FRAGMENT_SHADER, 5, fsrc));
         u_st[k] = glGetUniformLocation(prog[k], "u_st");
@@ -665,15 +674,19 @@ void glf_init(void) {
     }
     if (gl_samples) {
         const char *uv[1] = { up_vs_src }, *uf[1] = { up_fs_src };
-        up_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, uf));
+        static char sc[64];
+        snprintf(sc, sizeof sc, "#define SCALE %d\n", gl_scale);
+        const char *uf2[2] = { sc, up_fs_src };
+        (void)uf;
+        up_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 2, uf2));
         glUseProgram(up_prog);
         glUniform1i(glGetUniformLocation(up_prog, "u_src"), 5);
         up_u_z = glGetUniformLocation(up_prog, "u_z");
         up_u_seq = glGetUniformLocation(up_prog, "u_seq");
         glGenFramebuffers(1, &up_fbo);
         glGenVertexArrays(1, &up_vao);
-        const char *rf[1] = { rs_fs_src };
-        rs_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, rf));
+        const char *rf[2] = { sc, rs_fs_src };
+        rs_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 2, rf));
         glUseProgram(rs_prog);
         glUniform1i(glGetUniformLocation(rs_prog, "u_c"), 5);
         glUniform1i(glGetUniformLocation(rs_prog, "u_id"), 6);
@@ -717,7 +730,7 @@ void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) {
     static const GLenum c012[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 },
                         none[1] = { GL_NONE };
     glDrawBuffers(z ? 1 : 3, z ? none : c012);
-    glViewport(0, 0, TW, TH);
+    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
     glUseProgram(up_prog);
     glUniform1i(up_u_z, z);
     glUniform1ui(up_u_seq, ++seq);
@@ -814,7 +827,7 @@ void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z) {
         glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, t[k]);
     }
     probe(ms, ms_id, ms_z);
-    glViewport(0, 0, TW, TH);
+    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
     glUseProgram(rs_prog);
     glBindVertexArray(up_vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -879,14 +892,14 @@ static void apply(const FState *f, const FState *last) {
     if (!last || last->dmask != f->dmask)
         glDepthMask(f->dmask ? GL_TRUE : GL_FALSE);
     if (!last || memcmp(last->sc, f->sc, sizeof f->sc))
-        glScissor(f->sc[0], f->sc[1], f->sc[2], f->sc[3]);
+        glScissor(f->sc[0] * gl_scale, f->sc[1] * gl_scale, f->sc[2] * gl_scale, f->sc[3] * gl_scale);
 }
 
 void glf_flush(void) {
     if (!nruns)
         return;
     glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
-    glViewport(0, 0, TW, TH);
+    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)nv * (GLsizeiptr)sizeof(FVtx), vb, GL_STREAM_DRAW);
@@ -1180,12 +1193,12 @@ void glf_tri(const uint32_t *w) {
     /* (the samples at the RDP's places: none; else a sixteenth, the
        driver's eight at odd sixteenths covered as the RDP's at quarters;
        0.125, the samples' centres together, gave more pixels off) */
-    double shift = gl_rdp_samples ? 0.0 : 0.0625;
+    double shift = gl_rdp_samples || gl_scale > 1 ? 0.0 : 0.0625;
     /* (multisampled, a FORCE_BL triangle that blends with the memory: the
        box of the pixels it may touch, the shader taking their coverage
        from the edges and writing all their samples) */
     int last = cyc == 1 ? 0 : 2, box = 0;
-    if (gl_samples && (gs.om_l >> 14 & 1) &&
+    if (gl_samples && gl_scale == 1 && (gs.om_l >> 14 & 1) &&
         (((gs.om_l >> (28 + last)) & 3) == 1 || ((gs.om_l >> (20 + last)) & 3) == 1)) {
         double lo = px[0], hi = px[0];
         for (int i = 1; i < m; i++) {
@@ -1208,7 +1221,7 @@ void glf_tri(const uint32_t *w) {
         py[2] = py[3] = y1;
         shift = 0;
         box = 4;
-    } else if (gl_samples && sample_mask) {
+    } else if (gl_samples && sample_mask && gl_scale == 1) {
         /* (the samples the shader picks: the polygon larger, each edge
            moved out by grow, its corners kept within its box as large) */
         m = grow_poly(px, py, m, grow);

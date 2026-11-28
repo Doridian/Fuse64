@@ -44,6 +44,7 @@
 #include "host.h"
 
 int host_vi_raw;
+int host_gfx_scale = 1;
 
 #define PIC_W 640
 #define PIC_H 288                       /* PAL's lines; NTSC's 240 */

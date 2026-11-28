@@ -60,6 +60,7 @@ extern GLuint gl_fbo;
 /* the approximate path's samples a pixel (0: not multisampled); the
    images drawn to resolved into their textures (at a flush's end) */
 extern int gl_samples;
+extern int gl_scale;            /* (the approximate path: its images' scale; 1, the N64's) */
 extern int gl_rdp_samples;      /* (the samples at the RDP's places: ARB_sample_locations) */
 void gl_resolve(void);
 /* the draw state of a primitive of this kind with gs's state now (its

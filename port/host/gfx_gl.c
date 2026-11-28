@@ -151,14 +151,16 @@ typedef struct {
     /* the approximate path with multisampling: what it draws to (tex is
        its resolve, made at each flush: what the readers read) */
     GLuint ms, ms_id, ms_cnt;   /* (and a color image's primitives and writes: gfx_glfast.c's coverage) */
+    GLuint hi;                  /* (scaled: the color image resolved at its scale, tex its reduction) */
     int ms_newer;               /* drawn since tex was resolved from it */
 } Img;
 static Img imgs[NIMG];
+static const Img *last_hi;      /* (scaled: the color image last resolved, PORT_GL_HI_DUMP) */
 static Img *cur_c, *cur_z;      /* the images fbo draws to (NULL: none, scratch_c or scratch_z) */
 static GLuint fbo, rd_fbo, scratch_c, scratch_z, vao, ibo, prog;
-static GLuint ms_scratch_c, ms_scratch_z, ms_scratch_id, ms_scratch_cnt, res_fbo;      /* (multisampled: what fbo draws to without an image) */
+static GLuint ms_scratch_c, ms_scratch_z, ms_scratch_id, ms_scratch_cnt, res_fbo, hi_z;      /* (multisampled: what fbo draws to without an image) */
 GLuint gl_fbo;
-int gl_samples, gl_rdp_samples;
+int gl_samples, gl_rdp_samples, gl_scale = 1;
 static GLuint snap_fbo, snap_tex, snap_z;       /* the memory a batch reads (MEM_BLIT): a copy of both images */
 static GLint u_st, u_tex0, u_tex1, u_mem, u_zmem;
 static uint8_t rb_buf[TW * TH * 4];
@@ -264,19 +266,38 @@ void gl_resolve(void) {
     if (cur_z && cur_z->ms_newer) {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, res_fbo);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, cur_z->tex, 0);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, gl_scale > 1 ? hi_z : cur_z->tex, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-        glBlitFramebuffer(0, 0, TW, TH, 0, 0, TW, TH, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, 0, 0, TW * gl_scale, TH * gl_scale, GL_DEPTH_BUFFER_BIT,
+                          GL_NEAREST);
+        if (gl_scale > 1) {
+            /* (scaled: then reduced, a sample a pixel) */
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, rd_fbo);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, cur_z->tex, 0);
+            glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, 0, 0, TW, TH, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        }
         cur_z->ms_newer = 0;
     }
     if (cur_c && cur_c->ms_newer) {
         glBindFramebuffer(GL_FRAMEBUFFER, res_fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cur_c->tex, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gl_scale > 1 ? cur_c->hi : cur_c->tex, 0);
         glf_resolve(cur_c->ms, cur_c->ms_id, cur_c->ms_cnt, cur_z ? cur_z->ms : ms_scratch_z);
-        /* (and the samples made the resolved image's again: the next
-           flush's replay starts from the pixel as the RDP keeps it) */
-        glf_ms_upload(cur_c->tex, cur_c->ms, cur_c->ms_id, cur_c->ms_cnt, 0);
+        last_hi = cur_c;
+        if (gl_scale > 1) {
+            /* (scaled: the image the readers read its reduction) */
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, rd_fbo);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cur_c->tex, 0);
+            glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, 0, 0, TW, TH, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        } else
+            /* (and the samples made the resolved image's again: the next
+               flush's replay starts from the pixel as the RDP keeps it) */
+            glf_ms_upload(cur_c->tex, cur_c->ms, cur_c->ms_id, cur_c->ms_cnt, 0);
         cur_c->ms_newer = 0;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -398,14 +419,24 @@ static Img *img_use(uint8_t *img, int z, const Img *keep) {
                 glGenTextures(1, &m->ms);
                 glGenTextures(1, &m->ms_id);
                 glGenTextures(1, &m->ms_cnt);
+                if (gl_scale > 1 && !z) {
+                    glGenTextures(1, &m->hi);
+                    glBindTexture(GL_TEXTURE_2D, m->hi);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, TW * gl_scale, TH * gl_scale, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                                 NULL);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                }
             }
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, z ? GL_DEPTH_COMPONENT32F : GL_RGBA8, TW,
-                                    TH, GL_TRUE);
+            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, z ? GL_DEPTH_COMPONENT32F : GL_RGBA8,
+                                    TW * gl_scale, TH * gl_scale, GL_TRUE);
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_id);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RGBA32UI, TW, TH, GL_TRUE);
+            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RGBA32UI, TW * gl_scale, TH * gl_scale,
+                                    GL_TRUE);
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_cnt);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RG16F, TW, TH, GL_TRUE);
+            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RG16F, TW * gl_scale, TH * gl_scale,
+                                    GL_TRUE);
             m->ms_newer = 0;
         }
     }
@@ -1705,7 +1736,43 @@ static void gl_sync(const uint8_t *p, size_t n) {
 }
 
 /* a retrace: an image not drawn to for IDLE_SYNC retraces into RDRAM */
+/* PORT_GL_HI_DUMP=N:FILE (scaled) writes the color image last resolved,
+   at its scale, as a PPM at retrace N (a debugging aid: what --scale
+   shows, headless) */
+
+static void hi_dump(void) {
+    static int init, at = -1;
+    static char path[1024];
+    if (!init) {
+        init = 1;
+        const char *e = getenv("PORT_GL_HI_DUMP");
+        if (!e || sscanf(e, "%d:%1023s", &at, path) != 2)
+            at = -1;
+    }
+    if (at < 0 || (int)host_vi_count != at || !last_hi || !last_hi->hi)
+        return;
+    int w = TW * gl_scale, h = TH * gl_scale;
+    uint8_t *px = malloc((size_t)w * (size_t)h * 4);
+    FILE *f = fopen(path, "wb");
+    if (px && f) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, last_hi->hi, 0);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        fprintf(f, "P6\n%d %d\n255\n", w, h);
+        for (int i = 0; i < w * h; i++)
+            fwrite(px + 4 * i, 1, 3, f);
+    }
+    if (f)
+        fclose(f);
+    free(px);
+}
+
 static void gl_retrace(void) {
+    hi_dump();
     for (int i = 0; i < NIMG; i++)
         if (imgs[i].addr && imgs[i].newer && host_vi_count - imgs[i].drawn_vi >= IDLE_SYNC)
             img_sync(&imgs[i]);
@@ -1857,14 +1924,24 @@ static void gl_init_images(void) {
         if (gl_samples < 2)
             gl_samples = 0;
         host_log("gl: %d samples a pixel\n", gl_samples ? gl_samples : 1);
-    }
+        /* (--scale: multisampled only) */
+        gl_scale = gl_samples ? host_gfx_scale : 1;
+        if (gl_scale > 1) {
+            glGenTextures(1, &hi_z);
+            glBindTexture(GL_TEXTURE_2D, hi_z);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, TW * gl_scale, TH * gl_scale, 0, GL_DEPTH_COMPONENT,
+                         GL_FLOAT, NULL);
+            host_log("gl: the images at %dx (%dx%d)\n", gl_scale, TW * gl_scale, TH * gl_scale);
+        }
+    } else if (host_gfx_scale > 1)
+        host_log("gl: --scale is the approximate path's (gl-fast): the exact one draws at 1x\n");
     if (gl_samples) {
         GLuint *t[4] = { &ms_scratch_c, &ms_scratch_z, &ms_scratch_id, &ms_scratch_cnt };
         static const GLenum f[4] = { GL_RGBA8, GL_DEPTH_COMPONENT32F, GL_RGBA32UI, GL_RG16F };
         for (int k = 0; k < 4; k++) {
             glGenTextures(1, t[k]);
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, *t[k]);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, f[k], TW, TH, GL_TRUE);
+            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, f[k], TW * gl_scale, TH * gl_scale, GL_TRUE);
         }
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_c, 0);
@@ -2305,7 +2382,14 @@ void gfx_gl_vi_present(int dw, int dh) {
     glViewport(0, 0, dw, dh);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
-    if (vi_pic_w && vi_pic_h) {
+    if (gl_scale > 1 && vi_img && vi_img->hi) {
+        /* (scaled: the image itself, without the VI's filters) */
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, vi_img->hi, 0);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    } else if (vi_pic_w && vi_pic_h) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, vi_pic_fbo);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         glBlitFramebuffer(0, 0, vi_pic_w, vi_pic_h, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_NEAREST);

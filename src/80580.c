@@ -314,10 +314,10 @@ extern SeqInfo *D_802AD230;
 extern SndBankFile *D_802AD21C;
 extern u16 **D_802AD658;
 extern ChlState D_802AD340[16];
-extern void *D_802AD220; /* ALCSPlayer */
+extern ALCSPlayer *D_802AD220;
 extern void *D_802AD224; /* the sequence */
-extern void *D_802AD228; /* ALCSeq */
-extern void *D_802AD64C; /* ALSndPlayer */
+extern ALCSeq *D_802AD228;
+extern ALSndPlayer *D_802AD64C;
 
 /* Stop voice i (inlined everywhere it's used). */
 #define VOICE_STOP(i)                                         \
@@ -400,9 +400,9 @@ u8 *D_802AD210; /* the heap's base */
 s32 D_802AD214;
 u8 D_802AD218;
 SndBankFile *D_802AD21C;
-void *D_802AD220; /* ALCSPlayer */
+ALCSPlayer *D_802AD220;
 void *D_802AD224; /* the sequence */
-void *D_802AD228; /* ALCSeq */
+ALCSeq *D_802AD228;
 SeqFile *D_802AD22C;
 SeqInfo *D_802AD230;
 s32 D_802AD234;
@@ -422,7 +422,7 @@ s16 D_802AD3C0;
 oscData *D_802AD3C4;
 oscData D_802AD3C8[32];
 SndBankFile *D_802AD648;
-void *D_802AD64C; /* ALSndPlayer */
+ALSndPlayer *D_802AD64C;
 SndTable *D_802AD650;
 Voice *D_802AD654;
 u16 **D_802AD658;
@@ -798,7 +798,7 @@ static s16 func_8026A164() {
     oscData *os;
     u32 n;
 
-    D_802AD220 = func_8026B72C(PORT_HOST(0x7C, port_sizeof_ALCSPlayer));
+    D_802AD220 = func_8026B72C(PORT_HOST(sizeof(ALCSPlayer), port_sizeof_ALCSPlayer));
     if (D_802AD220 == NULL) {
         return 1;
     }
@@ -862,7 +862,7 @@ static s16 func_8026A164() {
         D_802A1330 = 0;
         return 0;
     }
-    D_802AD228 = func_8026B72C(PORT_HOST(0xF8, port_sizeof_ALCSeq));
+    D_802AD228 = func_8026B72C(PORT_HOST(sizeof(ALCSeq), port_sizeof_ALCSeq));
     if (D_802AD228 == NULL) {
         return 1;
     }
@@ -919,7 +919,7 @@ static s16 func_80269AFC() {
 
     D_802AD658 = NULL;
     D_802A12BC = D_802A12B4 + D_802A12B8;
-    D_802AD64C = func_8026B72C(PORT_HOST(0x54, port_sizeof_ALSndPlayer));
+    D_802AD64C = func_8026B72C(PORT_HOST(sizeof(ALSndPlayer), port_sizeof_ALSndPlayer));
     if (D_802AD64C == NULL) {
         return 1;
     }
@@ -1271,10 +1271,10 @@ s16 *func_80269680(u32 arg0) {
 
     switch (arg0) {
     case 0:
-        sp4 = D_802AD220;
+        sp4 = (u8 *) D_802AD220;
         break;
     case 1:
-        sp4 = D_802AD64C;
+        sp4 = (u8 *) D_802AD64C;
         break;
     case 2:
         sp4 = (u8 *) D_802AD21C;

@@ -17,15 +17,15 @@ typedef struct {
     /* 0x20 */ s32 unk20;
     /* 0x24 */ s32 unk24;
     /* 0x28 */ UnkStructA *unk28;
-    /* 0x2C */ PORT_IP(s32) unk2C;
-    /* 0x30 */ PORT_IP(s32) unk30;
+    /* 0x2C */ UnkStructA *unk2C; /* the object it carries (8A7A0's slot's) */
+    /* 0x30 */ UnkStructA *unk30;
     /* 0x34 */ s32 unk34;
     /* 0x38 */ s32 unk38;
     /* 0x3C */ s32 unk3C;
-    /* 0x40 */ PORT_IP(s32) unk40;
+    /* 0x40 */ struct Ctl87 *unk40; /* its controller (ent.h) */
     /* 0x44 */ s32 unk44;
     /* 0x48 */ s32 unk48;
-    /* 0x4C */ PORT_IP(s32) unk4C;
+    /* 0x4C */ UnkStructA *unk4C;
     /* 0x50 */ s32 unk50;
     /* 0x54 */ s32 unk54;
     /* 0x58 */ f32 unk58;

@@ -1522,7 +1522,7 @@ D_802A14B4 and module 0x27's table, which only 8A7A0 uses; 8A7A0:
 D_802AFCF4/D_802AFCF8 inside the slots written as offsets from
 D_802AFCE8 (postsplit only defines interior names the asm uses),
 D_802AFCE8 a byte array as before (a `Slot30[5]` changed
-func_80270770's registers) and the nodes a `Node3C[2]`; 9CAB0: .data
+func_80270770's registers) and the nodes a `Node3C[2]` (now `Ctl87[2]`); 9CAB0: .data
 and .rodata, its .bss outside main_code; 949A0: all three, .data module
 0x28's table and .bss all that it and 93850 use (93850 has neither: the
 table is 949A0's functions, and 949A0 their main user); 97610: .data

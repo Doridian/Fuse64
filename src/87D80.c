@@ -201,11 +201,9 @@ void func_8026F8B0(void);
 void func_8026FC08(s32 arg0);
 void func_8026FF64(s32 arg0);
 void func_8026FF94(s32 arg0);
-PORT_IP(s32) func_80270714(s16 arg0);
 PORT_RET(void, s32) func_80270770(s16 arg0, s16 arg1);
 
 /* 8A7A0's (its module's table only here) */
-PORT_RET(void, PORT_IP(s32)) func_80274F8C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4);
 void func_80277AF8(s16 arg0, s16 arg1);
 void func_80277484();
 void func_802775D8(f32 *arg0);

@@ -6,16 +6,11 @@
 #include "common.h"
 #include "player.h"
 
-typedef struct Node87 {
-    /* 0x00 */ struct Node87 *next;
-    /* 0x04 */ s32 unk4;
-} Node87;
-
 typedef struct {
     /* 0x00 */ s16 unk0;
     /* 0x02 */ u8 pad2[6];
     /* 0x08 */ s32 unk8;
-    /* 0x0C */ PORT_IP(s32) unkC; /* an object */
+    /* 0x0C */ UnkStructA *unkC; /* the object the player carries */
     /* 0x10 */ s16 unk10;
     /* 0x12 */ u8 pad12[0x1C - 0x12];
     /* 0x1C */ f32 unk1C;
@@ -25,6 +20,7 @@ typedef struct {
     /* 0x2C */ f32 unk2C;
 } Slot30; /* size 0x30 */
 
+/* a controller, in the list D_802AFDE0 (8A7A0): an object being moved */
 typedef struct Ctl87 {
     /* 0x00 */ struct Ctl87 *next;
     /* 0x04 */ UnkStructA *obj;
@@ -49,7 +45,7 @@ typedef struct Ctl87 {
 typedef struct Rec926 {
     /* 0x00 */ s16 unk0;
     /* 0x02 */ u8 pad2[6];
-    /* 0x08 */ PORT_IP(s32) *unk8; /* the caller's slot that holds this record */
+    /* 0x08 */ struct Rec926 **unk8; /* the caller's slot that holds this record */
     /* 0x0C */ s16 unkC;
     /* 0x0E */ u16 unkE;
     /* 0x10 */ s16 unk10;
@@ -85,10 +81,10 @@ typedef struct Ent88 {
     /* 0x18 */ struct Ent88 *prev;
     /* 0x1C */ UnkStructA *obj;
     /* 0x20 */ UnkStructA_40 *xf;
-    /* 0x24 */ void *unk24[3];
+    /* 0x24 */ Rec926 *unk24[3];
     /* 0x30 */ UnkStructA *unk30;
     /* 0x34 */ UnkStructA *unk34;
-    /* 0x38 */ void *unk38;
+    /* 0x38 */ Ctl87 *unk38; /* its controller (func_802700EC's) */
     /* 0x3C */ s16 unk3C;
     /* 0x3E */ u8 pad3E[2];
     /* 0x40 */ f32 x;

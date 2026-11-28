@@ -115,24 +115,24 @@ UnkSkel *func_8022AF1C(UnkModel *arg0) {
                     D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk0 = *D_802A54C0++;
                     D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk8 = *D_802A54C0++;
                     D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk4 = *D_802A54C0++;
-                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk8 * 4);
-                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk10 = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk8 * 4);
+                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.keys.unkC = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk8 * 4);
+                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.keys.unk10 = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk8 * 4);
                     for (D_802A54B8 = 0; D_802A54B8 < D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk8; D_802A54B8++) {
-                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC[D_802A54B8] = *D_802A54C0++;
-                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk10[D_802A54B8] = *D_802A54C0++;
+                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.keys.unkC[D_802A54B8] = *D_802A54C0++;
+                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.keys.unk10[D_802A54B8] = *D_802A54C0++;
                     }
                 } else if (*D_802A54C0 == 0x30) {
                     D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk0 = *D_802A54C0++;
                     D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk4 = *D_802A54C0++;
                     D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk8 = *D_802A54C0++;
-                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk14 = *D_802A54C0++;
-                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC = (s32 *)*D_802A54C0++;
-                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk10 = (s32 *)0x31;
-                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk18 = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk14 * 4);
-                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk1C = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk14 * 4);
-                    for (D_802A54B8 = 0; D_802A54B8 < D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk14; D_802A54B8++) {
-                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk18[D_802A54B8] = *D_802A54C0++;
-                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unk1C[D_802A54B8] = *(f32 *)D_802A54C0++;
+                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unk4 = *D_802A54C0++;
+                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unkC = *D_802A54C0++;
+                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unk0 = 0x31;
+                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unk8 = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unk4 * 4);
+                    D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unkC = malloc(D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unk4 * 4);
+                    for (D_802A54B8 = 0; D_802A54B8 < D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unk4; D_802A54B8++) {
+                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unk8[D_802A54B8] = *D_802A54C0++;
+                        D_802A54BC->unk30[D_802A54B0].unk4[D_802A54B4].unkC.curve.unk10.unkC[D_802A54B8] = *(f32 *)D_802A54C0++;
                     }
                 }
             }
@@ -273,12 +273,12 @@ void func_8022A970(UnkChan *arg0, s32 arg1) {
     for (i = 0; i < arg1; i++) {
         if (arg0[i].unk0 == 0x2F) {
             if (arg0[i].unk8 != 0) {
-                free(arg0[i].unkC);
-                free(arg0[i].unk10);
+                free(arg0[i].unkC.keys.unkC);
+                free(arg0[i].unkC.keys.unk10);
             }
-        } else if (arg0[i].unk0 == 0x30 && arg0[i].unk14 != 0) {
-            free(arg0[i].unk18);
-            free(arg0[i].unk1C);
+        } else if (arg0[i].unk0 == 0x30 && arg0[i].unkC.curve.unk10.unk4 != 0) {
+            free(arg0[i].unkC.curve.unk10.unk8);
+            free(arg0[i].unkC.curve.unk10.unkC);
         }
     }
     free(arg0);

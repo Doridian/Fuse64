@@ -30,7 +30,7 @@ typedef struct {
     /* 0x3C */ void *unk3C;
     /* 0x40 */ void *unk40;
     /* 0x44 */ u32 unk44;
-    /* 0x48 */ void *unk48;
+    /* 0x48 */ u64 *unk48; /* the yield buffer */
     /* 0x4C */ u32 unk4C;
     /* 0x50 */ OSMesgQueue *unk50;
     /* 0x54 */ void *unk54;
@@ -72,9 +72,9 @@ u8 D_8029F604[4] = { 0 };
    0x10000 bytes); the rest is filled in per frame */
 UnkStruct_8029F608 D_8029F608[2] = {
     { NULL, 0, 0x63, NULL, 1, 0, NULL, 0, NULL, 0x1000, NULL, 0x800, D_8019A8D0, 0x800, NULL, NULL,
-      NULL, 0, (u8 *) D_801E56C0 + 0x10000, 0xC00, NULL },
+      NULL, 0, D_801E56C0 + 0x2000, 0xC00, NULL },
     { NULL, 0, 0x63, NULL, 1, 0, NULL, 0, NULL, 0x1000, NULL, 0x800, D_8019A8D0, 0x800, NULL, NULL,
-      NULL, 0, (u8 *) D_801E56C0 + 0x10000, 0xC00, NULL },
+      NULL, 0, D_801E56C0 + 0x2000, 0xC00, NULL },
 };
 /* the RSP's state: geometry mode, texture off, clip ratio 2 */
 Gfx_80225840 D_8029F6D8[] = {

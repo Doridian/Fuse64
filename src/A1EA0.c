@@ -46,9 +46,9 @@ UnkStruct_802B0260 *func_80287DC0(s32 arg0);
 
 #define LOAD_80285A7C(a_, i_) \
     { \
-        void *f; \
+        UnkStruct_80225CC0 *f; \
         f = func_80226604(0xDD, 1); \
-        func_80225CCC((void *) f, D_800BA8E8[(i_)].unk0 * 20, 0); \
+        func_80225CCC(f, D_800BA8E8[(i_)].unk0 * 20, 0); \
         func_8022616C(D_800BB488, 1, 20, f); \
         func_80226368(f); \
         (a_)->unk1F = D_800BB488[0]; \

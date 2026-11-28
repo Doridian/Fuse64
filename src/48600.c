@@ -139,8 +139,11 @@
 #include "m2c.h"
 #include "grid.h"
 
-/* A test cylinder in func_8022E884's cases 12 and 20 (centre, radius,
- * height). */
+/* A ball or upright cylinder (centre, radius, height): func_8022E884's
+ * shapes D_802A5708, D_802A5720 and D_802A59D0 (func_8022E26C's), and
+ * the test cylinders of its cases 12 and 20. In the tests of one against
+ * an eight-float shape b, `b[4] + b[i]` is written in that order: with
+ * the ball a struct, uopt orders that sum's operands the other way. */
 typedef struct {
     f32 x;
     f32 y;
@@ -194,8 +197,8 @@ UnkStructA D_802A5678;
 UnkStructA *D_802A56F8;
 s32 D_802A56FC;
 s32 D_802A5700;
-f32 D_802A5708[5];
-f32 D_802A5720[5];
+Ball D_802A5708;
+Ball D_802A5720;
 f32 D_802A5738[8];
 f32 D_802A5760[8];
 f32 D_802A5780[3];
@@ -214,20 +217,20 @@ void func_8022DB00(void);
 void func_8022DE00(void);
 void func_8022DE6C(void);
 f32 func_8022DF68(f32 *arg0, f32 *arg1);
-static s32 func_8022DFBC(f32 *arg0, f32 *arg1);
+static s32 func_8022DFBC(Ball *arg0, f32 *arg1);
 static s32 func_8022E0A4(f32 *arg0);
 static s32 func_8022E170(f32 *a, f32 *b);
 static s32 func_8022E264(f32 *p);
-static s32 func_8022E328(f32 *a, f32 *b);
-static s32 func_8022E874(f32 *p, f32 *r);
+static s32 func_8022E328(Ball *a, f32 *b);
+static s32 func_8022E874(f32 *p, Ball *r);
 static s32 func_8022E87C(void);
 static void func_8022E0AC(UnkStructA *arg0, f32 *arg1);
-static s32 func_8022E178(f32 *arg0, f32 *arg1);
-static void func_8022E26C(UnkStructA *arg0, f32 *arg1);
+static s32 func_8022E178(Ball *arg0, f32 *arg1);
+static void func_8022E26C(UnkStructA *arg0, Ball *arg1);
 f32 func_8022E330(f32 *arg0, f32 *arg1);
 void func_8022E364(f32 *arg0, f32 *arg1, f32 *arg2);
 void func_8022E3D4(f32 m[4][4], f32 *v);
-static s32 func_8022E4DC(f32 *arg0, f32 *arg1);
+static s32 func_8022E4DC(Ball *arg0, f32 *arg1);
 s32 func_8022E884(UnkStructA *arg0, UnkStructA *arg1);
 static s32 func_8022F3F8(s32 arg0, UnkStructA *arg1, UnkStructA *arg2, s32 arg3);
 UnkStructA *func_8022F4AC(UnkStructA *arg0, s32 arg1, UnkStructA *arg2);
@@ -360,7 +363,7 @@ void func_802334CC(void) {
 
 /* func_8022E884's fifth shape; this and the three functions after it are
  * here for their cfe numbers (the header's .bss). */
-static f32 D_802A59D0[5];
+static Ball D_802A59D0;
 
 static s32 func_8022E264(f32 *p) {
     static Ball D_802A59E8;
@@ -373,7 +376,7 @@ static s32 func_8022E264(f32 *p) {
     D_802A59E8.r = p[3];
     step = p[3] * 2;
     for (t = 0.0f; t < p[4];) {
-        if (func_8022E178((f32 *) &D_802A59E8, D_802A5760) != 0) {
+        if (func_8022E178(&D_802A59E8, D_802A5760) != 0) {
             return 1;
         }
         t += step;
@@ -397,7 +400,7 @@ static s32 func_8022E0A4(f32 *p) {
     D_802A5A00.r = p[3];
     step = p[3] * 2;
     for (t = 0.0f; t < p[4];) {
-        if (func_8022DFBC((f32 *) &D_802A5A00, D_802A5760) != 0) {
+        if (func_8022DFBC(&D_802A5A00, D_802A5760) != 0) {
             return 1;
         }
         t += step;
@@ -1834,24 +1837,24 @@ static void func_8022E0AC(UnkStructA *arg0, f32 *arg1) {
     arg1[4] = arg0->unk40->unk2C * (*arg0).unk38;
 }
 
-static s32 func_8022DFBC(f32 *a, f32 *b) {
+static s32 func_8022DFBC(Ball *a, f32 *b) {
     s32 r;
     f32 d;
 
-    if (a[2] <= b[2]) {
-        if (a[2] + a[3] <= b[2]) {
+    if (a->z <= b[2]) {
+        if (a->z + a->r <= b[2]) {
             return 0;
         }
-    } else if (b[2] + b[4] <= a[2] - a[3]) {
+    } else if (b[4] + b[2] <= a->z - a->r) {
         return 0;
     }
-    D_802A5780[0] = a[0];
-    D_802A5780[1] = a[1];
+    D_802A5780[0] = a->x;
+    D_802A5780[1] = a->y;
     D_802A5780[2] = 0.0f;
     D_802A5790[0] = b[0];
     D_802A5790[1] = b[1];
     D_802A5790[2] = 0.0f;
-    if (a[3] + b[3] <= func_8022DF68(D_802A5780, D_802A5790)) {
+    if (a->r + b[3] <= func_8022DF68(D_802A5780, D_802A5790)) {
         return 0;
     }
     return 1;
@@ -1894,13 +1897,13 @@ static s32 func_8022E87C(void) {
     s32 dy;
     s32 dz;
 
-    r = D_802A5720[3] + D_802A5708[3];
+    r = D_802A5708.r + D_802A5720.r;
     r *= r;
-    dx = D_802A5708[0] - D_802A5720[0];
+    dx = D_802A5708.x - D_802A5720.x;
     dx *= dx;
-    dy = D_802A5708[1] - D_802A5720[1];
+    dy = D_802A5708.y - D_802A5720.y;
     dy *= dy;
-    dz = D_802A5708[2] - D_802A5720[2];
+    dz = D_802A5708.z - D_802A5720.z;
     dz *= dz;
     if (dx + dz + dy >= r) {
         return 0;
@@ -1908,7 +1911,7 @@ static s32 func_8022E87C(void) {
     return 1;
 }
 
-static s32 func_8022E874(f32 *p, f32 *r) {
+static s32 func_8022E874(f32 *p, Ball *r) {
     f32 n;
     f32 y;
 
@@ -1917,25 +1920,25 @@ static s32 func_8022E874(f32 *p, f32 *r) {
     }
     n = p[4] / (p[3] * 2);
     y = p[3];
-    r[3] = p[3];
+    r->r = p[3];
     while (n > 0.0f) {
         guMtxIdentF((f32 (*)[4]) D_802A57C0);
         func_8029C8D0((f32 (*)[4]) D_802A57C0, p[5], p[6], p[7]);
         func_8029CA80((f32 (*)[4]) D_802A57C0, 0.0f, y, 0.0f);
-        r[0] = r[1] = r[2] = 0.0f;
-        func_8022E3D4((f32 (*)[4]) D_802A57C0, r);
-        r[0] += p[0];
-        r[1] += p[1];
-        r[2] += p[2];
+        r->x = r->y = r->z = 0.0f;
+        func_8022E3D4((f32 (*)[4]) D_802A57C0, &r->x);
+        r->x += p[0];
+        r->y += p[1];
+        r->z += p[2];
         if (func_8022E4DC(r, D_802A5760) == 1) {
             return 1;
         }
         if (n - 1.0f >= 1.0f) {
             n -= 1.0f;
-            y += r[3] + r[3];
+            y += r->r + r->r;
         } else {
             n -= 1.0f;
-            y += (r[3] + r[3]) * n;
+            y += (r->r + r->r) * n;
         }
     }
     return 0;
@@ -1980,21 +1983,21 @@ static void func_8023017C(s32 arg0, f32 *arg1, UnkStructA *arg2, s32 arg3) {
     }
 }
 
-static s32 func_8022E328(f32 *a, f32 *b) {
-    if (a[1] <= b[1]) {
-        if (a[1] + a[3] <= b[1]) {
+static s32 func_8022E328(Ball *a, f32 *b) {
+    if (a->y <= b[1]) {
+        if (a->y + a->r <= b[1]) {
             return 0;
         }
-    } else if (b[1] + b[4] <= a[1] - a[3]) {
+    } else if (b[4] + b[1] <= a->y - a->r) {
         return 0;
     }
-    D_802A5780[0] = a[0];
+    D_802A5780[0] = a->x;
     D_802A5780[1] = 0.0f;
-    D_802A5780[2] = a[2];
+    D_802A5780[2] = a->z;
     D_802A5790[0] = b[0];
     D_802A5790[1] = 0.0f;
     D_802A5790[2] = b[2];
-    if (a[3] + b[3] <= func_8022DF68(D_802A5780, D_802A5790)) {
+    if (a->r + b[3] <= func_8022DF68(D_802A5780, D_802A5790)) {
         return 0;
     }
     return 1;
@@ -2077,7 +2080,7 @@ void func_8022E3D4(f32 m[4][4], f32 *v) {
     D_802A5954 = tz;
 }
 
-static s32 func_8022E4DC(f32 *a, f32 *b) {
+static s32 func_8022E4DC(Ball *a, f32 *b) {
     static Vec3f p;
     static Vec3f q;
     static Vec3f ap;
@@ -2087,12 +2090,12 @@ static s32 func_8022E4DC(f32 *a, f32 *b) {
     static Vec3f n;
     f32 d;
 
-    if (b[4] + a[3] + b[3] < func_8022DF68(a, b)) {
+    if (b[4] + a->r + b[3] < func_8022DF68(&a->x, b)) {
         return 0;
     }
     guMtxIdentF((f32 (*)[4]) D_802A57C0);
     func_8029C8D0((f32 (*)[4]) D_802A57C0, b[5], b[6], b[7]);
-    func_8029CA80((f32 (*)[4]) D_802A57C0, 0.0f, a[3] + b[4], 0.0f);
+    func_8029CA80((f32 (*)[4]) D_802A57C0, 0.0f, a->r + b[4], 0.0f);
     p.x = 0.0f;
     p.y = 0.0f;
     p.z = 0.0f;
@@ -2102,7 +2105,7 @@ static s32 func_8022E4DC(f32 *a, f32 *b) {
     p.z += b[2];
     guMtxIdentF((f32 (*)[4]) D_802A57C0);
     func_8029C8D0((f32 (*)[4]) D_802A57C0, b[5], b[6], b[7]);
-    func_8029CA80((f32 (*)[4]) D_802A57C0, 0.0f, a[3] * -1.0f, 0.0f);
+    func_8029CA80((f32 (*)[4]) D_802A57C0, 0.0f, a->r * -1.0f, 0.0f);
     q.x = 0.0f;
     q.y = 0.0f;
     q.z = 0.0f;
@@ -2110,21 +2113,21 @@ static s32 func_8022E4DC(f32 *a, f32 *b) {
     q.x += b[0];
     q.y += b[1];
     q.z += b[2];
-    ap.x = a[0] - p.x;
-    ap.y = a[1] - p.y;
-    ap.z = a[2] - p.z;
+    ap.x = a->x - p.x;
+    ap.y = a->y - p.y;
+    ap.z = a->z - p.z;
     qp.x = q.x - p.x;
     qp.y = q.y - p.y;
     qp.z = q.z - p.z;
     pq.x = p.x - q.x;
     pq.y = p.y - q.y;
     pq.z = p.z - q.z;
-    aq.x = a[0] - q.x;
-    aq.y = a[1] - q.y;
-    aq.z = a[2] - q.z;
+    aq.x = a->x - q.x;
+    aq.y = a->y - q.y;
+    aq.z = a->z - q.z;
     func_8022E364(&ap.x, &qp.x, &n.x);
     d = sqrtf(n.x * n.x + n.y * n.y + n.z * n.z);
-    if (b[3] + a[3] <= d / sqrtf(qp.x * qp.x + qp.y * qp.y + qp.z * qp.z)) {
+    if (b[3] + a->r <= d / sqrtf(qp.x * qp.x + qp.y * qp.y + qp.z * qp.z)) {
         return 0;
     }
     if (func_8022E330(&pq.x, &ap.x) > 0 || func_8022E330(&qp.x, &aq.x) > 0) {
@@ -2137,7 +2140,7 @@ f32 func_8022E330(f32 *a, f32 *b) {
     return a[2] * b[2] + (a[1] * b[1] + b[0] * a[0]);
 }
 
-static void func_8022E26C(UnkStructA *arg0, f32 *arg1) {
+static void func_8022E26C(UnkStructA *arg0, Ball *arg1) {
     f32 h;
     f32 r;
 
@@ -2153,27 +2156,27 @@ static void func_8022E26C(UnkStructA *arg0, f32 *arg1) {
         }
         h = arg0->unk40->unk2C;
     }
-    arg1[0] = arg0->unk40->unk10;
-    arg1[1] = arg0->unk40->unk14 + arg0->unk38 * h;
-    arg1[2] = arg0->unk40->unk18;
-    arg1[3] = arg0->unk34 * r;
+    arg1->x = arg0->unk40->unk10;
+    arg1->y = arg0->unk40->unk14 + arg0->unk38 * h;
+    arg1->z = arg0->unk40->unk18;
+    arg1->r = arg0->unk34 * r;
 }
 
-static s32 func_8022E178(f32 *a, f32 *b) {
-    if (a[0] <= b[0]) {
-        if (a[0] + a[3] <= b[0]) {
+static s32 func_8022E178(Ball *a, f32 *b) {
+    if (a->x <= b[0]) {
+        if (a->x + a->r <= b[0]) {
             return 0;
         }
-    } else if (b[0] + b[4] <= a[0] - a[3]) {
+    } else if (b[4] + b[0] <= a->x - a->r) {
         return 0;
     }
     D_802A5780[0] = 0.0f;
-    D_802A5780[1] = a[1];
-    D_802A5780[2] = a[2];
+    D_802A5780[1] = a->y;
+    D_802A5780[2] = a->z;
     D_802A5790[0] = 0.0f;
     D_802A5790[1] = b[1];
     D_802A5790[2] = b[2];
-    if (a[3] + b[3] <= func_8022DF68(D_802A5780, D_802A5790)) {
+    if (a->r + b[3] <= func_8022DF68(D_802A5780, D_802A5790)) {
         return 0;
     }
     return 1;
@@ -2194,78 +2197,78 @@ s32 func_8022E884(UnkStructA *arg0, UnkStructA *arg1) {
     sb = arg1->unk30 & ~0x20;
     switch (sa | sb) {
     case 1:
-        func_8022E26C(arg0, D_802A5708);
-        func_8022E26C(arg1, D_802A5720);
+        func_8022E26C(arg0, &D_802A5708);
+        func_8022E26C(arg1, &D_802A5720);
         hit = func_8022E87C();
         break;
     case 2:
         func_8022E0AC(arg0, D_802A5738);
         func_8022E0AC(arg1, D_802A5760);
-        hit = func_8022E874(D_802A5738, D_802A59D0);
+        hit = func_8022E874(D_802A5738, &D_802A59D0);
         break;
     case 3:
             switch (sa) {
             case 1:
-                func_8022E26C(arg0, D_802A5708);
+                func_8022E26C(arg0, &D_802A5708);
                 func_8022E0AC(arg1, D_802A5738);
                 break;
             case 2:
                 func_8022E0AC(arg0, D_802A5738);
-                func_8022E26C(arg1, D_802A5708);
+                func_8022E26C(arg1, &D_802A5708);
                 break;
             default:
                 for (;;) {
                 }
             }
-        hit = func_8022E4DC(D_802A5708, D_802A5738);
+        hit = func_8022E4DC(&D_802A5708, D_802A5738);
         break;
     case 9:
             switch (sa) {
             case 1:
-                func_8022E26C(arg0, D_802A5708);
+                func_8022E26C(arg0, &D_802A5708);
                 func_8022E0AC(arg1, D_802A5738);
                 break;
             case 8:
                 func_8022E0AC(arg0, D_802A5738);
-                func_8022E26C(arg1, D_802A5708);
+                func_8022E26C(arg1, &D_802A5708);
                 break;
             default:
                 for (;;) {
                 }
             }
-        hit = func_8022E178(D_802A5708, D_802A5738);
+        hit = func_8022E178(&D_802A5708, D_802A5738);
         break;
     case 5:
             switch (sa) {
             case 1:
-                func_8022E26C(arg0, D_802A5708);
+                func_8022E26C(arg0, &D_802A5708);
                 func_8022E0AC(arg1, D_802A5738);
                 break;
             case 4:
                 func_8022E0AC(arg0, D_802A5738);
-                func_8022E26C(arg1, D_802A5708);
+                func_8022E26C(arg1, &D_802A5708);
                 break;
             default:
                 for (;;) {
                 }
             }
-        hit = func_8022E328(D_802A5708, D_802A5738);
+        hit = func_8022E328(&D_802A5708, D_802A5738);
         break;
     case 17:
             switch (sa) {
             case 1:
-                func_8022E26C(arg0, D_802A5708);
+                func_8022E26C(arg0, &D_802A5708);
                 func_8022E0AC(arg1, D_802A5738);
                 break;
             case 16:
                 func_8022E0AC(arg0, D_802A5738);
-                func_8022E26C(arg1, D_802A5708);
+                func_8022E26C(arg1, &D_802A5708);
                 break;
             default:
                 for (;;) {
                 }
             }
-        hit = func_8022DFBC(D_802A5708, D_802A5738);
+        hit = func_8022DFBC(&D_802A5708, D_802A5738);
         break;
     case 12:
         func_8022E0AC(arg0, D_802A5738);

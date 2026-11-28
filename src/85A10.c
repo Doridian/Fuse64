@@ -115,24 +115,6 @@ typedef struct {
     /* 0x238 */ u8 g[PORT_HOST(0x50, PORT_SIZEOF_ALGLOBALS)];
 } UnkStruct_802AD6A0; /* size 0x288 */
 
-/* libaudio.h's ALHeap */
-typedef struct {
-    /* 0x00 */ u8 *base;
-    /* 0x04 */ u8 *cur;
-    /* 0x08 */ s32 len;
-} UnkStruct_802AF928;
-
-/* os.h's OSIoMesg */
-typedef struct {
-#ifdef TARGET_PC
-    /* (the host's: where pointers are 8 bytes it is bigger) */
-    void *align;
-    u8 unk0[PORT_SIZEOF_OSIOMESG - sizeof(void *)];
-#else
-    /* 0x00 */ u8 unk0[0x18];
-#endif
-} UnkStruct_802AF960;
-
 void *func_80297D48(void *);
 void func_80297D80(void *, void *, s32);
 s32 func_80297D90(void *, void *, s32);
@@ -149,7 +131,7 @@ void func_80298028(void *, s32, s32, u32, void *, s32, void *);
 s32 func_802983B0(void);
 void func_802983B8(void *);
 void func_802983C0(void *, void *);
-void *func_802983D8(void *, s32, UnkStruct_802AF928 *, s32, s32);
+void *func_802983D8(void *, s32, ALHeap *, s32, s32);
 void func_80298490(void *, void *);
 void func_80298498(void *);
 UnkStruct_802AD6A0_0 *func_802984A0(UnkStruct_802AD6A0_0 *, s32 *, void *, s32);
@@ -165,7 +147,7 @@ OSMesgQueue *D_802AD690;
 u8 D_802AD698[PORT_HOST(0x8, 2 * sizeof(void *))] PORT_ONLY(__attribute__((aligned(8)))); /* (sched.h's OSScClient) */
 UnkStruct_802AD6A0 D_802AD6A0;
 u64 D_802AD928[0x2000 / 8];
-UnkStruct_802AF928 *D_802AF928;
+ALHeap *D_802AF928;
 UnkStruct_802AF930 D_802AF930;
 u32 D_802AF938;
 u32 D_802AF93C;
@@ -177,7 +159,7 @@ s32 D_802AF950;
 u32 D_802AF954;
 u32 D_802AF958;
 u32 D_802AF95C;
-UnkStruct_802AF960 D_802AF960[0x18];
+OSIoMesg D_802AF960[0x18];
 UnkStruct_802AD868 D_802AFBA0;
 void *D_802AFBB8[0x18];
 

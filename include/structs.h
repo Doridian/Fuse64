@@ -401,10 +401,4 @@ typedef struct {
     /* 0x124 */ s32 unk124;
 } UnkStruct_800BCFE8; /* size 0x128 */
 
-#ifdef TARGET_PC
-/* the game's objects as the port lays them out where another file's C
-   reaches them by offset (port/include/port_types.h) */
-#include "port_types.h"
-#endif
-
 #endif

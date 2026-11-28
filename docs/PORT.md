@@ -2223,6 +2223,21 @@ with the N64, frame 1,033; its reports are the same loader's), and each
 run stops where it does on i386: the 36 census entries that aren't the
 same to their end are the 23 credits' shots and the 13 where both stop.
 
+Then (us, 2026-11-28, after "Their C types", check builds of seeds 2
+and 3): the room monkey (`monkey`, 257 targets, the emulator's digests
+reused). One finding, fixed under `TARGET_PC`:
+
+- **The layers' tail** (40:18@m1, Red Mountain, seed 2): `D_800B15D8` is
+  six layers now (0x4938 bytes; it had been its room, 0x4948, up to
+  `D_800B5F20`), and a slot of a cell past the last layer's lands in the
+  16 bytes after them, which no variable has on the N64 (W 2 and R 2 at
+  +0, R 2 at +4: func_8026D620 writes one, func_8026D7D8 reads it back).
+  87D80.c's `port_cell_slot` gives those slots a place of their own,
+  `port_layers_tail` (0 at boot, as the N64's work area), and the layers'
+  own slots as before; port_cell_past's writes from 0x4948 on are as
+  they were, and a read there (no stage makes one) is 0. 40:18@m1 is the
+  same as the emulator, as before.
+
 eu and jp (2026-11-27, x86-64 check builds of seed 1, built with
 `PORT_ROM_FREE=OFF` from a tree before 6ff4eeb6, the scattered copy
 after the ROM's fill): the census and `extra` report nothing but

@@ -629,7 +629,7 @@ OFFSET_BASELINE = 440
 
 
 def offset_counts():
-    """{file: byte-offset macro uses} (their #define lines aside)"""
+    """{file: byte-offset macro uses} (their #define and comment lines aside)"""
     out = {}
     for top in ("src", "include"):
         for d, _, fs in os.walk(os.path.join(ROOT, top)):
@@ -641,7 +641,7 @@ def offset_counts():
                     continue
                 n = 0
                 for line in open(os.path.join(d, f), errors="replace"):
-                    if line.lstrip().startswith("#define"):
+                    if line.lstrip().startswith(("#define", "*", "/*", "//")):
                         continue
                     n += len(OFFSET_RE.findall(line))
                 if n:

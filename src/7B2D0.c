@@ -15,13 +15,13 @@
  * - each vertex's fields in offset order (ob[0..2], flag, tc[0], tc[1],
  *   cn[0..3]), one statement per line (7C4D0's order is different);
  * - the outer loop steps y += th before j++;
- * - the entry pointer is e = base->entries; e += idx; (the original
+ * - the entry pointer is e = base->unkC; e += idx; (the original
  *   steps $v1 in place for e++), and width, height are read before
  *   offset;
  * - the clamps use width - 1 / height - 1 (7C4D0 has - 2).
  */
 #include "common.h"
-#include "tex.h"
+#include "model.h"
 #define F3DEX_GBI
 #define _SHIFTL(v, s, w) ((unsigned int) (((unsigned int)(v) & ((0x01 << (w)) - 1)) << (s)))
 #define _SHIFTR(v, s, w) ((unsigned int)(((unsigned int)(v) >> (s)) & ((0x01 << (w)) - 1)))
@@ -220,9 +220,9 @@ static void func_80260AD0(Gfx **gfxp, Vtx *vtx, s32 mode, u8 *img, u32 width, u3
     *gfxp = gfx;
 }
 
-void func_80260AD8(Gfx **gdl, Vtx *vtx, TexFile *base, s32 idx, u8 flip) {
+void func_80260AD8(Gfx **gdl, Vtx *vtx, UnkModel *base, s32 idx, u8 flip) {
     Gfx *gfx;
-    TexEntry *e;
+    UnkChunk *e;
     s32 offset;
     u32 width;
     u32 height;
@@ -230,28 +230,28 @@ void func_80260AD8(Gfx **gdl, Vtx *vtx, TexFile *base, s32 idx, u8 flip) {
     s32 dummy2;
     s32 mode;
 
-    e = base->entries;
+    e = base->unkC;
     e += idx;
     gfx = *gdl;
-    width = e->width;
-    height = e->height;
-    offset = e->offset;
-    switch (e->type) {
+    width = e->unk4.pic.width;
+    height = e->unk4.pic.height;
+    offset = e->unk8;
+    switch (e->unk0) {
         case 0x12:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return;
             }
-            pal = (u8 *) base + e->offset;
+            pal = (u8 *) base + e->unk8;
             gDPLoadTLUT_pal16(gfx++, 0, pal);
             mode = 0;
             break;
         case 0x15:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return;
             }
-            pal = (u8 *) base + e->offset;
+            pal = (u8 *) base + e->unk8;
             gDPLoadTLUT_pal256(gfx++, pal);
             mode = 1;
             break;

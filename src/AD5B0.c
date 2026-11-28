@@ -61,25 +61,25 @@ static u8 func_80293378(u8 **pp, s32 *out);
 static void func_80293314(u8 bits, s32 base);
 static void func_802932B0(u8 bits, s32 base);
 static void func_8029324C(u8 bits, s32 base);
-static s32 func_80292E90(u8 addr, u8 *buf, u8 n);
+static s32 func_80292E90(u8 addr, void *buf, u8 n);
 static s32 func_80294DB8(void);
 static s32 func_80292E88(u8 addr, u8 n);
 static s32 func_80292DB0(u8 *a, u8 *b, u8 n);
-static s32 func_80292E80(u8 addr, u8 *buf, u8 n);
-static s32 func_80292DB8(u8 addr, u8 *buf, u8 n);
+static s32 func_80292E80(u8 addr, void *buf, u8 n);
+static s32 func_80292DB8(u8 addr, void *buf, u8 n);
 
 PORT_FIXED UnkStruct_80063000 D_80063000; /* the save: its header, three slots */
 PORT_FIXED UnkStruct_80063000 D_800631B8; /* the save read back, to compare */
 extern s32 D_80063004;
 extern UnkStruct_802A5330 D_802AC3E0;
 
-#define SLOT(i) ((u8 *) &D_80063000.unk8[i])
+#define SLOT(i) (&D_80063000.unk8[i])
 
 s32 func_80294D34(u8 *hdr);
 s32 func_80294CA0(s32 i);
-void func_8029414C(u8 *buf);
-s32 func_802934E8(u8 *buf);
-void func_802930F8(u8 *buf, s32 kind);
+void func_8029414C(SaveSlot96540 *slot);
+s32 func_802934E8(SaveSlot96540 *slot);
+void func_802930F8(SaveSlot96540 *slot, s32 kind);
 s32 func_802952CC(u8 *buf);
 s32 func_8029522C(s32 slot, u8 *buf);
 PORT_IP(s32) func_80294A48(s32 slot, u32 kind);
@@ -187,7 +187,7 @@ s32 func_80294E54(void) {
         func_80294DC0();
         return -1;
     }
-    if (func_80292DB8(0, (u8 *) &D_80063000, 0x37) != 0) {
+    if (func_80292DB8(0, &D_80063000, 0x37) != 0) {
         func_80294DC0();
         return -1;
     }
@@ -356,7 +356,7 @@ static s32 func_802948A0(u8 *p) {
 }
 
 s32 func_802947AC(void) {
-    u8 *slot = SLOT(D_802A1DB4);
+    SaveSlot96540 *slot = SLOT(D_802A1DB4);
     s32 ret = 0;
 
     func_8029414C(slot);
@@ -388,9 +388,9 @@ static void func_8029413C(u8 **pp, u16 v) {
     *pp = p;
 }
 
-void func_8029414C(u8 *buf) {
-    u8 *chk = buf;
-    u8 *p = buf;
+void func_8029414C(SaveSlot96540 *slot) {
+    u8 *chk = (u8 *) slot; /* the slot's bytes, packed in order */
+    u8 *p = chk;
     s32 *x;
     s32 i;
     s32 j;
@@ -563,7 +563,7 @@ static u8 func_802934D0(u8 **pp, s32 *out) {
     return sum;
 }
 
-s32 func_802934E8(u8 *buf) {
+s32 func_802934E8(SaveSlot96540 *slot) {
     s32 r;
     u8 *p;
     s32 *v;
@@ -573,20 +573,20 @@ s32 func_802934E8(u8 *buf) {
     s32 i;
     u8 *q;
 
-    p = buf;
+    p = (u8 *) slot; /* the slot's bytes, unpacked in order */
     while (D_802A1DA0) {
         func_80297D40(msg, "EEPROM : SAVE DATA REVISION ERROR. PLEASE FORMAT EEPROM. REVISION=%d", D_80063000.unk4 & 0x1F);
         func_80239094();
     }
     if (!D_802A1DA4) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return -2;
     }
     sum = func_802934D0(&p, func_8028A060(1));
     v = func_8028A060(2);
     sum += func_802934D8(&p, v);
     if (!(*v & 0x8000)) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 2;
     }
     *v &= 0x3FF;
@@ -601,7 +601,7 @@ s32 func_802934E8(u8 *buf) {
     sum += *p++;
     sum += *p++;
     if (sum != 0xFF) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 1;
     }
     sum = 0;
@@ -612,7 +612,7 @@ s32 func_802934E8(u8 *buf) {
     }
     sum += *p++;
     if (sum != 0xFF) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 1;
     }
     v = func_8028A060(5);
@@ -642,12 +642,12 @@ s32 func_802934E8(u8 *buf) {
     sum += *p++;
     sum += *p++;
     if (sum != 0xFF) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 1;
     }
     r = func_802934E0(&p);
     if (r == 1) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 1;
     }
     func_80293314(*p, 0x16);
@@ -666,7 +666,7 @@ s32 func_802934E8(u8 *buf) {
     sum += *p++;
     sum += *p++;
     if (sum != 0xFF) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 1;
     }
     func_802932B0(*p, 0x54);
@@ -685,7 +685,7 @@ s32 func_802934E8(u8 *buf) {
     sum += *p++;
     sum += *p++;
     if (sum != 0xFF) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 1;
     }
     func_802932B0(*p, 0x8C);
@@ -704,7 +704,7 @@ s32 func_802934E8(u8 *buf) {
     sum += *p++;
     sum += *p++;
     if (sum != 0xFF) {
-        func_802930F8(buf, 10);
+        func_802930F8(slot, 10);
         return 1;
     }
     return 0;
@@ -820,8 +820,8 @@ static void func_8029324C(u8 bits, s32 base) {
 void func_80293244(void) {
 }
 
-void func_802930F8(u8 *buf, s32 kind) {
-    s32 *w = (s32 *) buf;
+void func_802930F8(SaveSlot96540 *slot, s32 kind) {
+    s32 *w = (s32 *) slot; /* the slot's words (an empty one's packed bytes) */
     s32 i = 0;
 
     w[i++] = 0;
@@ -856,7 +856,7 @@ void func_802930F8(u8 *buf, s32 kind) {
     w[i++] = 0x82820000; w[i++] = 0xFB;
     w[i++] = 0;
     w[i++] = 0xFF;
-    w[i++] = 0xF0; w[i++] = 0xF0F0F03F; PORT_ONLY(port_native32(buf, i * 4)); /* (the words in the save's byte order) */
+    w[i++] = 0xF0; w[i++] = 0xF0F0F03F; PORT_ONLY(port_native32(slot, i * 4)); /* (the words in the save's byte order) */
     func_8028A3D0(1);
     func_8028A3D0(12);
     func_8028A3D0(23);
@@ -867,7 +867,7 @@ s32 func_8029301C(void) {
     s32 ret;
 
     if (D_802A1DB4 == -1) {
-        ret = func_80292E90(0, (u8 *) &D_80063000, 0x37);
+        ret = func_80292E90(0, &D_80063000, 0x37);
         D_802A1DB8 = 0;
     } else {
         ret = func_80292E90(D_802A1DB4 * 18 + 1, SLOT(D_802A1DB4), 0x12);
@@ -878,7 +878,7 @@ s32 func_8029301C(void) {
     return 0;
 }
 
-static s32 func_80292E90(u8 addr, u8 *buf, u8 n) {
+static s32 func_80292E90(u8 addr, void *buf, u8 n) {
     s32 i;
     s32 size;
     s32 ret;
@@ -927,11 +927,11 @@ static s32 func_80292E88(u8 addr, u8 n) {
     }
 }
 
-static s32 func_80292E80(u8 addr, u8 *buf, u8 n) {
+static s32 func_80292E80(u8 addr, void *buf, u8 n) {
     return func_80292DB8(addr, buf, n);
 }
 
-static s32 func_80292DB8(u8 addr, u8 *buf, u8 n) {
+static s32 func_80292DB8(u8 addr, void *buf, u8 n) {
     s32 ret = -1;
     s32 size;
     s32 i;

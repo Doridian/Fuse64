@@ -141,7 +141,7 @@ and `RectI` and the four-float and four-word types that share theirs,
 gfx.h's `Gfx_80225840` and 85A10's `Acmd` (two words), and the generic
 pairs, triples and quadruples of unrelated things (a model object and two
 words, two or three words, two or four halfwords: a glyph's extent, a
-cache page, a texture frame, a mesh entry, a task's tile). `--version eu`/`jp` parses with that version's `#if`s. (b) misses
+cache page, a texture frame, a task's tile). `--version eu`/`jp` parses with that version's `#if`s. (b) misses
 a view that comes through a cast (8A7A0's was `#define PLAYERS ((Player87 *)
 D_800AEDF0)`) or a file's own type for a pointer field, so a merge is
 worth a look at the files' other local types of the same object. The
@@ -196,7 +196,7 @@ The pointer casts that stand in for a type are counted the same way:
 and `(void *)` with an operand after them (a prototype's `(void *)`
 parameter doesn't count, nor a `sizeof(void *)]`), `#define` and comment
 lines (and comments within a line) aside, per file;
-`--check` fails above `CAST_BASELINE` (228 on 2026-11-28, from 435) and says to
+`--check` fails above `CAST_BASELINE` (208 on 2026-11-28, from 435) and says to
 lower it below. A cast
 goes by typing what it stands for: the variable, parameter, static or
 field that holds the object, a variant's fields as a union where one
@@ -232,7 +232,7 @@ to the SDK's display-list and message types (`Gfx`, its word view
 `Gfx_80225840`, `Acmd`, `Mtx`, `Vtx`, `OSMesg`: a display list built in
 a buffer, a message's word), not a constant (`(T *) -1`), and not a
 function pointer's parameter list (`(*f[])(T *) = {`); `--check` fails
-above `STRUCT_CAST_BASELINE` (186 on 2026-11-28, from 219) and says to
+above `STRUCT_CAST_BASELINE` (168 on 2026-11-28) and says to
 lower it below. Such a cast mostly means a variable has the wrong type,
 and goes the same ways: a function that returns the object returns its
 type (func_802391F0, the task's argument, is `void *` in the files that

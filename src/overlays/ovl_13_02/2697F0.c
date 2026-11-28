@@ -2382,7 +2382,7 @@ void func_ovl13_02_800460C0(void) {
 
 void func_ovl13_02_80045AB8(void) {
     s32 k;
-    s32 tog;
+    PORT_IP(s32) tog; /* the task's argument */
     s32 t1;
     s32 t2;
     s32 t3;

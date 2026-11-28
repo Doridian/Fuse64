@@ -3373,7 +3373,7 @@ void func_8024857C(s32 arg0) {
     s32 r;
 
     obj = func_802443F4(arg0);
-    func_8026DCAC(obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, &c, 2);
+    func_8026DCAC(obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, (Unk8026DCAC *) &c, 2); /* (the original's is 5 words) */
     if (c.h == 0.0f) {
         r = func_8026D7D8(c.x, c.y, c.z) & 0xF;
     } else {

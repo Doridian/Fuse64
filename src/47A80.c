@@ -58,12 +58,6 @@ typedef union {
     gDPSetTileSize(pkt, tile, (hilite)->h.x1 & 0xfff, (hilite)->h.y1 & 0xfff, \
         ((((width)-1)*4)+(hilite)->h.x1) & 0xfff, ((((height)-1)*4)+(hilite)->h.y1) & 0xfff)
 
-typedef struct {
-    /* 0x00 */ s32 type;
-    /* 0x04 */ s32 unk4;
-    /* 0x08 */ s32 dl;
-} MeshEntry; /* size 0xC; entry n is at the base + 0xC * (n + 1) */
-
 void guMtxIdentF(f32 mf[4][4]);
 void guMtxCatF(f32 mf[4][4], f32 nf[4][4], f32 res[4][4]);
 void guMtxF2L(f32 mf[4][4], void *m);
@@ -170,13 +164,13 @@ const Hilite D_802A2D50 = { { 0x80, 0x80, 0x80, 0x80 } };
 
 f32 D_802A5510[4][4];
 Gfx_80225840 *D_802A5550;
-PORT_IP(s32) D_802A5554;
+UnkModel *D_802A5554;
 
 static void func_8022D280(Gfx_80225840 **gp, f32 *trans, f32 *rot, s32 *pushed);
-static void func_8022D414(Gfx_80225840 **gp, PORT_IP(s32) base, s32 joints, s32 idx);
+static void func_8022D414(Gfx_80225840 **gp, UnkModel *base, s32 joints, s32 idx);
 static void func_8022D980(UnkNode *node);
 
-void func_8022DAB0(UnkInst *model, Gfx_80225840 **gp, PORT_IP(s32) base) {
+void func_8022DAB0(UnkInst *model, Gfx_80225840 **gp, UnkModel *base) {
     D_802A5550 = *gp;
     D_802A5554 = base;
     func_8022D980(model->unk28);
@@ -204,10 +198,10 @@ static void func_8022D980(UnkNode *node) {
     }
 }
 
-void func_8022D58C(Gfx_80225840 **gp, PORT_IP(s32) base, s32 idx) {
+void func_8022D58C(Gfx_80225840 **gp, UnkModel *base, s32 idx) {
     s32 load;
     Gfx_80225840 *g;
-    MeshEntry *m;
+    UnkChunk *m;
     s32 pushed;
     s32 type;
 
@@ -215,19 +209,19 @@ void func_8022D58C(Gfx_80225840 **gp, PORT_IP(s32) base, s32 idx) {
     pushed = 0;
     if (D_8029F840 != -1) {
         if (D_80098C18[D_8029F840].unk8[idx] != NULL) {
-            base = (PORT_IP(s32)) D_80098C18[D_8029F840].unk8[idx];
+            base = D_80098C18[D_8029F840].unk8[idx];
             idx = D_80098C18[D_8029F840].unkC[idx];
-            if (((MeshEntry *)base)[idx + 1].type == 1U) {
+            if (base->unkC[idx].unk0 == 1U) {
                 D_8029F840 = -1;
             }
         }
     }
-    m = &((MeshEntry *)base)[idx + 1];
-    type = m->type;
+    m = &base->unkC[idx];
+    type = m->unk0;
     g = *gp;
-    GFX2(g++, 0xBC000806, base + 0x80000000);
+    GFX2(g++, 0xBC000806, (PORT_UP(u32)) base + 0x80000000);
     if (type == 1) {
-        func_8022D414(&g, base, m->dl, m->unk4);
+        func_8022D414(&g, base, m->unk8, m->unk4.w);
     } else if (type != 4) {
         if (D_8029FCC0 != 0 && type != 6) {
             GFX2(g++, 0xB6000000, 0x40000);
@@ -261,27 +255,27 @@ void func_8022D58C(Gfx_80225840 **gp, PORT_IP(s32) base, s32 idx) {
             guMtxF2L(D_802A5510, D_802A538C[D_802A5368]);
             GFX2(g++, 0x01040040, (PORT_UP(u32)) D_802A538C[D_802A5368]);
             D_802A5368++;
-            GFX2(g++, 0x06000000, m->dl + base);
+            GFX2(g++, 0x06000000, m->unk8 + (PORT_UP(u32)) base);
             GFX2(g++, 0xBD000000, 0);
             if (pushed != 0) {
                 D_800A0CF8--;
             }
         } else {
-            GFX2(g++, 0x06000000, m->dl + base);
+            GFX2(g++, 0x06000000, m->unk8 + (PORT_UP(u32)) base);
         }
     }
     *gp = g;
 }
 
-static void func_8022D414(Gfx_80225840 **gp, PORT_IP(s32) base, s32 joints, s32 idx) {
-    PORT_IP(s32) bj;
+static void func_8022D414(Gfx_80225840 **gp, UnkModel *base, s32 joints, s32 idx) {
+    PORT_IP(s32) bj; /* fake: the joints' address as an integer (see the top) */
     Gfx_80225840 *g;
     UnkJoint *j;
     s32 pushed;
 
     pushed = 0;
     g = *gp;
-    bj = base + joints;
+    bj = (PORT_UP(u32)) base + joints;
     func_8022D280(&g, &((UnkJoint *)(idx * 48 + bj))->unk4.x, &((UnkJoint *)(idx * 48 + bj))->unk10.x, &pushed);
     j = &((UnkJoint *)bj)[idx];
     if (j->unk0 >= 0) {

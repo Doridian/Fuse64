@@ -46,7 +46,7 @@
  * (floats, not widened doubles), .bss D_802AD0D0 (16 with IDO's padding).
  */
 #include "common.h"
-#include "tex.h"
+#include "model.h"
 #define F3DEX_GBI
 #define _SHIFTL(v, s, w) ((unsigned int) (((unsigned int)(v) & ((0x01 << (w)) - 1)) << (s)))
 #define _SHIFTR(v, s, w) ((unsigned int)(((unsigned int)(v) >> (s)) & ((0x01 << (w)) - 1)))
@@ -370,9 +370,9 @@ static s32 func_80263E6C(f32 u, f32 v, f32 du, f32 dv, f32 w, f32 h, RectF *r) {
     return flags;
 }
 
-s32 func_80264070(Gfx **gfxp, TexFile *file, s32 idx, DrawF *info) {
+s32 func_80264070(Gfx **gfxp, UnkModel *file, s32 idx, DrawF *info) {
     Gfx *gfx;
-    TexEntry *e;
+    UnkChunk *e;
     s32 offset;
     u32 width;
     u32 height;
@@ -381,31 +381,31 @@ s32 func_80264070(Gfx **gfxp, TexFile *file, s32 idx, DrawF *info) {
     s32 mode;
 
     gfx = *gfxp;
-    e = file->entries;
+    e = file->unkC;
     e += idx;
     gDPSetTexturePersp(gfx++, G_TP_NONE);
     gDPSetCombineMode(gfx++, G_CC_DECALRGBA, G_CC_DECALRGBA);
     gSPTexture(gfx++, 0x8000, 0x8000, 0, 0, 1);
-    width = e->width;
-    height = e->height;
-    offset = e->offset;
-    switch (e->type) {
+    width = e->unk4.pic.width;
+    height = e->unk4.pic.height;
+    offset = e->unk8;
+    switch (e->unk0) {
         case 0x12:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return 0;
             }
-            pal = (u8 *) file + e->offset;
+            pal = (u8 *) file + e->unk8;
             gDPSetTextureLUT(gfx++, G_TT_RGBA16);
             gDPLoadTLUT_pal16(gfx++, 0, pal);
             mode = 0;
             break;
         case 0x15:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return 0;
             }
-            pal = (u8 *) file + e->offset;
+            pal = (u8 *) file + e->unk8;
             gDPSetTextureLUT(gfx++, G_TT_RGBA16);
             gDPLoadTLUT_pal256(gfx++, pal);
             mode = 1;
@@ -578,9 +578,9 @@ static void func_80264F98(RectI *r, u32 u, u32 v, u32 w, u32 h, u32 width, u32 h
     }
 }
 
-s32 func_80264FA0(Gfx **gfxp, TexFile *file, s32 idx, DrawI *info) {
+s32 func_80264FA0(Gfx **gfxp, UnkModel *file, s32 idx, DrawI *info) {
     Gfx *gfx;
-    TexEntry *e;
+    UnkChunk *e;
     s32 offset;
     u32 width;
     u32 height;
@@ -589,31 +589,31 @@ s32 func_80264FA0(Gfx **gfxp, TexFile *file, s32 idx, DrawI *info) {
     s32 mode;
 
     gfx = *gfxp;
-    e = file->entries;
+    e = file->unkC;
     e += idx;
     gDPSetTexturePersp(gfx++, G_TP_NONE);
     gDPSetCombineMode(gfx++, G_CC_DECALRGBA, G_CC_DECALRGBA);
     gSPTexture(gfx++, 0x8000, 0x8000, 0, 0, 1);
-    width = e->width;
-    height = e->height;
-    offset = e->offset;
-    switch (e->type) {
+    width = e->unk4.pic.width;
+    height = e->unk4.pic.height;
+    offset = e->unk8;
+    switch (e->unk0) {
         case 0x12:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return 0;
             }
-            pal = (u8 *) file + e->offset;
+            pal = (u8 *) file + e->unk8;
             gDPSetTextureLUT(gfx++, G_TT_RGBA16);
             gDPLoadTLUT_pal16(gfx++, 0, pal);
             mode = 0;
             break;
         case 0x15:
             e++;
-            if (e->type != 0x1A) {
+            if (e->unk0 != 0x1A) {
                 return 0;
             }
-            pal = (u8 *) file + e->offset;
+            pal = (u8 *) file + e->unk8;
             gDPSetTextureLUT(gfx++, G_TT_RGBA16);
             gDPLoadTLUT_pal256(gfx++, pal);
             mode = 1;
@@ -665,7 +665,7 @@ f32 func_80265A50(f32 x) {
     return a;
 }
 
-void func_80265274(Gfx **gfxp, TexFile *file, s32 x0, s32 y0, s32 x1, s32 y1, u32 u, u32 v, s32 w, s32 h, s32 idx) {
+void func_80265274(Gfx **gfxp, UnkModel *file, s32 x0, s32 y0, s32 x1, s32 y1, u32 u, u32 v, s32 w, s32 h, s32 idx) {
     Gfx *gfx;
     RectI rects[4] = { { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 } };
     DrawI info;
@@ -721,7 +721,7 @@ void func_80264A8C(s32 a) {
     D_802AD0D0 = a;
 }
 
-void func_8026437C(Gfx **gfxp, TexFile *file, f32 x0, f32 y0, f32 x1, f32 y1, f32 u, f32 v, f32 w, f32 h, s32 idx) {
+void func_8026437C(Gfx **gfxp, UnkModel *file, f32 x0, f32 y0, f32 x1, f32 y1, f32 u, f32 v, f32 w, f32 h, s32 idx) {
     Gfx *gfx;
     f32 fw;
     f32 fh;

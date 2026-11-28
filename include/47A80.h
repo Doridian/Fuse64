@@ -8,7 +8,7 @@
 #include "gfx.h"
 #include "model.h"
 
-void func_8022D58C(Gfx_80225840 **gp, PORT_IP(s32) base, s32 idx);
-void func_8022DAB0(UnkInst *model, Gfx_80225840 **gp, PORT_IP(s32) base);
+void func_8022D58C(Gfx_80225840 **gp, UnkModel *base, s32 idx);
+void func_8022DAB0(UnkInst *model, Gfx_80225840 **gp, UnkModel *base);
 
 #endif

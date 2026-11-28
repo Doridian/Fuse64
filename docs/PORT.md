@@ -345,7 +345,8 @@ extract` and `make VERSION=us` (cdata.py reads the map): it builds
 linux-x86_64 and wasm32 (the two pointer sizes, for the checksums; and
 any `--target`) from the extract into `build/snapshot-<target>`, checks
 that their `cdata.json` are the same, writes the files, runs
-`rom_free_check.py --all --max 0` on each, and with `--check` builds each
+`rom_free_check.py --all --max 0` on each file (the binaries have their
+post-link check: "The check"), and with `--check` builds each
 target again from the snapshot in the same directory and compares the two
 binaries (a PE's link time aside):
 
@@ -1738,7 +1739,18 @@ Not counted, and so left:
 - **A library's tables**: `--objects` lists apart what isn't the build's
   objects' data; the `.wasm`'s memory has a library's 01 02 03 ... 30
   twice, which matches 36 bytes of ovl_0B_04's data (four runs of 32 to
-  36 bytes, each place), and nothing is done to it.
+  36 bytes, each place), and nothing is done to it. They are SDL2's,
+  which the `.wasm` links in (emscripten's `libSDL2.a`; the native builds
+  take the system's shared library): yuv_rgb_std.c's `clampU8.lut`
+  (0x10017C10, its second half 0x80 ... 0xFF) and SDL_pixels.c's
+  `lookup_0` (0x1001A6C0, 0 ... 0xFF), against the name entry's 01 ... 24,
+  63 ... 82 and B3 ... D2 (0x80048FBC, 0x8004900C, 0x80049160,
+  0x80049194). So `--all` on the `.wasm` without `--objects` counts
+  200 bytes in 8 runs (and has since the page was first built: main
+  d186c001's the same), and with `--objects BUILD/CMakeFiles` 0. The
+  objects are CMakeFiles' (the post-link check's): the build directory
+  also has cdata.py's probes (`gen/cdata/*.probe.o`), the game's C with
+  its data, which is the ROM's.
 
 ### Memory
 

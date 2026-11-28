@@ -637,7 +637,7 @@ OFFSET_BASELINE = 0
 # float's bits, osVirtualToPhysical's argument, a `/* fake: */` that matches.
 # --check fails above CAST_BASELINE, like the offsets; lower it as they go
 CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);\]]")
-CAST_BASELINE = 228
+CAST_BASELINE = 208
 
 # casts to a struct or typedef pointer type, `(Ent88 *) p`, `(struct X *) q`:
 # mostly a variable, parameter, return or field with the wrong type (or a
@@ -651,7 +651,7 @@ CAST_BASELINE = 228
 STRUCT_CAST_SDK = ("Gfx", "Gfx_80225840", "Acmd", "Mtx", "Vtx", "OSMesg")
 STRUCT_CAST_RE = re.compile(r"\((?:struct\s+)?(?!(?:%s|__\w*)\s*\*)[A-Z_][A-Za-z0-9_]*\s*\*+\)\s*(?!-?\s*\d)[^ ,);={]"
                             % "|".join(STRUCT_CAST_SDK))
-STRUCT_CAST_BASELINE = 186
+STRUCT_CAST_BASELINE = 168
 
 
 def macro_counts(regex):

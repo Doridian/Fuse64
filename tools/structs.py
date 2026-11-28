@@ -620,12 +620,13 @@ def allowed_e(func, role):
     return next((why for (f, r), why in ALLOW_E.items() if f == func and (r is None or r == role)), None)
 
 
-OFFSET_RE = re.compile(r"\b(M2C_FIELD|PORT_FIELD|PORT_ELEM|PORT_AT)\(")
-# byte-offset accesses (m2c's M2C_FIELD, common.h's PORT_FIELD, PORT_ELEM and
-# PORT_AT) left in src/ and include/: --check fails if the total rises above
+OFFSET_RE = re.compile(r"\bM2C_FIELD\(")
+COMMENT_RE = re.compile(r"\s*(/\*|//|\*(\s|/|$))")  # a comment line (not a `*p = ...` line)
+# byte-offset accesses (m2c's M2C_FIELD, from a draft not yet typed) left in
+# src/ and include/: --check fails if the total rises above
 # this (CLAUDE.md, "Everything typed, every field a field"); lower it as
 # they go
-OFFSET_BASELINE = 183
+OFFSET_BASELINE = 0
 
 
 # pointer casts that stand in for a type: an object cast to (u8 *), (s16 *),
@@ -635,12 +636,11 @@ OFFSET_BASELINE = 183
 # float's bits, osVirtualToPhysical's argument, a `/* fake: */` that matches.
 # --check fails above CAST_BASELINE, like the offsets; lower it as they go
 CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);]")
-CAST_BASELINE = 496
+CAST_BASELINE = 451
 
 
-def macro_counts(regex, skip_comments=False):
-    """{file: matches of regex} in src/ and include/ (#define lines aside, and
-    comment lines with skip_comments)"""
+def macro_counts(regex):
+    """{file: matches of regex} in src/ and include/ (#define and comment lines aside)"""
     out = {}
     for top in ("src", "include"):
         for d, _, fs in os.walk(os.path.join(ROOT, top)):
@@ -652,8 +652,7 @@ def macro_counts(regex, skip_comments=False):
                     continue
                 n = 0
                 for line in open(os.path.join(d, f), errors="replace"):
-                    t = line.lstrip()
-                    if t.startswith("#define") or (skip_comments and t.startswith(("//", "/*", "*"))):
+                    if line.lstrip().startswith("#define") or COMMENT_RE.match(line):
                         continue
                     n += len(regex.findall(line))
                 if n:
@@ -662,13 +661,13 @@ def macro_counts(regex, skip_comments=False):
 
 
 def offset_counts():
-    """{file: byte-offset macro uses} (their #define lines aside)"""
+    """{file: byte-offset macro uses} (their #define and comment lines aside)"""
     return macro_counts(OFFSET_RE)
 
 
 def cast_counts():
     """{file: pointer casts} (#define and comment lines aside)"""
-    return macro_counts(CAST_RE, skip_comments=True)
+    return macro_counts(CAST_RE)
 
 
 def main():
@@ -832,7 +831,7 @@ def main():
         print("  unknown class %r: %s %s" % ((allow[k][0],) + k))
     offs = offset_counts()
     total = sum(offs.values())
-    print("\nbyte-offset accesses (M2C_FIELD, PORT_FIELD, PORT_ELEM, PORT_AT): %d (baseline %d)"
+    print("\nbyte-offset accesses (M2C_FIELD): %d (baseline %d)"
           % (total, OFFSET_BASELINE))
     for f, n in sorted(offs.items(), key=lambda kv: (-kv[1], kv[0])):
         print("  %5d %s" % (n, f))

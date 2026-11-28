@@ -95,9 +95,10 @@
  * .bss defined; the three command strings are literals. The bss types are
  * partly guesses (Vec3f groups); fillers keep the addresses. -O3 drops
  * unreferenced .bss, so the unused static 8004C63C (its body dropped)
- * stores to every filler; the 8- and 20-byte fillers are split (DFE4/DFE8,
- * E084/E088) because IDO 8-aligns arrays of 8 bytes or more
- * (scratch/bsscheck.sh: every symbol at its address, .bss 0x1B0).
+ * stores to every filler; the 20-byte filler is split (E084/E088)
+ * because IDO 8-aligns arrays of 8 bytes or more (scratch/bsscheck.sh:
+ * every symbol at its address, .bss 0x1B0). DFE0 is 0xC02's three words
+ * (8-aligned already).
  *
  * Two references named the wrong global, which fcmp (relocated bits
  * masked) doesn't see: 80049F38's 8004362C calls take 8004E020, not
@@ -116,7 +117,9 @@
  */
 #include "common.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
+/* 80043EB0's camera move, in the words of D_8004E0D8 (only two of them
+ * on the N64: the end of .bss, written past) */
+#define CAM_8004E0D8 (*(UnkStruct_802363BC *) D_ovl15_01_8004E0D8)
 
 
 #define ZJ_0C00 func_ovl15_01_8004C9D8
@@ -242,15 +245,8 @@ Vec3f D_ovl15_01_8004DFC0;
 f32 D_ovl15_01_8004DFCC;
 Vec3f D_ovl15_01_8004DFD0;
 u8 D_ovl15_01_8004DFDC[4];
-/* (802438BC (0xC02) writes three words; M2C_FIELD(&D_8004DFE0, s32 *, 8)) */
-struct port_bss_ovl15_01_8004DFE0 {
-    s32 D_ovl15_01_8004DFE0;
-    u8 D_ovl15_01_8004DFE4[4];
-    u8 D_ovl15_01_8004DFE8[4];
-} port_bss_ovl15_01_8004DFE0;
-#define D_ovl15_01_8004DFE0 (port_bss_ovl15_01_8004DFE0.D_ovl15_01_8004DFE0)
-#define D_ovl15_01_8004DFE4 (port_bss_ovl15_01_8004DFE0.D_ovl15_01_8004DFE4)
-#define D_ovl15_01_8004DFE8 (port_bss_ovl15_01_8004DFE0.D_ovl15_01_8004DFE8)
+/* (802438BC (0xC02) writes three words: x, its count, y) */
+s32 D_ovl15_01_8004DFE0[3];
 UnkStructA * D_ovl15_01_8004DFEC;
 UnkStructA * D_ovl15_01_8004DFF0;
 f32 D_ovl15_01_8004DFF4;
@@ -333,9 +329,7 @@ Vec3f D_ovl15_01_8004DFC0;
 f32 D_ovl15_01_8004DFCC;
 Vec3f D_ovl15_01_8004DFD0;
 u8 D_ovl15_01_8004DFDC[4];
-s32 D_ovl15_01_8004DFE0;
-u8 D_ovl15_01_8004DFE4[4];
-u8 D_ovl15_01_8004DFE8[4];
+s32 D_ovl15_01_8004DFE0[3];
 UnkStructA * D_ovl15_01_8004DFEC;
 UnkStructA * D_ovl15_01_8004DFF0;
 f32 D_ovl15_01_8004DFF4;
@@ -485,8 +479,6 @@ s32 D_ovl15_01_8004DCF8 = 0;
 static void func_ovl15_01_8004C63C(void) {
     D_ovl15_01_8004DF50[0] = 0;
     D_ovl15_01_8004DFDC[0] = 0;
-    D_ovl15_01_8004DFE4[0] = 0;
-    D_ovl15_01_8004DFE8[0] = 0;
     D_ovl15_01_8004E088[0] = 0;
 }
 
@@ -583,10 +575,10 @@ void func_ovl15_01_8004C2C4(void) {
     func_ovl15_01_8004CB88();
     func_ovl15_01_8004CC18(func_ovl15_01_8004CBB8())->unk40->unk20 = 180.0f;
     func_ovl15_01_8004D828(0, 0, 0, 0.0f);
-    func_ovl15_01_8004C9E8(&D_ovl15_01_8004DFE0);
-    D_ovl15_01_8004DFD0.x = (f32) (M2C_FIELD(&D_ovl15_01_8004DFE0, s32 *, 0) / 2) * 100.0f - 50.0f;
+    func_ovl15_01_8004C9E8(D_ovl15_01_8004DFE0);
+    D_ovl15_01_8004DFD0.x = (f32) (D_ovl15_01_8004DFE0[0] / 2) * 100.0f - 50.0f;
     D_ovl15_01_8004DFD0.y = 0.0f;
-    D_ovl15_01_8004DFD0.z = (f32) (M2C_FIELD(&D_ovl15_01_8004DFE0, s32 *, 8) / 2) * 100.0f - 50.0f;
+    D_ovl15_01_8004DFD0.z = (f32) (D_ovl15_01_8004DFE0[2] / 2) * 100.0f - 50.0f;
     func_ovl15_01_8004CAB8(func_ovl15_01_8004B5AC, 5);
     D_ovl15_01_8004E0C4 = 1.0f;
     func_ovl15_01_8004CB10(func_ovl15_01_8004B31C);
@@ -2197,10 +2189,10 @@ void func_ovl15_01_80046D18(void) {
         if (t == 0) {
             if (D_ovl15_01_8004E0A0->unkC & D_ovl15_01_8004E0A0->unk10) {
                 D_ovl15_01_8004DFB8 = func_ovl15_01_80043010(0x133, D_ovl15_01_8004E0A0); n = 1;
-                if (M2C_FIELD(M2C_FIELD(D_ovl15_01_8004E0A0, void **, 0x20), s32 *, 8) & 0x2000) {
+                if (D_ovl15_01_8004E0A0->unk20->unk8 & 0x2000) {
                     n = 2;
                 }
-                if (M2C_FIELD(M2C_FIELD(D_ovl15_01_8004E0A0, void **, 0x20), s32 *, 8) & 0x4000) {
+                if (D_ovl15_01_8004E0A0->unk20->unk8 & 0x4000) {
                     n++;
                 }
                 y = x = 0.0f;
@@ -3130,23 +3122,23 @@ void func_ovl15_01_80043EB0(void) {
         func_ovl15_01_8004D218(2300.0f, 300.0f, -1400.0f);
         func_ovl15_01_8004D228(2300.0f, 750.0f, 2300.0f);
         func_ovl15_01_8004D280(0x30);
-        M2C_FIELD(&D_ovl15_01_8004E0D8, s32 *, 0) = 0x3C;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, s32 *, 4) = 1;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, s32 *, 8) = 0;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0xC) = 3.3333333f;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x10) = -0.4f;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x14) = 118.933334f;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x18) = (f32) ((M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0xC) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x1C) = (f32) ((M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x10) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x20) = (f32) ((M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x14) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x24) = 9.8f;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x28) = 1.6666666f;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x2C) = 64.63333f;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, s32 *, 0x3C) = 0;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, s32 *, 0x40) = 0;
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x30) = (f32) ((M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x24) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x34) = (f32) ((M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x28) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x38) = (f32) ((M2C_FIELD(&D_ovl15_01_8004E0D8, f32 *, 0x2C) / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk0 = 0x3C;
+        CAM_8004E0D8.unk4 = 1;
+        CAM_8004E0D8.unk8 = 0;
+        CAM_8004E0D8.unkC = 3.3333333f;
+        CAM_8004E0D8.unk10 = -0.4f;
+        CAM_8004E0D8.unk14 = 118.933334f;
+        CAM_8004E0D8.unk18 = (f32) ((CAM_8004E0D8.unkC / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk1C = (f32) ((CAM_8004E0D8.unk10 / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk20 = (f32) ((CAM_8004E0D8.unk14 / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk24 = 9.8f;
+        CAM_8004E0D8.unk28 = 1.6666666f;
+        CAM_8004E0D8.unk2C = 64.63333f;
+        CAM_8004E0D8.unk3C = 0;
+        CAM_8004E0D8.unk40 = 0;
+        CAM_8004E0D8.unk30 = (f32) ((CAM_8004E0D8.unk24 / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk34 = (f32) ((CAM_8004E0D8.unk28 / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk38 = (f32) ((CAM_8004E0D8.unk2C / 60.0f) * -1.0f);
         func_ovl15_01_8004D828(0, 0, 0, 100.0f);
     }
 }
@@ -3234,7 +3226,7 @@ void func_ovl15_01_8004391C(void) {
         func_ovl15_01_8004D280(0x30);
         func_ovl15_01_8004D218(2300.0f, 300.0f, -1400.0f);
         func_ovl15_01_8004D228(2300.0f, 750.0f, 2300.0f);
-        func_ovl15_01_8004D250((UnkStruct_802363BC *) &D_ovl15_01_8004E0D8, 0x170, 0);
+        func_ovl15_01_8004D250(&CAM_8004E0D8, 0x170, 0);
         speed = sa[1];
         acc = sa[0];
         func_ovl15_01_80043010(0x13D, D_ovl15_01_8004E010);
@@ -3307,10 +3299,10 @@ void func_ovl15_01_800436F4(void) {
 
 
 static void func_ovl15_01_8004362C(UnkStructA *arg0) {
-    if (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x40)) {
+    if (!(arg0->unk40->unkC & 0x40)) {
         do {
             func_ovl15_01_8004D570();
-        } while (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x40));
+        } while (!(arg0->unk40->unkC & 0x40));
     }
 }
 
@@ -3406,12 +3398,12 @@ void func_ovl15_01_80043248(void) {
 void func_ovl15_01_800431B0(Vec3f *arg0, Vec3f *arg1, f32 *arg2, f32 *arg3) {
     Vec3f sp1C;
 
-    M2C_FIELD(arg1, f32 *, 8) = (f32) (*arg2 * D_ovl15_01_8004E0C4);
+    arg1->z = (f32) (*arg2 * D_ovl15_01_8004E0C4);
     *arg2 += *arg3 * D_ovl15_01_8004E0C4;
     func_ovl15_01_8004D370(arg1, &sp1C);
-    M2C_FIELD(arg0, f32 *, 0) += sp1C.x;
-    M2C_FIELD(arg0, f32 *, 4) = (f32) (M2C_FIELD(arg0, f32 *, 4) + sp1C.y);
-    M2C_FIELD(arg0, f32 *, 8) = (f32) (M2C_FIELD(arg0, f32 *, 8) + sp1C.z);
+    arg0->x += sp1C.x;
+    arg0->y = (f32) (arg0->y + sp1C.y);
+    arg0->z = (f32) (arg0->z + sp1C.z);
 }
 
 void func_ovl15_01_80043104(UnkStructA *obj, Vec3f *to) {

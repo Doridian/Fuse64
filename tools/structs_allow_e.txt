@@ -67,8 +67,7 @@ func_8022FF58	param 0	vec3f-f32	us,eu,jp	Vec3f* | float* | int
 func_8022FF58	param 1	vec3f-f32	us,eu,jp	Vec3f* | float*
 func_8022FF58	param 2	vec3f-f32	us,eu,jp	Vec3f* | float*
 func_8023085C	ret	void-read-v0	us,eu,jp	UnkStructA* | void
-func_802308B8	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | void*
-func_802308B8	ret	void-read-v0	us,eu,jp	UnkStructA* | void | void*
+func_802308B8	ret	void-read-v0	us,eu,jp	UnkStructA* | void
 func_80230AA0	param 1	int-pointer	us,eu,jp	float* | int
 func_80230AA0	param 2	int-pointer	us,eu,jp	float* | int
 func_80230AA0	param 3	int-pointer	us,eu,jp	float* | int
@@ -86,7 +85,6 @@ func_80232AA8	ret	void-read-v0	us,eu,jp	int | void
 func_80232AC8	param 0	int-pointer	us,eu,jp	UnkStructA* | int
 func_80232AC8	param 1	int-pointer	us,eu,jp	UnkStructA* | int
 func_80232AC8	ret	void-read-v0	us,eu,jp	int | void
-func_80232B04	param 2	int-pointer	us,eu,jp	Step3C* | void*
 func_80232BA0	param 0	vec3f-f32	us,eu,jp	Vec3f* | float*
 func_80232D18	count	count	us,eu,jp	2 | 3
 func_80232D18	param 0	int-pointer	us,eu,jp	UnkStructA* | int
@@ -117,6 +115,7 @@ func_802442A8	ret	int-pointer	us,eu,jp	UnkStructA* | int
 func_80245150	ret	void-read-v0	us,eu,jp	int | void
 func_8024557C	param 0	m2c-placeholder	us,eu,jp	int* | void*
 func_802457D8	ret	void-read-v0	us,eu,jp	int | void
+func_80250338	param 1	m2c-placeholder	us,eu,jp	float* | void*
 func_80250DC8	count	count	us,eu,jp	0 | 1
 func_8025E1D4	param 0	m2c-placeholder	us,eu,jp	Gfx_80225840** | unsigned char**
 func_80261CD0	param 0	m2c-placeholder	us,eu,jp	Gfx** | void*
@@ -146,39 +145,22 @@ func_80270354	param 1	narrow-int	us,eu,jp	int | short
 func_8027036C	param 0	m2c-placeholder	us,eu,jp	int* | short*
 func_8027036C	param 1	narrow-int	us,eu,jp	int | short
 func_8027036C	ret	void-read-v0	us,eu,jp	int | void
-func_80270714	param 0	narrow-int	us,eu,jp	int | short
+func_80270714	ret	int-pointer	us,eu,jp	UnkStructA* | int
 func_80270770	param 1	narrow-int	us,eu,jp	int | short
 func_80270770	ret	void-read-v0	us,eu,jp	int | void
-func_80270B4C	param 0	int-pointer	us,eu,jp	UnkStructA* | int
 func_80270B4C	ret	narrow-int	us,eu,jp	int | short
-func_80270C24	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | unsigned char*
 func_80270C24	param 1	narrow-int	us,eu,jp	int | short
 func_802712A8	param 0	m2c-placeholder	us,eu,jp	int* | short*
 func_802712A8	param 1	narrow-int	us,eu,jp	int | short
 func_802712A8	ret	narrow-int	us,eu,jp	int | short
-func_802712C4	param 0	int-pointer	us,eu,jp	int | short*
-func_802712C4	ret	void-read-v0	us,eu,jp	int | void
 func_80271BB8	param 0	narrow-int	us,eu,jp	int | short
 func_80271BB8	ret	void-read-v0	us,eu,jp	int | void
-func_80271F74	param 0	int-pointer	us,eu,jp	int | int*
 func_80271F74	ret	void-read-v0	us,eu,jp	int | void
-func_802734BC	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | unsigned char*
 func_802741D8	ret	void-read-v0	us,eu,jp	int | void
-func_80274F64	param 0	narrow-int	us,eu,jp	int | short
-func_80274F64	ret	narrow-int	us,eu,jp	int | short
-func_80274F8C	param 4	narrow-int	us,eu,jp	int | short
-func_80274F8C	ret	void-read-v0	us,eu,jp	Ent88* | void
-func_80275C7C	param 0	narrow-int	us,eu,jp	int | short
-func_80275C7C	param 1	int-pointer	us,eu,jp	int | unsigned char*
-func_80275C7C	param 2	narrow-int	us,eu,jp	int | short
-func_80275C7C	ret	void-read-v0	us,eu,jp	int | void
 func_80277484	ret	void-read-v0	us,eu,jp	float | void
 func_8027750C	param 0	narrow-int	us,eu,jp	int | short
 func_8027750C	ret	void-read-v0	us,eu,jp	int | void
-func_8027799C	param 0	narrow-int	us,eu,jp	int | short
-func_8027799C	ret	int-pointer	us,eu,jp	int | void*
 func_80277AF8	param 1	narrow-int	us,eu,jp	int | short
-func_80277CC0	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | unsigned char*
 func_80277CC0	ret	narrow-int	us,eu,jp	int | short
 func_80277D20	param 1	narrow-int	us,eu,jp	int | short
 func_80277D60	param 0	narrow-int	us,eu,jp	int | short
@@ -187,7 +169,6 @@ func_80277DA8	param 1	narrow-int	us,eu,jp	int | short
 func_80278E84	param 0	narrow-int	us,eu,jp	int | short
 func_80278E84	param 1	narrow-int	us,eu,jp	int | short
 func_80278E84	ret	void-read-v0	us,eu,jp	int | void
-func_8027A1F4	param 0	m2c-placeholder	us,eu,jp	UnkStructA* | void*
 func_8027B0BC	ret	void-read-v0	us,eu,jp	int | void
 func_8027B7C4	param 0	narrow-int	us,eu,jp	int | short
 func_8027B7C4	ret	void-read-v0	us,eu,jp	int | void

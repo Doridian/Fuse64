@@ -412,7 +412,7 @@ s32 func_80287150(void) {
     return n;
 }
 
-s32 func_802870A8(UnkStructA *arg0, PORT_IP(s32) arg1) {
+s32 func_802870A8(UnkStructA *arg0, Ctl87 *arg1) {
     UnkStruct_80288040 *a;
 
     a = func_80287024(arg0);
@@ -423,7 +423,7 @@ s32 func_802870A8(UnkStructA *arg0, PORT_IP(s32) arg1) {
         return 0;
     }
     func_802313DC(a->unk0, 0x10000);
-    a->unk68 = (Ctl87 *) arg1;
+    a->unk68 = arg1;
     func_80282430(a, 0xF0, 0x20);
     func_80231408(a->unk0, 0x20400);
     return 1;
@@ -689,7 +689,7 @@ static UnkStruct_800BA900 *func_80285A74() {
     f32 c;
 
     s = D_800BA900;
-    func_80250338(func_80243DDC(), &pos);
+    func_80250338(func_80243DDC(), &pos.x);
     for (i = 0; i < 16; i++, s++) {
         if (s->unk0 == 2) {
             if (s->unk4 == 0) {
@@ -1636,7 +1636,7 @@ static void func_80283CF0(UnkStruct_80288040 *arg0) {
         func_802836F0(arg0, 0);
         return;
     }
-    func_80250338(player, &pos);
+    func_80250338(player, &pos.x);
     y = func_8026EE18(pos.y);
     if ((func_8026EE18(arg0->unk0->unk40->unk14) == y) || (arg0->unk24 & 1) || (arg0->unk24 & 8)) {
         func_80283B04(arg0, &pos);
@@ -2132,7 +2132,7 @@ static void func_80285F8C(void) {
             if ((D_800BA8E8[a->unk84].unk0 == 0x19) || (D_800BA8E8[a->unk84].unk0 == 0x1C)) {
                 far = 0;
             } else {
-                func_80250338(func_80243DDC(), &pos);
+                func_80250338(func_80243DDC(), &pos.x);
                 if (((pos.x < a->unk0->unk40->unk10) && ((pos.x + 1300.0f) < a->unk0->unk40->unk10)) ||
                     ((a->unk0->unk40->unk10 < pos.x) && (a->unk0->unk40->unk10 < (pos.x - 1300.0f))) ||
                     ((pos.z < a->unk0->unk40->unk18) && ((pos.z + 1300.0f) < a->unk0->unk40->unk18)) ||

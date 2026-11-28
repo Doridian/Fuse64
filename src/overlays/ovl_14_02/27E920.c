@@ -193,7 +193,13 @@
  */
 #include "common.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
+/* func_8004E6A0's task argument: a sound (CORE_FUNC_D's number), what it
+ * passes to ZeroJump 0x1904, and the object the sound is placed at. */
+typedef struct {
+    /* 0x00 */ s32 unk0;
+    /* 0x04 */ s32 unk4;
+    /* 0x08 */ UnkStructA *unk8;
+} UnkStruct_ovl14_02_8004E6A0;
 
 #define A180(v) (((v) >= 0.0f && (v) <= 180.0f) ? (v) : (360.0f - (v)) * -1.0f)
 #define A180Z(v) ((0 <= (v) && (v) <= 180.0f) ? (v) : (360.0f - (v)) * -1.0f)
@@ -692,13 +698,13 @@ void func_ovl14_02_8004E6EC(void) {
 }
 
 void func_ovl14_02_8004E6A0(void) {
-    void *sp1C;
-    void *temp_v0;
+    UnkStruct_ovl14_02_8004E6A0 *sp1C;
+    UnkStruct_ovl14_02_8004E6A0 *temp_v0;
 
     temp_v0 = func_ovl14_02_8004F780();
     sp1C = temp_v0;
-    func_ovl14_02_8004F778(M2C_FIELD(temp_v0, s32 *, 4));
-    func_ovl14_02_80043358(M2C_FIELD(sp1C, s32 *, 0), M2C_FIELD(sp1C, UnkStructA **, 8));
+    func_ovl14_02_8004F778(temp_v0->unk4);
+    func_ovl14_02_80043358(sp1C->unk0, sp1C->unk8);
     func_ovl14_02_8004F768();
 }
 
@@ -4332,7 +4338,7 @@ void func_ovl14_02_800438D4(void) {
 }
 
 static void func_ovl14_02_80043890(UnkStructA *arg0) {
-    PORT_FIELD(PORT_FIELD(PORT_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), void **, 0x48, UnkStructA_40, unk48), void **, 4, UnkStructA_40_48, unk4), f32 *, 4, UnkStructA_40_48_4, unk4) = (f32) (func_ovl14_02_8004F348(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), 0) - 0.001f);
+    arg0->unk40->unk48->unk4->unk4 = (f32) (func_ovl14_02_8004F348(arg0->unk40, 0) - 0.001f);
 }
 
 void func_ovl14_02_80043834(void) {
@@ -4477,10 +4483,10 @@ void func_ovl14_02_80043100(void) {
 }
 
 static void func_ovl14_02_800430A8(UnkStructA *arg0) {
-    if (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x40)) {
+    if (!(arg0->unk40->unkC & 0x40)) {
         do {
             func_ovl14_02_8004F7A0();
-        } while (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x40));
+        } while (!(arg0->unk40->unkC & 0x40));
     }
 }
 

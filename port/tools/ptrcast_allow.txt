@@ -13,8 +13,7 @@
 #     buffer arithmetic, gu.c's fixed point.
 main src/45170.c 1 1 1
 main src/46300.c 1 1 1
-main src/48600.c 2 2 2
-main src/6BBE0.c 2 2 2
+main src/6BBE0.c 1 1 1
 main src/80580.c 4 4 4
 main src/9CAB0.c 1 1 1
 main src/A4CE0.c 1 1 1
@@ -31,19 +30,18 @@ ovl src/overlays/ovl_0F_04/1F2230.c 2 2 2
 ovl src/overlays/ovl_13_02/2697F0.c 2 2 2
 ovl src/overlays/ovl_14_01/274480.c 1 1 1
 ovl src/overlays/ovl_14_02/27E920.c 2 2 2
-ovl src/overlays/ovl_14_02/statics.h 1 1 1
 ovl src/overlays/ovl_15_02/296AC0.c 2 2 2
 shorten port/libaudio/reverb.c 2 2 2
 shorten port/src/gu.c 2 2 2
 shorten src/1050.c 3 3 3
-shorten src/40040.c 1 2 2
-shorten src/412F0.c 2 2 2
+shorten src/40040.c 1 1 1
+shorten src/412F0.c 1 1 1
 shorten src/426E0.c 3 3 3
 shorten src/46300.c 1 1 1
 shorten src/54E40.c 5 5 5
 shorten src/6BBE0.c 1 1 1
-shorten src/80580.c 2 2 2
-shorten src/85A10.c 2 2 2
+shorten src/80580.c 1 1 1
+shorten src/85A10.c 1 1 1
 shorten src/8A7A0.c 3 3 3
 shorten src/AFBF0.c 1 1 1
 shorten src/overlays/ovl_0B_06/1607E0.c 5 5 5

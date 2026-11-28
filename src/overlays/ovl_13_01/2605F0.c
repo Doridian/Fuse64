@@ -91,7 +91,6 @@
 
 #define A180(v) (((v) >= 0.0f && (v) <= 180.0f) ? (v) : (360.0f - (v)) * -1.0f)
 #define W360(v) (((v) >= 360.0f) ? (v) - 360.0f : ((v) < 0.0f) ? (v) + 360.0f : (v))
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
 
 /* D_ovl13_01_8004C3E0 and the unused word after it (8004C3EC). */
 typedef struct {
@@ -291,7 +290,7 @@ void func_ovl13_01_800455D0(s32 arg0);
 void func_ovl13_01_80045B0C(void);
 f32 func_ovl13_01_80045C60(f32 arg0, f32 arg1);
 void func_ovl13_01_80045C9C(void);
-void func_ovl13_01_80045D80(void *arg0, s32 arg1);
+void func_ovl13_01_80045D80(UnkStructA *arg0, s32 arg1);
 void func_ovl13_01_80045DAC(UnkStructA **arg0, f32 *arg1, f32 *arg2);
 void func_ovl13_01_80045F14(void);
 void func_ovl13_01_800462DC(void);
@@ -306,7 +305,7 @@ void func_ovl13_01_80046A50(void);
 void func_ovl13_01_80046AD8(void);
 void func_ovl13_01_80046B60(void);
 void func_ovl13_01_80046BB0(void);
-void func_ovl13_01_80046C00(void *arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5);
+void func_ovl13_01_80046C00(Step3C *arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5);
 void func_ovl13_01_80046C2C(void);
 s32 func_ovl13_01_80046DC4(UnkStructA *arg0);
 void func_ovl13_01_80046E00(void);
@@ -317,7 +316,7 @@ void func_ovl13_01_800473A8(void);
 void func_ovl13_01_80047570(void);
 void func_ovl13_01_800475EC(UnkStructA *arg0, f32 arg1, f32 arg2, f32 arg3);
 void func_ovl13_01_800477C0(void);
-void func_ovl13_01_80047CB4(void *arg0);
+void func_ovl13_01_80047CB4(Vec3f *arg0);
 void func_ovl13_01_80047F74(void);
 void func_ovl13_01_800481D0(void);
 void func_ovl13_01_80048418(void);
@@ -703,12 +702,12 @@ void func_ovl13_01_80049870(void) {
     obj = D_ovl13_01_8004C324 = func_ovl13_01_8004B660(-1, 0x500000, 0x30, obj);
     obj->unk4C = 0.0f;
     obj->unk50 = 0.0f;
-    PORT_FIELD(obj, void **, 0x3C, UnkStructA, unk3C) = &D_ovl13_01_8004C2D8;
+    obj->unk3C = &D_ovl13_01_8004C2D8;
     obj->unk54 = 5.0f;
     obj = D_ovl13_01_8004C328 = func_ovl13_01_8004B660(-1, 0x800000, 0x30, obj);
     obj->unk4C = 0.0f;
     obj->unk50 = 0.0f;
-    PORT_FIELD(obj, void **, 0x3C, UnkStructA, unk3C) = &D_ovl13_01_8004C2D8;
+    obj->unk3C = &D_ovl13_01_8004C2D8;
     obj->unk54 = 5.0f;
     for (i = 0; i < 2; i++) {
         prev = obj;
@@ -739,13 +738,13 @@ void func_ovl13_01_80049870(void) {
     obj->unk54 = 125.0f;
     prev = D_ovl13_01_8004C338;
     obj = D_ovl13_01_8004C33C = func_ovl13_01_8004B660(-1, 0x400000, 0x30, prev);
-    PORT_FIELD(obj, void **, 0x3C, UnkStructA, unk3C) = &D_ovl13_01_8004C2F0;
+    obj->unk3C = &D_ovl13_01_8004C2F0;
     obj->unk4C = 0;
     obj->unk50 = -40.0f;
     obj->unk54 = -60.0f;
     obj = D_ovl13_01_8004C340 = func_ovl13_01_8004B660(-1, 0x500000, 0x30, obj);
     obj->unk50 = 0.0f;
-    PORT_FIELD(obj, void **, 0x3C, UnkStructA, unk3C) = &D_ovl13_01_8004C2F0;
+    obj->unk3C = &D_ovl13_01_8004C2F0;
     obj->unk4C = 180.0f;
     obj->unk54 = 5.0f;
     for (i = 0; i < 3; i++) {
@@ -1297,17 +1296,17 @@ block_31:
             var_fa1 = 0.0f;
         }
         D_ovl13_01_8004C3A8.y = (f32) (D_ovl13_01_8004C3A8.y + var_fa1);
-        func_ovl13_01_80047CB4(&sp3C.x);
+        func_ovl13_01_80047CB4(&sp3C);
     }
 }
 
-void func_ovl13_01_80047CB4(void *arg0) {
+void func_ovl13_01_80047CB4(Vec3f *arg0) {
     f32 angle;
 
     if (func_ovl13_01_8004BA10(0x413) != 0) {
         angle = D_ovl13_01_8004C338->unk40->unk48->unk4[0].unk4;
-        if (M2C_FIELD(arg0, f32 *, 4) >= 0.0f) {
-            if (M2C_FIELD(arg0, f32 *, 4) > 67.5f) {
+        if (arg0->y >= 0.0f) {
+            if (arg0->y > 67.5f) {
                 if (angle <= 45.0f && angle + 2.0f > 45.0f) {
                     func_ovl13_01_80043124(0xD4, D_ovl13_01_8004C338);
                 }
@@ -1318,7 +1317,7 @@ void func_ovl13_01_80047CB4(void *arg0) {
                 }
                 angle += 1.0f;
             }
-        } else if (M2C_FIELD(arg0, f32 *, 4) < -10.0f) {
+        } else if (arg0->y < -10.0f) {
             if (angle <= 40.0f && angle + 1.0f >= 40.0f) {
                 angle = 40.0f;
             } else {
@@ -1667,12 +1666,12 @@ void func_ovl13_01_80046C2C(void) {
     func_ovl13_01_8004B798();
 }
 
-void func_ovl13_01_80046C00(void *arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5) {
-    M2C_FIELD(arg0, s32 *, 0) = arg1;
-    M2C_FIELD(arg0, f32 *, 4) = arg2;
-    M2C_FIELD(arg0, f32 *, 8) = arg3;
-    M2C_FIELD(arg0, f32 *, 0xC) = arg4;
-    M2C_FIELD(arg0, f32 *, 0x10) = arg5;
+void func_ovl13_01_80046C00(Step3C *arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5) {
+    arg0->flags = arg1;
+    arg0->unk4 = arg2;
+    arg0->unk8 = arg3;
+    arg0->unkC = arg4;
+    arg0->unk10 = arg5;
 }
 
 void func_ovl13_01_80046BB0(void) {
@@ -1926,8 +1925,8 @@ void func_ovl13_01_80045DAC(UnkStructA **arg0, f32 *arg1, f32 *arg2) {
     *arg0 = sp24;
 }
 
-void func_ovl13_01_80045D80(void *arg0, s32 arg1) {
-    func_ovl13_01_8004B348(PORT_FIELD(arg0, UnkStructA_40 **, 0x40, UnkStructA, unk40), 0x119, 0, arg1);
+void func_ovl13_01_80045D80(UnkStructA *arg0, s32 arg1) {
+    func_ovl13_01_8004B348(arg0->unk40, 0x119, 0, arg1);
 }
 
 void func_ovl13_01_80045C9C(void) {
@@ -2754,10 +2753,10 @@ void func_ovl13_01_80043158(void) {
 }
 
 static void func_ovl13_01_800430CC(UnkStructA *arg0) {
-    if (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x40)) {
+    if (!(arg0->unk40->unkC & 0x40)) {
         do {
             func_ovl13_01_8004B7D0();
-        } while (!(M2C_FIELD(PORT_FIELD(arg0, void **, 0x40, UnkStructA, unk40), s32 *, 0xC) & 0x40));
+        } while (!(arg0->unk40->unkC & 0x40));
     }
 }
 

@@ -34,6 +34,7 @@
 #endif
 #else
 typedef u32 uintptr_t;
+#define offsetof(type, member) ((u32) &((type *) 0)->member)
 #endif
 
 /*
@@ -123,27 +124,16 @@ extern uintptr_t port_v0;
 
 /*
  * Where pointers are 8 bytes (docs/PORT.md, "Where pointers are 8 bytes"):
- * PORT_FIELD(expr, type, offset, S, field) is m2c's M2C_FIELD(expr, type,
- * offset) for IDO and the field of struct S for a host, whose offset may be
- * another (PORT_ELEM: of the i-th S from expr; port/tools/m2c_port.py
- * writes them); PORT_AT(expr, offset, S, field) is the address
- * `(u8 *)expr + offset` likewise; PORT_IP(t) and PORT_UP(t)
- * are an integer type t that holds a pointer: t for IDO, intptr_t and
+ * PORT_IP(t) and PORT_UP(t) are an integer type t that holds a pointer: t for IDO, intptr_t and
  * uintptr_t for a host; PORT_PTR(x) and PORT_INT(x) are x for IDO and x
  * as a pointer or as such an integer for a host.
  */
 #ifdef TARGET_PC
-#define PORT_AT(expr, offset, S, field) ((u8 *) & ((S *)(expr))->field)
-#define PORT_FIELD(expr, type, offset, S, field) (*(type) & ((S *)(expr))->field)
-#define PORT_ELEM(expr, type, offset, S, i, field) (*(type) & ((S *)(expr))[i].field)
 #define PORT_IP(t) intptr_t
 #define PORT_UP(t) uintptr_t
 #define PORT_PTR(x) ((void *)(x))
 #define PORT_INT(x) ((intptr_t)(x))
 #else
-#define PORT_AT(expr, offset, S, field) ((u8 *)(expr) + (offset))
-#define PORT_FIELD(expr, type, offset, S, field) M2C_FIELD(expr, type, offset)
-#define PORT_ELEM(expr, type, offset, S, i, field) M2C_FIELD(expr, type, offset)
 #define PORT_IP(t) t
 #define PORT_UP(t) t
 #define PORT_PTR(x) x

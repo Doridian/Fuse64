@@ -28,8 +28,8 @@ PORT_RET(s32, void) func_8022984C(void *, s32);
 PORT_RET(void, s32) func_8022FC90(void *);
 void *func_80231274(s32, s32, s32, void *);
 
-extern s32 D_8008E658;
-extern u8 D_800AEDF0[];
+extern Rec926 D_8008E658[48];
+extern UnkStruct_800AEDF0 D_800AEDF0[];
 s16 D_802A14F0 = 0;
 s16 D_802AFE70;
 
@@ -44,9 +44,6 @@ void func_80278E28(s16 arg0, s16 arg1);
 void func_80278E84(s16 arg0, s16 arg1);
 void func_80278F00(s16 arg0);
 void func_80278FD8(u32 arg0, u8 **arg1);
-
-#define RECS ((Rec926 *) &D_8008E658)
-#define PLAYERS ((UnkStruct_800AEDF0 *) D_800AEDF0)
 
 void func_80278FD8(u32 arg0, u8 **arg1) {
     struct UnkStruct_80225CC0 *file;
@@ -67,9 +64,9 @@ void func_80278F68() {
 
     D_802AFE70 = 0;
     for (i = 0; i < 5; i++) {
-        PLAYERS[i].unk20 = 2;
+        D_800AEDF0[i].unk20 = 2;
     }
-    for (i = 0, p = RECS; i < 48; i++, p++) {
+    for (i = 0, p = D_8008E658; i < 48; i++, p++) {
         p->unk18 = NULL;
     }
 }
@@ -92,7 +89,7 @@ void func_80278E84(s16 arg0, s16 arg1) {
     s32 max;
     UnkStruct_800AEDF0 *p;
 
-    p = &PLAYERS[arg0];
+    p = &D_800AEDF0[arg0];
     p->unk20 += arg1;
     if (p->unk18 & 5) {
         max = 7;
@@ -107,7 +104,7 @@ void func_80278E84(s16 arg0, s16 arg1) {
 void func_80278E28(s16 arg0, s16 arg1) {
     UnkStruct_800AEDF0 *p;
 
-    p = &PLAYERS[arg0];
+    p = &D_800AEDF0[arg0];
     p->unk20 -= arg1;
     if (p->unk20 < 2) {
         p->unk20 = 2;
@@ -118,7 +115,7 @@ void func_80278DBC() {
     s16 i;
     Rec926 *p;
 
-    for (i = 0, p = RECS; i < 48; i++, p++) {
+    for (i = 0, p = D_8008E658; i < 48; i++, p++) {
         if (p->unk18 != NULL) {
             func_80278740(p);
             p->unk36 = 0;
@@ -259,11 +256,11 @@ void func_80278788(Rec926 *arg0) {
 void func_80278740(Rec926 *arg0) {
     func_8022FC90(arg0->unk14);
     arg0->unk18 = NULL;
-    *arg0->unk8 = 0;
+    *arg0->unk8 = NULL;
     D_802AFE70--;
 }
 
-Rec926 *func_80277FC4(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4, f32 arg5, f32 arg6, f32 arg7, s16 arg8, PORT_IP(s32) *arg9) {
+Rec926 *func_80277FC4(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4, f32 arg5, f32 arg6, f32 arg7, s16 arg8, Rec926 **arg9) {
     s16 idx;
     s16 alpha;
     s32 flags;
@@ -276,7 +273,7 @@ Rec926 *func_80277FC4(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4, f32 arg5
     if (idx == -1) {
         return NULL;
     }
-    r = &RECS[idx];
+    r = &D_8008E658[idx];
     r->unk0 = idx;
     r->unkC = 1;
     r->unkE = arg1;
@@ -455,7 +452,7 @@ s16 func_80277F74() {
     s16 i;
     Rec926 *p;
 
-    for (i = 0, p = RECS; i < 48; i++, p++) {
+    for (i = 0, p = D_8008E658; i < 48; i++, p++) {
         if (p->unk18 == NULL) {
             break;
         }

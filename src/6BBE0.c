@@ -269,7 +269,7 @@ UnkStruct_8023A834 *func_8023A834(void);
 UnkStructA *func_802443F4(s32 arg0);
 f32 func_8026E938(UnkStructA_40 *arg0);
 PORT_IP(s32) func_80270770(s16, s16);
-PORT_RET(s32, void) func_80271F74(PORT_RET(s32, void *));
+PORT_RET(s32, void) func_80271F74(Ctl87 *);
 PORT_RET(f32, void) func_80277484(void);
 void func_8027F820();
 void func_8027F858(PORT_IP(s32), s32);
@@ -314,12 +314,6 @@ extern PORT_IP(s32) D_800BD3F8;
 #define D_800BD1A8 PORT_BCFE8_98(1)
 #define D_800BD2D0 PORT_BCFE8_98(2)
 #define D_800BD3F8 PORT_BCFE8_98(3)
-/* 54E40.c and port/tools/gen_regions.py see D_800BCFE8 as port_types.h's
-   Port_800BCFE8: the same layout */
-_Static_assert(sizeof(UnkStruct_800BCFE8) == sizeof(Port_800BCFE8), "Port_800BCFE8's size");
-_Static_assert(offsetof(UnkStruct_800BCFE8, unk18) == offsetof(Port_800BCFE8, unk18), "Port_800BCFE8.unk18");
-_Static_assert(offsetof(UnkStruct_800BCFE8, unk98) == offsetof(Port_800BCFE8, unk98), "Port_800BCFE8.unk98");
-_Static_assert(offsetof(UnkStruct_800BCFE8, unk9C) == offsetof(Port_800BCFE8, unk9C), "Port_800BCFE8.unk9C");
 #endif
 extern u8 D_800BD488[];
 extern u8 D_800BE848[];
@@ -1180,7 +1174,7 @@ void func_8025C590(s32 arg0) {
     if (temp_v0->unk24 != 0) {
         if (temp_v0->unk28 != NULL) {
             if (temp_v0->unk28->unk8 & 0x20000) {
-                func_80271F74(PORT_PTR(temp_v0->unk40));
+                func_80271F74(temp_v0->unk40);
             }
             func_8022FC90(temp_v0->unk28);
             temp_v0->unk28 = NULL;
@@ -1834,7 +1828,7 @@ loop_148:
                                 func_8024585C(0);
                                 break;
                             }
-                            var_s5 = func_8022F4AC(var_fp->unk18, 0x10, PORT_PTR(D_800AEDF0[var_fp->unkC].unk4C));
+                            var_s5 = func_8022F4AC(var_fp->unk18, 0x10, D_800AEDF0[var_fp->unkC].unk4C);
                             if (var_s5 != 0) {
                                 func_80232BA0(&var_fp->unk18->unk58, var_fp->unk18);
                                 break;
@@ -3287,7 +3281,7 @@ block_873:
                                                             }
                                                         }
                                                     }
-                                                    if ((sp148->unk14[var_fp->unkC] > 0) && (func_8025E63C() > 0.949999988079071) && (func_80244BA4(var_fp->unkC, 0x8000) != 0) && (func_802703B4(PORT_PTR(D_800AEDF0[var_fp->unkC].unk2C)) != 0)) {
+                                                    if ((sp148->unk14[var_fp->unkC] > 0) && (func_8025E63C() > 0.949999988079071) && (func_80244BA4(var_fp->unkC, 0x8000) != 0) && (func_802703B4(D_800AEDF0[var_fp->unkC].unk2C) != NULL)) {
                                                         func_80254C90(var_fp);
                                                     }
                                                     if (var_fp->unk4 == 0) {
@@ -3409,7 +3403,7 @@ static void func_802551B4(UnkStruct_800BCFE8 *arg0) {
 }
 
 static void func_80255174(UnkStruct_800BCFE8 *arg0) {
-    func_80250338(arg0->unk10, &arg0->unk2C);
+    func_80250338(arg0->unk10, &arg0->unk2C.x);
     func_8026DCAC(arg0->unk2C.x, arg0->unk2C.y, arg0->unk2C.z, &arg0->unk50, 2);
 }
 
@@ -4682,7 +4676,7 @@ static void func_802515D8(UnkStruct_800BCFE8 *arg0) {
     s32 *cur;
     s32 *hist;
 
-    func_80250338(arg0->unkC, &arg0->unk20);
+    func_80250338(arg0->unkC, &arg0->unk20.x);
     cur = arg0->unk38.i;
     func_8026DCAC(arg0->unk20.x, arg0->unk20.y, arg0->unk20.z, cur, 2);
     hist = ((s32 (*)[6]) (&arg0->unkA4))[arg0->unk11C];

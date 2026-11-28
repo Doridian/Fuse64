@@ -141,14 +141,12 @@
  * which uopt colours as the original (it took dead reads, `if (r == 60)
  * {}` etc., before the counts were found).
  * -O3 drops unreferenced .bss, so the unused static (its body dropped)
- * 8004F820 stores to every filler; the 12- and 8-byte fillers are split
- * (800513BC/C0/C4, 800513EC/F0) because IDO 8-aligns arrays of 8 bytes
- * or more (scratch/bsscheck.sh: every symbol at its address, .bss 0x230).
+ * 8004F820 stores to every filler (scratch/bsscheck.sh: every symbol at
+ * its address, .bss 0x230); 800513B8 is a Vec3f and 800513E8 0xC02's
+ * three words, both 8-aligned already.
  */
 #include "common.h"
-#include "m2c.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
 
 #define W360(v) (((v) >= 360.0f) ? (v) - 360.0f : ((v) < 0.0f) ? (v) + 360.0f : (v))
 
@@ -205,7 +203,7 @@ f32 func_ovl15_02_80050560(Vec3f *, Vec3f *); /* 0x1806, kept: its callers pass 
 #define ZJ_1807 func_ovl15_02_80050568
 #define ZJ_180C func_ovl15_02_80050590
 #define ZJ_180D func_ovl15_02_80050598
-void func_ovl15_02_800505A0(UnkStructA *, UnkStructA *, void *, s32); /* 0x180E, kept: its callers pass a u32 (*)[5] (the header's Step3C *) */
+#define ZJ_180E func_ovl15_02_800505A0
 #define ZJ_1810 func_ovl15_02_800505B0
 #define ZJ_1811 func_ovl15_02_800505B8
 #define ZJ_1812 func_ovl15_02_800505C0
@@ -305,30 +303,15 @@ u8 D_ovl15_02_80051348[4];
 s32 D_ovl15_02_8005134C;
 s32 D_ovl15_02_80051350;
 Vec3f D_ovl15_02_80051358;
-s32 D_ovl15_02_80051368[17 + 3 * PORT_LP64]; /* (where pointers are 8 bytes 4ED50.c reads its links at 0x40 and 0x48) */
+UnkStruct_802363BC D_ovl15_02_80051368;
 UnkStruct_802AC610 *D_ovl15_02_800513AC;
 UnkStructA * D_ovl15_02_800513B0[2];
-/* (a Vec3f: M2C_FIELD(&D_800513B8, f32 *, 4 and 8), func_80050498) */
-struct port_bss_ovl15_02_800513B8 {
-    f32 D_ovl15_02_800513B8;
-    u8 D_ovl15_02_800513BC[4];
-    u8 D_ovl15_02_800513C0[4];
-} port_bss_ovl15_02_800513B8;
-#define D_ovl15_02_800513B8 (port_bss_ovl15_02_800513B8.D_ovl15_02_800513B8)
-#define D_ovl15_02_800513BC (port_bss_ovl15_02_800513B8.D_ovl15_02_800513BC)
-#define D_ovl15_02_800513C0 (port_bss_ovl15_02_800513B8.D_ovl15_02_800513C0)
+Vec3f D_ovl15_02_800513B8;
 Vec3f D_ovl15_02_800513C8;
 Vec3f D_ovl15_02_800513D8;
 u8 D_ovl15_02_800513E4[4];
-/* (802438BC (0xC02) writes three words; M2C_FIELD(&D_800513E8, s32 *, 8)) */
-struct port_bss_ovl15_02_800513E8 {
-    s32 D_ovl15_02_800513E8;
-    u8 D_ovl15_02_800513EC[4];
-    u8 D_ovl15_02_800513F0[4];
-} port_bss_ovl15_02_800513E8;
-#define D_ovl15_02_800513E8 (port_bss_ovl15_02_800513E8.D_ovl15_02_800513E8)
-#define D_ovl15_02_800513EC (port_bss_ovl15_02_800513E8.D_ovl15_02_800513EC)
-#define D_ovl15_02_800513F0 (port_bss_ovl15_02_800513E8.D_ovl15_02_800513F0)
+/* (802438BC (0xC02) writes three words: x, its count, y) */
+s32 D_ovl15_02_800513E8[3];
 UnkStructA * D_ovl15_02_800513F4;
 UnkStruct_802B0260 * D_ovl15_02_800513F8;
 s32 D_ovl15_02_800513FC;
@@ -393,18 +376,14 @@ u8 D_ovl15_02_80051348[4];
 s32 D_ovl15_02_8005134C;
 s32 D_ovl15_02_80051350;
 Vec3f D_ovl15_02_80051358;
-s32 D_ovl15_02_80051368[17];
+UnkStruct_802363BC D_ovl15_02_80051368;
 UnkStruct_802AC610 *D_ovl15_02_800513AC;
 UnkStructA * D_ovl15_02_800513B0[2];
-f32 D_ovl15_02_800513B8;
-u8 D_ovl15_02_800513BC[4];
-u8 D_ovl15_02_800513C0[4];
+Vec3f D_ovl15_02_800513B8;
 Vec3f D_ovl15_02_800513C8;
 Vec3f D_ovl15_02_800513D8;
 u8 D_ovl15_02_800513E4[4];
-s32 D_ovl15_02_800513E8;
-u8 D_ovl15_02_800513EC[4];
-u8 D_ovl15_02_800513F0[4];
+s32 D_ovl15_02_800513E8[3];
 UnkStructA * D_ovl15_02_800513F4;
 UnkStruct_802B0260 * D_ovl15_02_800513F8;
 s32 D_ovl15_02_800513FC;
@@ -686,40 +665,19 @@ Vec3f D_ovl15_02_80050F7C[8] = {
     { 2323.0686f, 140.0f, 898.07635f },
     { 2323.0686f, 53.0f, 898.07635f },
 };
-#ifdef TARGET_PC
-/* one record of five words (as D_ovl15_02_80050FF0's), which the code and
-   the engine read through D_ovl15_02_80050FDC: in one object on the host */
-struct {
-    u32 D_ovl15_02_80050FDC[2];
-    f32 D_ovl15_02_80050FE4;
-    f32 D_ovl15_02_80050FE8;
-    f32 D_ovl15_02_80050FEC;
-} port_data_ovl15_02_80050FDC = { { 0x00020001, 0x42940000 }, 0.1f, 0.05f, 0.75f };
-#define D_ovl15_02_80050FDC (port_data_ovl15_02_80050FDC.D_ovl15_02_80050FDC)
-#define D_ovl15_02_80050FE4 (port_data_ovl15_02_80050FDC.D_ovl15_02_80050FE4)
-#define D_ovl15_02_80050FE8 (port_data_ovl15_02_80050FDC.D_ovl15_02_80050FE8)
-#define D_ovl15_02_80050FEC (port_data_ovl15_02_80050FDC.D_ovl15_02_80050FEC)
-#else
-u32 D_ovl15_02_80050FDC[2] = { 0x00020001, 0x42940000 };
-f32 D_ovl15_02_80050FE4 = 0.1f;
-f32 D_ovl15_02_80050FE8 = 0.05f;
-f32 D_ovl15_02_80050FEC = 0.75f;
-#endif
-u32 D_ovl15_02_80050FF0[5] = { 0x00030001, 0x3F800000, 0x3C23D70A, 0x3C23D70A, 0x00000000 };
-u32 D_ovl15_02_80051004[5] = { 0x00020001, 0x42DC0000, 0x3DCCCCCD, 0x3D4CCCCD, 0x3F400000 };
-u32 D_ovl15_02_80051018[5] = { 0x00020001, 0x42960000, 0x3DCCCCCD, 0x3D4CCCCD, 0x3F400000 };
-u32 D_ovl15_02_8005102C[5] = { 0x00020001, 0x42AE0000, 0x3DCCCCCD, 0x3D4CCCCD, 0x3F400000 };
+/* the path steps the objects follow (ZeroJump 0x180E) */
+Step3C D_ovl15_02_80050FDC = { 0x00020001, 74.0f, 0.1f, 0.05f, 0.75f };
+Step3C D_ovl15_02_80050FF0 = { 0x00030001, 1.0f, 0.01f, 0.01f, 0.0f };
+Step3C D_ovl15_02_80051004 = { 0x00020001, 110.0f, 0.1f, 0.05f, 0.75f };
+Step3C D_ovl15_02_80051018 = { 0x00020001, 75.0f, 0.1f, 0.05f, 0.75f };
+Step3C D_ovl15_02_8005102C = { 0x00020001, 87.0f, 0.1f, 0.05f, 0.75f };
 
 /* unused: the stubs IDO -O3 leaves after the tail (an unused static's
  * body is dropped). The first is the one that used the .bss words nothing
  * else uses: a reference from it keeps them out of common */
 static void func_ovl15_02_8004F820(void) {
     D_ovl15_02_80051348[0] = 0;
-    D_ovl15_02_800513BC[0] = 0;
-    D_ovl15_02_800513C0[0] = 0;
     D_ovl15_02_800513E4[0] = 0;
-    D_ovl15_02_800513EC[0] = 0;
-    D_ovl15_02_800513F0[0] = 0;
     D_ovl15_02_80051548[0] = 0;
 }
 
@@ -850,10 +808,10 @@ void func_ovl15_02_8004F36C(void) {
     func_ovl15_02_8004FBD0(0x2E7);
     func_ovl15_02_8004FD68();
     func_ovl15_02_8004FDF8(func_ovl15_02_8004FD98())->unk40->unk20 = 180.0f;
-    func_ovl15_02_8004FBC8(&D_ovl15_02_800513E8);
-    D_ovl15_02_800513D8.x = ((f32) ((s32) M2C_FIELD(&D_ovl15_02_800513E8, s32 *, 0) / 2) * 100.0f) - 50.0f;
+    func_ovl15_02_8004FBC8(D_ovl15_02_800513E8);
+    D_ovl15_02_800513D8.x = ((f32) ((s32) D_ovl15_02_800513E8[0] / 2) * 100.0f) - 50.0f;
     D_ovl15_02_800513D8.y = 0.0f;
-    D_ovl15_02_800513D8.z = ((f32) ((s32) M2C_FIELD(&D_ovl15_02_800513E8, s32 *, 8) / 2) * 100.0f) - 50.0f;
+    D_ovl15_02_800513D8.z = ((f32) ((s32) D_ovl15_02_800513E8[2] / 2) * 100.0f) - 50.0f;
     D_ovl15_02_80051344 = func_ovl15_02_8004FD98(); func_ovl15_02_8004FD78(&D_ovl15_02_80051338);
     func_ovl15_02_8004FDA0(D_ovl15_02_80051344, &D_ovl15_02_80051328);
     func_ovl15_02_8004FCF0(func_ovl15_02_8004EF80);
@@ -863,8 +821,8 @@ void func_ovl15_02_8004F36C(void) {
     D_ovl15_02_800513F8->unk40 = 0.5f;
     D_ovl15_02_800513F8->unk44 = D_ovl15_02_800513F8->unk40 * 0.75f;
     D_ovl15_02_800513F8->unk3C = D_ovl15_02_800513F8->unk4C * 0.2f;
-    M2C_FIELD(D_ovl15_02_800513F8, s32 *, 0xC) = (s32) (M2C_FIELD(D_ovl15_02_800513F8, s32 *, 0xC) | 0x80);
-    M2C_FIELD(D_ovl15_02_800513F8, s32 *, 0x14) = 0;
+    D_ovl15_02_800513F8->unkC = (s32) (D_ovl15_02_800513F8->unkC | 0x80);
+    D_ovl15_02_800513F8->unk14 = 0;
     func_ovl15_02_80050A50(1);
     func_ovl15_02_8004EE94();
     func_ovl15_02_800506F0();
@@ -881,10 +839,10 @@ void func_ovl15_02_8004F220(void) {
     func_ovl15_02_800504B8(D_ovl15_02_800513D8.x, D_ovl15_02_800513D8.z, D_ovl15_02_800513D8.x, D_ovl15_02_800513D8.z);
     func_ovl15_02_800504A8(D_ovl15_02_800513D8.x, D_ovl15_02_800513D8.z, 960.0f, 960.0f);
     func_ovl15_02_80050418(0.0f, 25.0f, 2500.0f);
-    M2C_FIELD(&D_ovl15_02_800513B8, f32 *, 0) = 0.0f;
-    M2C_FIELD(&D_ovl15_02_800513B8, f32 *, 4) = 70.0f;
-    M2C_FIELD(&D_ovl15_02_800513B8, f32 *, 8) = 200.0f;
-    func_ovl15_02_80050498(&D_ovl15_02_800513B8);
+    D_ovl15_02_800513B8.x = 0.0f;
+    D_ovl15_02_800513B8.y = 70.0f;
+    D_ovl15_02_800513B8.z = 200.0f;
+    func_ovl15_02_80050498(&D_ovl15_02_800513B8.x);
     func_ovl15_02_800503E8(0);
     func_ovl15_02_800505B0(0);
     func_ovl15_02_80043F80();
@@ -1091,10 +1049,10 @@ void func_ovl15_02_8004E6B4(UnkStructA *arg0) {
         D[i][j]->unk54 = -55.0f;
         j++;
         D[i][j] = func_ovl15_02_800505E0(-1, 0x01000000, 0xD0, NULL);
-        func_ovl15_02_800505A0(D[i][j - 1], D[i][j], D_ovl15_02_80050FF0, 0x150);
+        func_ovl15_02_800505A0(D[i][j - 1], D[i][j], &D_ovl15_02_80050FF0, 0x150);
         j++;
         D[i][j] = func_ovl15_02_800505E0(0x2EC, 0x01000000, 0xD0, NULL);
-        func_ovl15_02_800505A0(D[i][j - 1], D[i][j], D_ovl15_02_80050FF0, 0x150);
+        func_ovl15_02_800505A0(D[i][j - 1], D[i][j], &D_ovl15_02_80050FF0, 0x150);
         sign *= -1.0f;
     }
 }
@@ -1999,7 +1957,7 @@ void func_ovl15_02_8004BB68() {
 
     self = func_ovl15_02_80050730();
     a = self->unk40->unk36;
-    o = func_ovl15_02_8004BAC0(PORT_FIELD(self, UnkStructA **, 0x44, UnkStructA, unk44));
+    o = func_ovl15_02_8004BAC0(self->unk44);
     o->unk4C = self->unk4C;
     o->unk50 = self->unk50;
     o->unk54 = self->unk54;
@@ -2402,7 +2360,7 @@ void func_ovl15_02_8004A638() {
     for (i = 0; i < 60; i++) {
         t = i / 60.0f;
         D_ovl15_02_800513F4->unk40->unk36 = (s32) ((1.0f - t) * 204.0f) + 51;
-        M2C_FIELD(D_ovl15_02_800513F8, s32 *, 0x14) = 255.0f * t;
+        D_ovl15_02_800513F8->unk14 = 255.0f * t;
         func_ovl15_02_80050750();
     }
     j = 16;
@@ -2418,7 +2376,7 @@ void func_ovl15_02_8004A638() {
     for (i = 0; i < 60; i++) {
         t = i / 60.0f;
         D_ovl15_02_800513F4->unk40->unk36 = (s32) (204.0f * t) + 51;
-        M2C_FIELD(D_ovl15_02_800513F8, s32 *, 0x14) = (1.0f - t) * 255.0f;
+        D_ovl15_02_800513F8->unk14 = (1.0f - t) * 255.0f;
         func_ovl15_02_80050750();
     }
     func_ovl15_02_800507A8(D_ovl15_02_800513F8, 0x20000000);
@@ -2848,7 +2806,7 @@ void func_ovl15_02_80048C1C() {
     s32 i;
 
     obj = func_ovl15_02_80050730();
-    tgt = PORT_FIELD(obj, UnkStructA **, 0x44, UnkStructA, unk44);
+    tgt = obj->unk44;
     for (i = 0; i < 16; i++) {
         func_ovl15_02_80050688(tgt, &buf[i].x);
         if (tgt->unk28 != 0x305) {
@@ -2928,9 +2886,9 @@ void func_ovl15_02_80048630() {
     func_ovl15_02_80050550(&dir, &out);
     D_ovl15_02_80051430[0]->unk68 = 20.0f;
     D_ovl15_02_80051430[0]->unk70 = 1.6333334f;
-    D_ovl15_02_80050FE8 = 0.0f;
-    D_ovl15_02_80050FE4 = 0.001f;
-    D_ovl15_02_80050FEC = 0.9999f;
+    D_ovl15_02_80050FDC.unkC = 0.0f;
+    D_ovl15_02_80050FDC.unk8 = 0.001f;
+    D_ovl15_02_80050FDC.unk10 = 0.9999f;
     h = 0.0f;
     while (D_ovl15_02_80051430[0]->unk68 != 0.0f) {
         if (D_ovl15_02_80051430[0]->unk6C < D_ovl15_02_80051430[0]->unk68 && D_ovl15_02_80051430[0]->unk68 <= D_ovl15_02_80051430[0]->unk70 + D_ovl15_02_80051430[0]->unk6C) {
@@ -2952,9 +2910,9 @@ void func_ovl15_02_80048630() {
         func_ovl15_02_80050638(D_ovl15_02_80051430[0]);
         func_ovl15_02_80050750();
     }
-    D_ovl15_02_80050FE8 = 0.05f;
-    D_ovl15_02_80050FEC = 0.75f;
-    D_ovl15_02_80050FE4 = 0.1f;
+    D_ovl15_02_80050FDC.unkC = 0.05f;
+    D_ovl15_02_80050FDC.unk10 = 0.75f;
+    D_ovl15_02_80050FDC.unk8 = 0.1f;
     func_ovl15_02_800505B8(D_ovl15_02_80051430[0], 0x400000);
     func_ovl15_02_80050718();
 }
@@ -4301,23 +4259,23 @@ void func_ovl15_02_80043F80(void) {
         D_ovl15_02_8005142C->unk40->unk36 = 0;
         func_ovl15_02_800505B8(D_ovl15_02_80051424, 0x80000);
         D_ovl15_02_80051424->unk40->unk36 = 0;
-        M2C_FIELD(&D_ovl15_02_80051368, s32 *, 0) = 0x3C;
-        M2C_FIELD(&D_ovl15_02_80051368, s32 *, 4) = 1;
-        M2C_FIELD(&D_ovl15_02_80051368, s32 *, 8) = 0;
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0xC) = -1.6666666f;
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x10) = -7.1f;
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x14) = -8.966666f;
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x18) = (f32) ((M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0xC) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x1C) = (f32) ((M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x10) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x20) = (f32) ((M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x14) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x24) = -0.033333335f;
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x28) = 16.666666f;
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x2C) = 35.0f;
-        M2C_FIELD(&D_ovl15_02_80051368, s32 *, 0x3C) = 0;
-        M2C_FIELD(&D_ovl15_02_80051368, s32 *, 0x40) = 0;
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x30) = (f32) ((M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x24) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x34) = (f32) ((M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x28) / 60.0f) * -1.0f);
-        M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x38) = (f32) ((M2C_FIELD(&D_ovl15_02_80051368, f32 *, 0x2C) / 60.0f) * -1.0f);
+        D_ovl15_02_80051368.unk0 = 0x3C;
+        D_ovl15_02_80051368.unk4 = 1;
+        D_ovl15_02_80051368.unk8 = 0;
+        D_ovl15_02_80051368.unkC = -1.6666666f;
+        D_ovl15_02_80051368.unk10 = -7.1f;
+        D_ovl15_02_80051368.unk14 = -8.966666f;
+        D_ovl15_02_80051368.unk18 = (f32) ((D_ovl15_02_80051368.unkC / 60.0f) * -1.0f);
+        D_ovl15_02_80051368.unk1C = (f32) ((D_ovl15_02_80051368.unk10 / 60.0f) * -1.0f);
+        D_ovl15_02_80051368.unk20 = (f32) ((D_ovl15_02_80051368.unk14 / 60.0f) * -1.0f);
+        D_ovl15_02_80051368.unk24 = -0.033333335f;
+        D_ovl15_02_80051368.unk28 = 16.666666f;
+        D_ovl15_02_80051368.unk2C = 35.0f;
+        D_ovl15_02_80051368.unk3C = 0;
+        D_ovl15_02_80051368.unk40 = 0;
+        D_ovl15_02_80051368.unk30 = (f32) ((D_ovl15_02_80051368.unk24 / 60.0f) * -1.0f);
+        D_ovl15_02_80051368.unk34 = (f32) ((D_ovl15_02_80051368.unk28 / 60.0f) * -1.0f);
+        D_ovl15_02_80051368.unk38 = (f32) ((D_ovl15_02_80051368.unk2C / 60.0f) * -1.0f);
     }
 }
 
@@ -4412,11 +4370,11 @@ void func_ovl15_02_80043688(void) {
         func_ovl15_02_80050590(D_ovl15_02_80051458[4]);
         func_ovl15_02_80043128(8);
         func_ovl15_02_800505B8(D_ovl15_02_8005142C, 0x04000000);
-        D_ovl15_02_80050FDC[0] &= ~1;
-        D_ovl15_02_80050FDC[0] |= 2;
-        M2C_FIELD(&D_ovl15_02_80050FDC, f32 *, 8) = 0.25f;
-        PORT_FIELD(D_ovl15_02_80051430[0], M2C_UNK **, 0x3C, UnkStructA, unk3C) = (M2C_UNK *) &D_ovl15_02_80050FDC;
-        PORT_FIELD(D_ovl15_02_80051428, M2C_UNK **, 0x3C, UnkStructA, unk3C) = (M2C_UNK *) &D_ovl15_02_80050FDC;
+        D_ovl15_02_80050FDC.flags &= ~1;
+        D_ovl15_02_80050FDC.flags |= 2;
+        D_ovl15_02_80050FDC.unk8 = 0.25f;
+        D_ovl15_02_80051430[0]->unk3C = &D_ovl15_02_80050FDC;
+        D_ovl15_02_80051428->unk3C = &D_ovl15_02_80050FDC;
         played = 0;
         for (n = D_ovl15_02_800514E0, t = 0.0f; t < n; t += 1.0f) {
             D_ovl15_02_800514C8 = func_ovl15_02_800508B0((t / n) * 180.0f) * 30.0f;
@@ -4426,11 +4384,11 @@ void func_ovl15_02_80043688(void) {
             }
             func_ovl15_02_80050750();
         }
-        PORT_FIELD(D_ovl15_02_80051430[0], M2C_UNK **, 0x3C, UnkStructA, unk3C) = NULL;
-        PORT_FIELD(D_ovl15_02_80051428, M2C_UNK **, 0x3C, UnkStructA, unk3C) = PORT_FIELD(D_ovl15_02_80051430[0], M2C_UNK **, 0x3C, UnkStructA, unk3C);
-        D_ovl15_02_80050FDC[0] = 0x20001;
-        M2C_FIELD(&D_ovl15_02_80050FDC, f32 *, 0xC) = 0.05f;
-        M2C_FIELD(&D_ovl15_02_80050FDC, f32 *, 8) = 0.1f;
+        D_ovl15_02_80051430[0]->unk3C = NULL;
+        D_ovl15_02_80051428->unk3C = D_ovl15_02_80051430[0]->unk3C;
+        D_ovl15_02_80050FDC.flags = 0x20001;
+        D_ovl15_02_80050FDC.unkC = 0.05f;
+        D_ovl15_02_80050FDC.unk8 = 0.1f;
         func_ovl15_02_80050598(D_ovl15_02_80051450[0], D_ovl15_02_80051458[0]);
         func_ovl15_02_80050598(D_ovl15_02_80051450[0], D_ovl15_02_80051458[4]);
         func_ovl15_02_80050750();
@@ -4453,7 +4411,7 @@ void func_ovl15_02_80043688(void) {
         }
         func_ovl15_02_800505C0(D_ovl15_02_800513F4, 0x80000);
         func_ovl15_02_80050728(0x1E);
-        func_ovl15_02_80050430((UnkStruct_802363BC *) &D_ovl15_02_80051368, 0x170, 0);
+        func_ovl15_02_80050430(&D_ovl15_02_80051368, 0x170, 0);
         func_ovl15_02_80043078(0.75f);
         func_ovl15_02_80050450();
         func_ovl15_02_800503F8(2300.0f, 287.0f, 1531.0f);

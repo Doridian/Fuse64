@@ -162,10 +162,12 @@ argument), and proto_check.py checks the ones that matter where pointers
 are 8 bytes.
 
 It also counts the byte offsets left in `src/` and `include/` (m2c's
-`M2C_FIELD`, common.h's `PORT_FIELD`, `PORT_ELEM` and `PORT_AT`, their
-`#define`s aside), per file, every run; `--check` fails if the total is
-above `OFFSET_BASELINE` in the script (183 on 2026-11-28, from 3163:
-6BBE0's, ovl_13_02's, 54E40's, 48600's, 80580's, 8A7A0's and 5E3F0's are fields now), and says to lower it when it is below, so
+`M2C_FIELD`, from a draft not yet typed, `#define`s and comment lines
+aside; common.h's `PORT_FIELD`, `PORT_ELEM` and `PORT_AT`, the port's
+way to the same offsets, went with the last of them), per file, every run; `--check` fails if the total is
+above `OFFSET_BASELINE` in the script (0 on 2026-11-28, from 3163:
+6BBE0's, ovl_13_02's, 54E40's, 48600's, 80580's, 8A7A0's, 5E3F0's and the
+overlays' (0B_02, 0B_03, 13_01, 14_01, 14_02, 15_01, 15_02) are fields now), and says to lower it when it is below, so
 that no file's count can rise. A file's offsets go by giving its
 objects their struct types: the base's variable or parameter typed (an
 `f32 *`, `u8 *` or `s32 *` that holds an object), each offset the field
@@ -1541,7 +1543,7 @@ D_802A14B4 and module 0x27's table, which only 8A7A0 uses; 8A7A0:
 D_802AFCF4/D_802AFCF8 inside the slots written as offsets from
 D_802AFCE8 (postsplit only defines interior names the asm uses),
 D_802AFCE8 a byte array as before (a `Slot30[5]` changed
-func_80270770's registers) and the nodes a `Node3C[2]`; 9CAB0: .data
+func_80270770's registers) and the nodes a `Node3C[2]` (now `Ctl87[2]`); 9CAB0: .data
 and .rodata, its .bss outside main_code; 949A0: all three, .data module
 0x28's table and .bss all that it and 93850 use (93850 has neither: the
 table is 949A0's functions, and 949A0 their main user); 97610: .data

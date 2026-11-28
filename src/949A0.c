@@ -65,7 +65,7 @@ extern s32 D_802AC5D0;
 
 #define ABSF(x) ((x) < 0.0f ? -(x) : (x))
 
-s32 func_8027A1F4(UnkStructA *arg0, PORT_IP(s32) arg1);
+s32 func_8027A1F4(UnkStructA *arg0, Ctl87 *arg1);
 UnkStruct_800BB4A8 *func_8027AA74(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s32 arg4, s32 arg5, s32 arg6);
 s32 func_8027B094(s16 arg0);
 void func_8027B0BC(s16 arg0);
@@ -323,7 +323,7 @@ s32 func_8027B5A8(UnkStructA *arg0) {
     if (func_802712A8(&node->unk54, 1) != 0) {
         func_8027036C(&node->unk54, 1);
         func_802313DC(node->unk14, 0x20000);
-        func_80270B20(PORT_PTR(node->unk18));
+        func_80270B20(node->unk18);
     }
     func_80270354(&node->unk54, 2);
     func_80270354(&node->unk54, 0x40);
@@ -899,7 +899,7 @@ void func_8027A264(UnkStruct_800BB4A8 *arg0, s16 arg1) {
         obj->unk68 = 25.0f;
         obj->unk6C = 1.0f;
         ptr->flags = obj->unk8;
-        if (func_8027A1F4(obj, (PORT_IP(s32))ptr)) {
+        if (func_8027A1F4(obj, ptr)) {
             func_80270080(ptr);
             func_80270354(&arg0->unk54, 0x20);
             func_80231408(obj, 0x20000);
@@ -911,7 +911,7 @@ void func_8027A264(UnkStruct_800BB4A8 *arg0, s16 arg1) {
     }
 }
 
-s32 func_8027A1F4(UnkStructA *arg0, PORT_IP(s32) arg1) {
+s32 func_8027A1F4(UnkStructA *arg0, Ctl87 *arg1) {
     UnkStruct_800BB4A8 *node = func_8027A1A0(arg0);
 
     func_80231408(arg0, 0x20000);

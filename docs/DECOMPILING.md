@@ -195,9 +195,13 @@ The pointer casts that stand in for a type are counted the same way:
 `(u8 *)`, `(s8 *)`, `(s16 *)`, `(u16 *)`, `(s32 *)`, `(u32 *)`, `(f32 *)`
 and `(void *)` with an operand after them (a prototype's `(void *)`
 parameter doesn't count), `#define` and comment lines aside, per file;
-`--check` fails above `CAST_BASELINE` and says to lower it below. A cast
+`--check` fails above `CAST_BASELINE` (436 on 2026-11-28) and says to
+lower it below. A cast
 goes by typing what it stands for: the variable, parameter, static or
-field that holds the object, a function's position as a `Vec3f *` where
+field that holds the object, a variant's fields as a union where one
+kind holds a pointer and another a number there (model.h's `UnkChan`
+and `UnkTrack`: a key list's arrays, or a curve's key set and its
+`UnkCurve`), a function's position as a `Vec3f *` where
 its callers' are `Vec3f`s (an `f32 x[3]` local as a `Vec3f`, `x[1]` as
 `x.y`), a ZeroJump view of the type the callers pass (an overlay's own
 declaration where its callers differ from the header's, as for 0x182C,
@@ -206,7 +210,11 @@ integer kept as an integer (15_02's 80046064 id, 14_01's 80048D48).
 What's left is mostly genuine: an integer passed as a task's word
 (ZeroJump 0x1900 takes a `void *`, which some tasks read as a pointer
 and others as a number), a float's bits in an integer argument
-(`/* fake: */` where only that matches), a library call's argument. An
+(`/* fake: */` where only that matches), a library call's argument, an
+address in a loaded file (`(u8 *) file + e->offset`, its chunk or
+picture), a word stream read as ints and floats (45170), a `-1`
+sentinel, and byte buffers (AD5B0's EEPROM blocks, func_8022616C's
+reads: as a `void *` its copy moves the prologue). An
 `f32 x[3]` local can't always become a `Vec3f`: uopt may order a sum's
 operands differently (15_01's 80044C1C keeps its nine arrays, marked).
 

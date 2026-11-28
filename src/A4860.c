@@ -76,7 +76,7 @@ void func_8028A154(void) {
     s32 i;
     u8 *dst;
 
-    dst = (u8 *)&D_8008E570;
+    dst = (u8 *)&D_8008E570; /* fake: a byte pointer moved 0x48 on after the calls, for the register (above), where the field is &D_8008E570.unk18[12] */
     func_8028A0E4();
     func_8028A0B4();
     func_8028A08C();

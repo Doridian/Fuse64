@@ -41,7 +41,7 @@ s32 D_802A54D0;
 
 void func_8022BB00(UnkTree *arg0);
 void func_8022BC64(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2, f32 arg3);
-void func_8022BCC8(UnkInst *arg0, PORT_IP(s32) arg1, f32 arg2);
+void func_8022BCC8(UnkInst *arg0, s32 arg1, f32 arg2);
 f32 func_8022BE48(UnkCurve *arg0, f32 arg1);
 void func_8022BF44(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2, f32 arg3);
 f32 func_8022BF9C(f32 arg0, f32 arg1, f32 arg2);
@@ -193,9 +193,9 @@ UnkAnim *func_8022C8B8(UnkInst *arg0, s32 arg1) {
                 }
                 k = (UnkChanKeys *)&D_802A54FC[D_802A54D4].unk4;
                 D_802A54E8 = k->unk4;
-                D_802A5504->unk10 = D_802A54F8 = malloc(D_802A54E8 * 4);
-                D_802A5504->unk14 = D_802A54F4 = malloc(D_802A54E8 * 4);
-                D_802A5504->unk18 = D_802A54E8;
+                D_802A5504->unk10.keys.unk10 = D_802A54F8 = malloc(D_802A54E8 * 4);
+                D_802A5504->unk10.keys.unk14 = D_802A54F4 = malloc(D_802A54E8 * 4);
+                D_802A5504->unk10.keys.unk18 = D_802A54E8;
                 D_802A5504->unk1C = func_8022C7EC(arg0->unk28);
                 D_802A5504->unk20 = -1;
                 D_802A5504->unk24 = -1;
@@ -208,10 +208,10 @@ UnkAnim *func_8022C8B8(UnkInst *arg0, s32 arg1) {
                 break;
             case 0x30:
                 chan = &D_802A54FC[D_802A54D4];
-                D_802A5504->unk10 = (s32 *)chan->unkC;
+                D_802A5504->unk10.curve.unk10 = chan->unkC.curve.unkC;
                 D_802A54E0 = chan->unk8;
-                D_802A5504->unk14 = (s32 *)D_802A54E0;
-                D_802A5504->unk18 = (PORT_IP(s32))&chan->unk10;
+                D_802A5504->unk10.curve.unk14 = D_802A54E0;
+                D_802A5504->unk10.curve.unk18 = &chan->unkC.curve.unk10;
                 D_802A54EC = chan->unk4;
                 D_802A54F0 = chan->unk4 + chan->unk8;
                 break;
@@ -272,9 +272,9 @@ void func_8022C530(UnkAnim *arg0, f32 arg1, s32 arg2) {
         }
         t = arg1 - (f32)track->unk8;
         if (track->unk4 == 0x2F) {
-            n = track->unk18;
-            times = track->unk14;
-            keys = track->unk10;
+            n = track->unk10.keys.unk18;
+            times = track->unk10.keys.unk14;
+            keys = track->unk10.keys.unk10;
             for (j = 1; j < n; j++) {
                 if ((s32)t < times[j]) {
                     break;
@@ -294,7 +294,7 @@ void func_8022C530(UnkAnim *arg0, f32 arg1, s32 arg2) {
             u = (t - times[j - 1]) / (times[j] - times[j - 1]);
             func_8022C09C(track->unk1C, u);
         } else if (track->unk4 == 0x30) {
-            func_8022BCC8(inst, (PORT_IP(s32))track->unk10, func_8022BE48((UnkCurve *)track->unk18, t));
+            func_8022BCC8(inst, track->unk10.curve.unk10, func_8022BE48(track->unk10.curve.unk18, t));
         }
     }
 }
@@ -438,7 +438,7 @@ f32 func_8022BE48(UnkCurve *arg0, f32 arg1) {
     return ret;
 }
 
-void func_8022BCC8(UnkInst *arg0, PORT_IP(s32) arg1, f32 arg2) {
+void func_8022BCC8(UnkInst *arg0, s32 arg1, f32 arg2) {
     UnkKeySet *set;
     UnkKey *keys;
     s32 n;
@@ -474,8 +474,8 @@ void func_8022BB88(UnkAnim *arg0) {
         track = &arg0->unk14[i];
         switch (track->unk4) {
             case 0x2F:
-                free(track->unk10);
-                free(track->unk14);
+                free(track->unk10.keys.unk10);
+                free(track->unk10.keys.unk14);
                 func_8022BB00(track->unk1C);
                 break;
             case 0x30:

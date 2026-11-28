@@ -129,7 +129,7 @@ static s32 func_80283794(UnkStruct_80288040 *arg0, u8 arg1);
  * call. */
 static s8 sRange1[16];
 static s32 sRange1Spawn;
-static void *sRange1File;
+static UnkStruct_80225CC0 *sRange1File;
 extern s32 port_e884_calls;
 extern s32 port_909FC_saved;
 extern f32 port_909FC_y;
@@ -732,12 +732,12 @@ static UnkStruct_800BA900 *func_80285A74() {
 }
 
 static void func_80285A8C(UnkStruct_80288040 *a_, UnkStruct_800BA8E8 *e_) {
-    void *f;
+    UnkStruct_80225CC0 *f;
     s32 v;
 
     f = func_80226604(0xDD, 1);
     PORT_ONLY(sRange1File = f;) /* (the pointer the task's stack keeps: sRange1) */
-    func_80225CCC((void *) f, e_->unk0 * 20, 0);
+    func_80225CCC(f, e_->unk0 * 20, 0);
     func_8022616C(D_800BB488, 1, 20, f);
     func_80226368(f);
     (a_)->unk1F = D_800BB488[0];
@@ -822,7 +822,7 @@ static void func_80285A94(UnkStruct_80288040 *a_, Vec3f *p, s32 mk) {
         m->unk38 = a->unk74 * 10.0f;
         a->unk0 = m;
         func_802847E4(a, 0);
-        func_80231408((void *)(func_802311E8(m)), 0x2100000);
+        func_80231408(func_802311E8(m), 0x2100000);
         PORT_ONLY(sRange1Spawn = 1;) /* (func_80283794's stack byte: sRange1) */
         func_80283DF0(a, 1);
         PORT_ONLY(sRange1Spawn = 0;)

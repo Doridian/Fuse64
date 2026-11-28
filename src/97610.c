@@ -184,7 +184,7 @@ void func_8027EB5C(UnkStruct_802B0190 *arg0) {
         p->unk2 = arg0->unk2;
         p->unk4 = arg0->unk4;
         p->unk6 = arg0->unk6;
-        *(s32 *)&p->unk8 = *(s32 *)&arg0->unk8;
+        *(s32 *)&p->unk8 = *(s32 *)&arg0->unk8; /* fake: unk8 and unkA copied as one word, as the original does (two halfword copies are two lh/sh pairs) */
 #endif
         arg0++;
         p++;
@@ -205,7 +205,7 @@ void func_8027EB1C(UnkStruct_802B01B8 *arg0) {
         p->unk6 = w[1];
 #else
         p->unk0 = arg0->unk0;
-        *(s32 *)&p->unk4 = *(s32 *)&arg0->unk4;
+        *(s32 *)&p->unk4 = *(s32 *)&arg0->unk4; /* fake: unk4 and unk6 copied as one word, as func_8027EB5C's */
 #endif
         arg0++;
         p++;

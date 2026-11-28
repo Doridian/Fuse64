@@ -423,7 +423,7 @@ s32 func_802870A8(UnkStructA *arg0, PORT_IP(s32) arg1) {
         return 0;
     }
     func_802313DC(a->unk0, 0x10000);
-    a->unk68 = arg1;
+    a->unk68 = (Ctl87 *) arg1;
     func_80282430(a, 0xF0, 0x20);
     func_80231408(a->unk0, 0x20400);
     return 1;
@@ -1183,7 +1183,7 @@ static s32 func_80284B20(UnkStruct_80288040 *arg0) {
         if (((u8) (arg0->unk7A & 0xF)) == 3) {
             func_802831A8(arg0);
         }
-        func_802727D8(PORT_PTR(arg0->unk68));
+        func_802727D8(arg0->unk68);
         break;
     case 0x10:
         func_802733C8(arg0->unk0);
@@ -1192,7 +1192,7 @@ static s32 func_80284B20(UnkStruct_80288040 *arg0) {
         }
         break;
     case 0x30:
-        func_802727D8(PORT_PTR(arg0->unk68));
+        func_802727D8(arg0->unk68);
         break;
     }
     return ret;
@@ -1538,7 +1538,7 @@ static void func_80283FCC(UnkStruct_80288040 *arg0) {
                 }
                 arg0->unk40 = 0;
             } else if (!(p->unk8 & 4) || (((u8) (arg0->unk7A & 0xF)) == 1) || (p->unk8 & 0x20000) || (arg0->unk30 == 2) || (arg0->unk30 == 3)) {
-                arg0->unk68 = (PORT_IP(s32)) func_802700EC(arg0->unk0, p, arg0->unk1C & 0xF0, arg0->unk2C);
+                arg0->unk68 = func_802700EC(arg0->unk0, p, arg0->unk1C & 0xF0, arg0->unk2C);
                 func_80282430(arg0, 0xF0, 0x30);
                 func_80231408(arg0->unk0, 0x20400);
             }

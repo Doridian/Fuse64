@@ -17,7 +17,7 @@ typedef struct {
     /* 0x20 */ s32 unk20;
     /* 0x24 */ s32 unk24;
     /* 0x28 */ UnkStructA *unk28;
-    /* 0x2C */ PORT_IP(s32) unk2C;
+    /* 0x2C */ UnkStructA *unk2C;
     /* 0x30 */ PORT_IP(s32) unk30;
     /* 0x34 */ s32 unk34;
     /* 0x38 */ s32 unk38;
@@ -50,8 +50,8 @@ typedef struct {
     /* 0xA4 */ s32 unkA4;
     /* 0xA8 */ s32 unkA8;
     /* 0xAC */ s32 unkAC;
-    /* 0xB0 */ PORT_IP(s32) unkB0;
-    /* 0xB4 */ PORT_IP(s32) unkB4;
+    /* 0xB0 */ UnkStructA *unkB0;
+    /* 0xB4 */ UnkStructA *unkB4;
     /* 0xB8 */ s32 unkB8;
     /* 0xBC */ s32 unkBC;
     /* 0xC0 */ f32 unkC0;

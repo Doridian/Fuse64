@@ -35,14 +35,14 @@ func_80227BAC	param 2	narrow-int	us,eu,jp	int | signed char
 func_8022946C	param 0	m2c-placeholder	us,eu,jp	UnkStructA_40* | void*
 func_8022979C	param 0	int-pointer	us,eu,jp	UnkStructA_40* | int | void*
 func_8022979C	ret	void-read-v0	us,eu,jp	int | void
-func_8022984C	param 0	int-pointer	us,eu,jp	UnkStructA_40* | int | void*
+func_8022984C	param 0	int-pointer	us,eu,jp	UnkStructA_40* | void*
 func_8022984C	ret	void-read-v0	us,eu,jp	int | void
 func_80229C90	param 0	int-pointer	us,eu,jp	UnkStructA_40* | int | void*
 func_80229C90	param 2	narrow-int	us,eu,jp	int | short
 func_80229C90	param 3	narrow-int	us,eu,jp	int | short
 func_80229C90	param 4	narrow-int	us,eu,jp	int | short
 func_80229C90	param 5	narrow-int	us,eu,jp	int | short
-func_80229F74	param 0	int-pointer	us,eu,jp	UnkStructA_40* | int | void*
+func_80229F74	param 0	int-pointer	us,eu,jp	UnkStructA_40* | void*
 func_80229F74	ret	void-read-v0	us,eu,jp	int | void
 func_8022A328	param 0	m2c-placeholder	us,eu,jp	UnkModel* | void*
 func_8022A328	param 3	int-sign	us,eu,jp	int | unsigned int
@@ -175,7 +175,7 @@ func_802741D8	ret	void-read-v0	us,eu,jp	int | void
 func_80274F64	param 0	narrow-int	us,eu,jp	int | short
 func_80274F64	ret	narrow-int	us,eu,jp	int | short
 func_80274F8C	param 4	narrow-int	us,eu,jp	int | short
-func_80274F8C	ret	void-read-v0	us,eu,jp	int | void
+func_80274F8C	ret	void-read-v0	us,eu,jp	Ent88* | void
 func_80275C7C	param 0	narrow-int	us,eu,jp	int | short
 func_80275C7C	param 1	int-pointer	us,eu,jp	int | unsigned char*
 func_80275C7C	param 2	narrow-int	us,eu,jp	int | short
@@ -183,8 +183,6 @@ func_80275C7C	ret	void-read-v0	us,eu,jp	int | void
 func_80277484	ret	void-read-v0	us,eu,jp	float | void
 func_8027750C	param 0	narrow-int	us,eu,jp	int | short
 func_8027750C	ret	void-read-v0	us,eu,jp	int | void
-func_802775D8	param 0	int-pointer	us,eu,jp	float* | int
-func_802775D8	ret	void-read-v0	us,eu,jp	int | void
 func_8027799C	param 0	narrow-int	us,eu,jp	int | short
 func_8027799C	ret	int-pointer	us,eu,jp	int | void*
 func_80277AF8	param 1	narrow-int	us,eu,jp	int | short
@@ -233,7 +231,6 @@ func_80280DB4	ret	void-read-v0	us,eu,jp	int | void
 func_802810A0	param 5	narrow-int	us,eu,jp	int | unsigned char
 func_802811F0	param 5	narrow-int	us,eu	int | unsigned char
 func_802811F0	ret	void-read-v0	us,eu,jp	int | void
-func_802867E4	ret	m2c-placeholder	us,eu,jp	UnkStruct_80288040* | void*
 func_80286F04	ret	void-read-v0	us,eu,jp	int | void
 func_80287008	ret	void-read-v0	us,eu,jp	int | void
 func_80287440	ret	void-read-v0	us,eu,jp	int | void

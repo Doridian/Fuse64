@@ -2,23 +2,6 @@
 #include "grid.h"
 #include "5E090.h"
 
-typedef struct {
-    /* 0x00 */ u8 unk0[0xC];
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ f32 unk10;
-    /* 0x14 */ f32 unk14;
-    /* 0x18 */ f32 unk18;
-    /* 0x1C */ u8 unk1C[0x1A];
-    /* 0x36 */ s16 unk36;
-} UnkStruct_800AED78_0;
-
-typedef struct {
-    /* 0x00 */ UnkStruct_800AED78_0 *unk0;
-    /* 0x04 */ void *unk4;
-    /* 0x08 */ s32 unk8;
-} UnkStruct_800AED78; /* size 0xC */
-
-
 extern UnkStruct_800AED78 D_800AED78[];
 extern UnkStruct_800B15D8 D_800B15D8[];
 void func_80243A50(s32 arg0, f32 arg1, f32 arg2, f32 arg3, s32 arg4, s16 arg5);

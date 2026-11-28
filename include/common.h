@@ -34,6 +34,7 @@
 #endif
 #else
 typedef u32 uintptr_t;
+#define offsetof(type, member) ((u32) &((type *) 0)->member)
 #endif
 
 /*

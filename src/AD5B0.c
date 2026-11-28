@@ -26,7 +26,7 @@
 #include "A4860.h"
 #include "AD5B0.h"
 
-/* The EEPROM save: a 0x1B8-byte image (D_80063000), an 8-byte header
+/* The EEPROM save: a 0x1B8-byte image (D_80063000, AD5B0.h), an 8-byte header
  * ("BAKU", the revision, the option flags, "Hu", a checksum) and three
  * 0x90-byte slots of 18 blocks each; the game's flags and counters
  * (func_8028A060's table, func_8028A36C's bits) are packed into a slot in
@@ -68,12 +68,12 @@ static s32 func_80292DB0(u8 *a, u8 *b, u8 n);
 static s32 func_80292E80(u8 addr, u8 *buf, u8 n);
 static s32 func_80292DB8(u8 addr, u8 *buf, u8 n);
 
-PORT_FIXED u8 D_80063000[PORT_SIZE(0x1B8)]; /* the save: its header, three slots of 0x90 */
-PORT_FIXED u8 D_800631B8[PORT_SIZE(0x1B8)]; /* the save read back, to compare */
+PORT_FIXED UnkStruct_80063000 D_80063000; /* the save: its header, three slots */
+PORT_FIXED UnkStruct_80063000 D_800631B8; /* the save read back, to compare */
 extern s32 D_80063004;
 extern UnkStruct_802A5330 D_802AC3E0;
 
-#define SLOT(i) (&D_80063000[(i) * 0x90 + 8])
+#define SLOT(i) ((u8 *) &D_80063000.unk8[i])
 
 s32 func_80294D34(u8 *hdr);
 s32 func_80294CA0(s32 i);
@@ -116,7 +116,7 @@ void func_802953B0(void) {
 
 
 void func_80295384(void) {
-    func_80294D34(D_80063000);
+    func_80294D34(D_80063000.unk0);
 }
 
 s32 func_80295330(s32 i) {
@@ -160,7 +160,7 @@ static s32 func_80294DB8(void) {
     func_80294CA0(0);
     func_80294CA0(1);
     func_80294CA0(2);
-    func_80294D34(D_80063000);
+    func_80294D34(D_80063000.unk0);
     func_802930F8(SLOT(0), 10);
     func_802930F8(SLOT(1), 10);
     func_802930F8(SLOT(2), 10);
@@ -187,17 +187,17 @@ s32 func_80294E54(void) {
         func_80294DC0();
         return -1;
     }
-    if (func_80292DB8(0, D_80063000, 0x37) != 0) {
+    if (func_80292DB8(0, (u8 *) &D_80063000, 0x37) != 0) {
         func_80294DC0();
         return -1;
     }
-    if (PORT_BE32_GET(*(s32 *) D_80063000, D_80063000) != 0x42414B55 || (PORT_BE32_GET(D_80063004, &D_80063000[4]) & 0xFFFF00) != 0x487500) {
+    if (PORT_BE32_GET(*(s32 *) D_80063000.unk0, D_80063000.unk0) != 0x42414B55 || (PORT_BE32_GET(D_80063004, &D_80063000.unk4) & 0xFFFF00) != 0x487500) {
         if (func_80294DC0() != 0) {
             return -1;
         }
         return 0;
     }
-    if ((D_80063000[4] & 0x1F) != 2) {
+    if ((D_80063000.unk4 & 0x1F) != 2) {
         D_802A1DA0 = 1;
         return -2;
     }
@@ -209,17 +209,17 @@ s32 func_80294E54(void) {
             func_8029301C();
         }
     }
-    if (D_80063000[4] & 0x80) {
+    if (D_80063000.unk4 & 0x80) {
         func_80294CE8(2);
     } else {
         func_80294CA0(2);
     }
-    if (D_80063000[4] & 0x40) {
+    if (D_80063000.unk4 & 0x40) {
         func_80294CE8(1);
     } else {
         func_80294CA0(1);
     }
-    if (D_80063000[4] & 0x20) {
+    if (D_80063000.unk4 & 0x20) {
         func_80294CE8(0);
     } else {
         func_80294CA0(0);
@@ -265,14 +265,14 @@ s32 func_80294CA0(s32 i) {
 }
 
 PORT_IP(s32) func_80294A48(s32 slot, u32 kind) {
-    u8 *s;
+    SaveSlot96540 *s;
     PORT_IP(s32) ret = 0;
 
     switch (kind) {
         case 0:
-            s = (u8 *) ((uintptr_t) D_80063000 + (slot * 0x90 + 8));
-            if (s[4] & 0x80) {
-                if (s[6] & 0x80) {
+            s = (SaveSlot96540 *) ((uintptr_t) &D_80063000 + (slot * sizeof(SaveSlot96540) + offsetof(UnkStruct_80063000, unk8))); /* fake: the address as a number (typed, IDO folds the header into the loads) */
+            if (s->unk4 & 0x80) {
+                if (s->unk6 & 0x80) {
                     ret = 1;
                 }
             } else {
@@ -283,26 +283,26 @@ PORT_IP(s32) func_80294A48(s32 slot, u32 kind) {
             ret = func_80294A40(slot);
             break;
         case 2:
-            ret = func_802948A0(&D_80063000[slot * 0x90 + 0x20]);
+            ret = func_802948A0(D_80063000.unk8[slot].unk18[0]);
             break;
         case 3:
-            ret = func_802948A0(&D_80063000[slot * 0x90 + 0x30]);
+            ret = func_802948A0(D_80063000.unk8[slot].unk18[1]);
             break;
         case 4:
-            ret = func_802948A0(&D_80063000[slot * 0x90 + 0x40]);
+            ret = func_802948A0(D_80063000.unk8[slot].unk18[2]);
             break;
         case 5:
-            ret = func_802948A0(&D_80063000[slot * 0x90 + 0x50]);
+            ret = func_802948A0(D_80063000.unk8[slot].unk18[3]);
             break;
         case 6:
-            ret = func_802948A0(&D_80063000[slot * 0x90 + 0x60]);
+            ret = func_802948A0(D_80063000.unk8[slot].unk18[4]);
             break;
         case 7:
-            ret = func_802948A0(&D_80063000[slot * 0x90 + 0x70]);
+            ret = func_802948A0(D_80063000.unk8[slot].unk18[5]);
             break;
         case 8:
             if (func_80294A48(slot, 0) != 10) {
-                ret = (PORT_IP(s32)) &D_80063000[slot * 0x90 + 0x10];
+                ret = (PORT_IP(s32)) D_80063000.unk8[slot].unk8;
             }
             break;
     }
@@ -311,7 +311,7 @@ PORT_IP(s32) func_80294A48(s32 slot, u32 kind) {
 
 static s32 func_80294A40(s32 slot) {
     s32 n = 0;
-    u8 *p = &D_80063000[slot * 0x90 + 0x82];
+    u8 *p = D_80063000.unk8[slot].unk7A;
     s32 i;
 
     for (i = 0; i < 5; i++) {
@@ -362,7 +362,7 @@ s32 func_802947AC(void) {
     func_8029414C(slot);
     if (D_802A1DB8) {
         D_802A1DB8 = 0;
-        ret = func_80292E90(0, D_80063000, 1);
+        ret = func_80292E90(0, D_80063000.unk0, 1);
     }
     if (ret == 0) {
         ret = func_80292E90(D_802A1DB4 * 18 + 1, slot, 0x12);
@@ -575,7 +575,7 @@ s32 func_802934E8(u8 *buf) {
 
     p = buf;
     while (D_802A1DA0) {
-        func_80297D40(msg, "EEPROM : SAVE DATA REVISION ERROR. PLEASE FORMAT EEPROM. REVISION=%d", D_80063000[4] & 0x1F);
+        func_80297D40(msg, "EEPROM : SAVE DATA REVISION ERROR. PLEASE FORMAT EEPROM. REVISION=%d", D_80063000.unk4 & 0x1F);
         func_80239094();
     }
     if (!D_802A1DA4) {
@@ -867,7 +867,7 @@ s32 func_8029301C(void) {
     s32 ret;
 
     if (D_802A1DB4 == -1) {
-        ret = func_80292E90(0, D_80063000, 0x37);
+        ret = func_80292E90(0, (u8 *) &D_80063000, 0x37);
         D_802A1DB8 = 0;
     } else {
         ret = func_80292E90(D_802A1DB4 * 18 + 1, SLOT(D_802A1DB4), 0x12);
@@ -915,12 +915,12 @@ static s32 func_80292DB0(u8 *a, u8 *b, u8 n) {
 }
 
 static s32 func_80292E88(u8 addr, u8 n) {
-    u8 *p = &D_800631B8[addr * 8];
+    u8 *p = (u8 *) &D_800631B8 + addr * 8;
 
     if (func_80292E80(addr, p, n) != 0) {
         return 2;
     }
-    if (func_80292DB0(&D_80063000[addr * 8], p, n)) {
+    if (func_80292DB0((u8 *) &D_80063000 + addr * 8, p, n)) {
         return 1;
     } else {
         return 0;

@@ -50,8 +50,8 @@ typedef struct {
     /* 0xA4 */ s32 unkA4;
     /* 0xA8 */ s32 unkA8;
     /* 0xAC */ s32 unkAC;
-    /* 0xB0 */ PORT_IP(s32) unkB0;
-    /* 0xB4 */ PORT_IP(s32) unkB4;
+    /* 0xB0 */ UnkStructA *unkB0;
+    /* 0xB4 */ UnkStructA *unkB4;
     /* 0xB8 */ s32 unkB8;
     /* 0xBC */ s32 unkBC;
     /* 0xC0 */ f32 unkC0;

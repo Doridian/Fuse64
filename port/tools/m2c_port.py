@@ -23,7 +23,9 @@ struct is unknown (where a pointer could move their offset), and those
 that disagree with the struct (a pointer read where it has none, or the
 reverse).  With --apply it rewrites the files (an access already
 PORT_FIELD is left as it is; with --reset every PORT_FIELD is
-made again, from its M2C_FIELD's arguments).
+made again, from its M2C_FIELD's arguments).  Either way it lists the
+lines of m2c_kinds.txt for the files given that no access took (stale:
+remove them).
 """
 import collections
 import json
@@ -76,6 +78,7 @@ class Port:
         self.full = full
         self.lay = layouts.Layouts(full)
         self.kinds = read_kinds()
+        self.used = set()       # the kinds a site took (the others are reported)
         self.texts = {}
         self._globals, self._order = {}, {}
 
@@ -90,8 +93,11 @@ class Port:
             self.lay.resolve(f, n) else None
 
     def base_kind(self, f, fn, base, locs, inner, line=0, off=None):
-        k = self.kinds.get((f, "@%d" % line, base)) or self.kinds.get((f, fn, base)) or \
-            self.kinds.get((f, "*", base))
+        for key in ((f, "@%d" % line, base), (f, fn, base), (f, "*", base)):
+            k = self.kinds.get(key)
+            if k:
+                self.used.add(key)
+                break
         if k:
             return SCALAR if k == "-" else k
         if inner is not None:
@@ -347,6 +353,10 @@ def main():
     nbad = 0
     for f in a[1:]:
         nbad += p.run(f, apply, verbose, reset and apply)
+    # (a line of m2c_kinds.txt for one of the files that no site took: stale)
+    files = {os.path.relpath(os.path.abspath(f), ROOT) for f in a[1:]}
+    for key in sorted(k for k in p.kinds if k[0] in files and k not in p.used):
+        print("m2c_kinds.txt: unused: %s %s %s %s" % (key + (p.kinds[key],)))
     return 1 if nbad else 0
 
 

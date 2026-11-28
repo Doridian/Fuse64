@@ -132,7 +132,6 @@
  */
 #include "common.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
 #define WRAP360(x) ((x) >= 360.0f ? (x) - 360.0f : ((x) < 0.0f ? (x) + 360.0f : (x)))
 
 #define ZJ_0C00 func_ovl14_01_8004BE98
@@ -865,7 +864,7 @@ void func_ovl14_01_8004A914(void) {
     D_ovl14_01_8004D5DC = func_ovl14_01_8004C8F0(0x1CA, 0x01400000, D_ovl14_01_8004D5E8);
     D_ovl14_01_8004D5E0 = func_ovl14_01_8004C8F0(-1, 0x400000, D_ovl14_01_8004D5E8);
     D_ovl14_01_8004D5E0->unk50 = 800.0f;
-    PORT_FIELD(D_ovl14_01_8004D5E0, Step3C **, 0x3C, UnkStructA, unk3C) = D_ovl14_01_8004D560;
+    D_ovl14_01_8004D5E0->unk3C = D_ovl14_01_8004D560;
     D_ovl14_01_8004D5F4 = func_ovl14_01_8004C8F0(-1, 0x400000, D_ovl14_01_8004D5E8);
     D_ovl14_01_8004D5F4->unk50 = 800.0f;
     D_ovl14_01_8004D5F4->unk54 = 490.0f;
@@ -1288,13 +1287,13 @@ void func_ovl14_01_80049814(s32 id, UnkStructA **parts, Step3C *links) {
         D_ovl14_01_8004D4DC = (Vec3f *) a;
     }
     if (a == 0) { DEBUG_PRINT(("no path\n")); } /* a compiled-out debug check */
-    PORT_FIELD(*parts, Step3C **, 0x3C, UnkStructA, unk3C) = links;
+    (*parts)->unk3C = links;
     parts++;
     *parts = func_ovl14_01_8004C8F0(-1, 0x500000, parts[-1]);
     (*parts)->unk50 = 0.0f;
     (*parts)->unk54 = 60.0f;
     parts++;
-    PORT_FIELD(parts[-1], Step3C **, 0x3C, UnkStructA, unk3C) = links;
+    parts[-1]->unk3C = links;
     *parts = func_ovl14_01_8004C8F0(0x1C7, 0x01000000, parts[-1]);
     func_ovl14_01_8004C880(parts[-1], *parts, links, 0x150);
     func_ovl14_01_8004C8D0(*parts);

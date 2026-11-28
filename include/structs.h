@@ -55,6 +55,14 @@ typedef struct UnkStructA_40 {
     /* 0x4C */ struct UnkTexSlots *unk4C;
 } UnkStructA_40; /* size 0x50 */
 
+/* D_800AED78[]: main_code 5E090's models, unk0 the model object
+ * (func_8022A6C4's); 5E3F0's entry -1 reaches [2] under TARGET_PC. */
+typedef struct {
+    /* 0x00 */ UnkStructA_40 *unk0;
+    /* 0x04 */ void *unk4;
+    /* 0x08 */ s32 unk8;
+} UnkStruct_800AED78; /* size 0xC */
+
 /* A path step: flags (0x80000000 wait, 0xF0000 facing, 0xFFFF mode); a list
  * of them ends at flags 0.  UnkStructA's unk3C (48600 follows it), set by
  * func_80232B04 (the overlays' ZeroJump 0x180E: 13_01, 13_02, 14_01's paths). */
@@ -121,7 +129,7 @@ typedef struct {
     /* 0x30 */ s32 unk30;
     /* 0x34 */ u8 unk34[4];
     /* 0x38 */ s32 unk38;
-    /* 0x3C */ u8 unk3C[4];
+    /* 0x3C */ s32 unk3C; /* 0B_03: an index into its two strings (D_ovl0B_03_80048D00) */
     /* 0x40 */ s32 unk40[4];
     /* 0x50 */ s32 unk50[4][4];
     /* 0x90 */ s32 unk90[4];

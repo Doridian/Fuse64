@@ -26,6 +26,7 @@
 #include "common.h"
 #include "ultralib/PR/os_pfs.h"
 #include "96540.h"
+#include "AD5B0.h"
 
 /* The libultra Pfs calls go through ZeroJump module 0x16's table
  * (boot_code's D_8001A314: osPfsInit, ReFormat, Checker, AllocateFile,
@@ -42,19 +43,9 @@ s32 func_80298878(OSPfs *, s32 *, s32 *);                     /* 0x160C osPfsNum
 s32 func_80298888(OSMesgQueue *, OSPfs *, int);               /* 0x160E osPfsInitPak */
 s32 func_80298890(OSPfs *);                                   /* 0x160F osPfsRepairId */
 
-/* A slot of the EEPROM save image (AD5B0's D_80063000). */
-typedef struct {
-    /* 0x00 */ u8 unk0[0x10];
-    /* 0x10 */ u8 unk10[8];
-    /* 0x18 */ u8 unk18[3];
-    /* 0x1B */ u8 unk1B;
-    /* 0x1C */ u8 unk1C;
-    /* 0x1D */ u8 unk1D[0x73];
-} SaveSlot96540; /* size 0x90 */
-
 UnkStruct_8023A834 *func_8023A834(void);
 
-extern SaveSlot96540 D_80063000[];
+extern UnkStruct_80063000 D_80063000;
 PORT_FIXED OSMesgQueue *D_800BCDE4;
 
 /* .data */
@@ -263,7 +254,9 @@ void func_8027C5E0(s32 slot) {
     u8 *buf = D_802B0128;
     s32 i;
     s32 j;
-    SaveSlot96540 *save = &D_80063000[slot];
+    /* fake: the image as if it began slot slots on (the original's pointer
+     * is &D_80063000 + slot * 0x90, the fields folded into the loads) */
+    UnkStruct_80063000 *save = (UnkStruct_80063000 *) &((SaveSlot96540 *) &D_80063000)[slot];
 
     buf[0] = 'B';
     buf[1] = 'A';
@@ -275,7 +268,7 @@ void func_8027C5E0(s32 slot) {
     func_8027C560(7, buf);
     j = 8;
     for (i = 0; i < 8; i++) {
-        buf[j++] = save->unk10[i];
+        buf[j++] = save->unk8[0].unk8[i];
     }
     func_8027C560(8, &D_802B0128[8]);
     j++;
@@ -283,10 +276,10 @@ void func_8027C5E0(s32 slot) {
         buf[j++] = 0;
     }
     buf[j++] = 0xFF;
-    buf[j++] = save->unk1B & 0xF;
-    buf[j++] = (save->unk1B >> 4) & 0xF;
-    buf[j++] = save->unk1C & 0xF;
-    buf[j++] = (save->unk1C >> 4) & 0xF;
+    buf[j++] = save->unk8[0].unk13 & 0xF;
+    buf[j++] = (save->unk8[0].unk13 >> 4) & 0xF;
+    buf[j++] = save->unk8[0].unk14 & 0xF;
+    buf[j++] = (save->unk8[0].unk14 >> 4) & 0xF;
     func_8027C560(4, &D_802B0128[0x16]);
     j++;
     buf[j++] = 0xFE;

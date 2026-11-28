@@ -44,7 +44,6 @@
  * taken). func_8026DCAC's `h = layer - 1` temporary was stale.
  */
 #include "common.h"
-#include "m2c.h"
 #include "grid.h"
 #include "ent.h"
 #include "4E030.h"
@@ -57,15 +56,12 @@
 #include "9CAB0.h"
 #include "B6680.h"
 
-#define M2C_FIELD(expr, type, offset) (*(type)((u8 *)(expr) + (offset)))
-#define M2C_BITWISE(type, expr) ((type)(expr))
-
 #ifdef TARGET_PC
 /* a layer's cell: a layer has as many as its stage gives (unk4 * unk8),
  * which can be more than the 23 its record has room for; the N64 goes on
  * into the next layer, all in D_800B15D8, so the port does the same
  * without indexing past [23] (docs/PORT.md, "The scattered layout") */
-#define CELL(n, i) (((UnkCell_800B15D8 *) ((u8 *) &D_800B15D8[n] + 0x12))[i])
+#define CELL(n, i) (((UnkCell_800B15D8 *) D_800B15D8[n].unk12)[i])
 #else
 #define CELL(n, i) (D_800B15D8[n].unk12[i])
 #endif
@@ -142,44 +138,22 @@ static u16 *port_cell_slot(s32 layer, s32 cell, s32 slot) {
 }
 #endif
 
-#define ABSF(x) ((x) < 0.0f ? -(x) : (x))
-
-#ifdef TARGET_PC
-#define ENT_HEAD (ENTS[0].next) /* D_8008F44C, its own name on the N64 */
-#else
-#define ENT_HEAD (*(Ent88 **) &D_8008F44C)
-#endif
-#define PLAYERS ((UnkStruct_800AEDF0 *) D_800AEDF0)
-#define ENTS ((Ent88 *) D_8008F438)
-
 
 void free(void *);
 void func_80297D38(const char *, ...);
 void * malloc(s32);
 
-extern s32 D_8008E658;
-extern u8 D_8008F438[];
-extern s16 *D_8008F44C;
-extern u8 D_8008F4C0[];
-extern u8 D_800AEDF0[];
-extern s32 D_800AEE08;
-extern u8 D_800AEE0A[];
-extern s32 D_800AEE0C;
-extern u8 D_800AEE0E[];
-extern s32 D_800AEE10;
 PORT_FIXED UnkStruct_800B15D8 D_800B15D8[PORT_SIZE(6)];
-extern s16 D_802A14F0;
-extern u8 D_802A5578[];
+extern UnkStructA D_802A5578;
 extern s32 D_802AC5D0;
 extern s32 D_802AC89C;
 extern s32 D_802AC8A0;
-extern s16 D_802AFE70;
 
 s32 func_8026D5C0(s32 arg0, s32 arg1, s32 arg2);
 s32 func_8026D5F8(s32 arg0, s32 arg1, s32 arg2);
 void func_8026D6C0(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5);
 void func_8026D92C(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, s32 arg6, s32 arg7);
-void func_8026DA1C(u8 *arg0, s32 arg1, s32 arg2, s32 arg3);
+void func_8026DA1C(s32 *arg0, s32 arg1, s32 arg2, s32 arg3);
 void func_8026DA2C(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5);
 void func_8026DB88(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, s32 arg6);
 u8 func_8026DC74(s32 arg0);
@@ -188,7 +162,7 @@ f32 func_8026E2B0(s32 arg0);
 f32 func_8026E3AC(f32 arg0, f32 arg1, f32 arg2);
 s32 func_8026E5CC(s32 arg0);
 s32 func_8026E8C8(void);
-s32 func_8026E8E0(PORT_IP(s32) arg0);
+s32 func_8026E8E0(UnkStructA_40 *arg0);
 f32 func_8026E938(UnkStructA_40 *arg0);
 void func_8026ECC0(void);
 void func_8026ECE8(f32 arg0);
@@ -730,7 +704,7 @@ f32 func_8026E938(UnkStructA_40 *arg0) {
     s32 a;
     s32 b;
 
-    if ((D_802AFC54 != 0) && (func_8026E8E0((PORT_IP(s32)) arg0) != 0)) {
+    if ((D_802AFC54 != 0) && (func_8026E8E0(arg0) != 0)) {
         r = arg0->unk14;
     } else {
         fz = arg0->unk18;
@@ -767,14 +741,14 @@ f32 func_8026E938(UnkStructA_40 *arg0) {
     return r;
 }
 
-s32 func_8026E8E0(PORT_IP(s32) arg0) {
-    u8 *p;
+s32 func_8026E8E0(UnkStructA_40 *arg0) {
+    UnkStructA *p;
     s32 r;
 
     r = 0;
-    for (p = PORT_FIELD(D_802A5578, u8 **, 0x7C, Port_UnkStructA, unk7C); p != NULL; p = PORT_FIELD(p, u8 **, 0x7C, Port_UnkStructA, unk7C)) {
-        if (arg0 == PORT_FIELD(p, PORT_IP(s32) *, 0x40, Port_UnkStructA, unk40)) {
-            if (M2C_FIELD(p, s32 *, 8) & 1) {
+    for (p = D_802A5578.unk7C; p != NULL; p = p->unk7C) {
+        if (arg0 == p->unk40) {
+            if (p->unk8 & 1) {
                 r = 1;
             }
             break;
@@ -942,9 +916,9 @@ f32 func_8026E3AC(f32 arg0, f32 arg1, f32 arg2) {
 }
 
 void func_8026E338(f32 arg0, f32 arg1, f32 arg2, f32 *arg3, s32 arg4) {
-    M2C_FIELD(arg3, f32 *, 0) = arg0 * 100.0f;
-    M2C_FIELD(arg3, f32 *, 4) = func_8026E2B0((s32) arg1);
-    M2C_FIELD(arg3, f32 *, 8) = (f32) (arg2 * 100.0f);
+    arg3[0] = arg0 * 100.0f;
+    arg3[1] = func_8026E2B0((s32) arg1);
+    arg3[2] = (f32) (arg2 * 100.0f);
 }
 
 f32 func_8026E2B0(s32 arg0) {
@@ -1231,10 +1205,10 @@ void func_8026DA2C(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5) {
     }
 }
 
-void func_8026DA1C(u8 *arg0, s32 arg1, s32 arg2, s32 arg3) {
-    M2C_FIELD(arg0, s32 *, 0) = arg1;
-    M2C_FIELD(arg0, s32 *, 4) = arg2;
-    M2C_FIELD(arg0, s32 *, 8) = arg3;
+void func_8026DA1C(s32 *arg0, s32 arg1, s32 arg2, s32 arg3) {
+    arg0[0] = arg1;
+    arg0[1] = arg2;
+    arg0[2] = arg3;
 }
 
 void func_8026D92C(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, s32 arg6, s32 arg7) {

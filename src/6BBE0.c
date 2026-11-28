@@ -314,12 +314,6 @@ extern PORT_IP(s32) D_800BD3F8;
 #define D_800BD1A8 PORT_BCFE8_98(1)
 #define D_800BD2D0 PORT_BCFE8_98(2)
 #define D_800BD3F8 PORT_BCFE8_98(3)
-/* 54E40.c and port/tools/gen_regions.py see D_800BCFE8 as port_types.h's
-   Port_800BCFE8: the same layout */
-_Static_assert(sizeof(UnkStruct_800BCFE8) == sizeof(Port_800BCFE8), "Port_800BCFE8's size");
-_Static_assert(offsetof(UnkStruct_800BCFE8, unk18) == offsetof(Port_800BCFE8, unk18), "Port_800BCFE8.unk18");
-_Static_assert(offsetof(UnkStruct_800BCFE8, unk98) == offsetof(Port_800BCFE8, unk98), "Port_800BCFE8.unk98");
-_Static_assert(offsetof(UnkStruct_800BCFE8, unk9C) == offsetof(Port_800BCFE8, unk9C), "Port_800BCFE8.unk9C");
 #endif
 extern u8 D_800BD488[];
 extern u8 D_800BE848[];

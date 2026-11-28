@@ -139,6 +139,13 @@ outlive the session belongs in either.
   the module's data at those. An object is listed only once its C defines
   all its `.data` and `.bss`; one outside a module's cut defines no data
   (docs/DECOMPILING.md, "Data").
+- **Everything typed, every field a field.** Objects get their real
+  struct types: no byte offsets (`M2C_FIELD`, `PORT_FIELD`, `p + 0x40`
+  casts), no `u8 *`/`void *` placeholders for objects, and no sizes or
+  offsets written out where they aren't the point (arrays are). What is
+  a field is a field of its struct, and each struct is defined once
+  (`tools/structs.py --check`; docs/DECOMPILING.md, "Types"). m2c's
+  output is typed this way before it goes in `src/`.
 - **Near misses go in `nonmatching/`.** A complete C draft of an `-O3`
   object that doesn't match yet (it can't keep GLOBAL_ASM) goes in
   `nonmatching/`, at its `src/` path, with a header giving its flags and,

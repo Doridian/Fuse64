@@ -308,10 +308,10 @@ void func_ovl0A_02_80046724(void) {
         parts[i] = func_ovl0A_02_80047A20(0x34D, 0x01780000, 0xD0, obj);
         parts[i]->unk40->unk36 = 0x7F;
     }
-    parts[0]->unk4C = 300.0f;
-    parts[1]->unk54 = 300.0f;
-    parts[2]->unk4C = -300.0f;
-    parts[3]->unk54 = -300.0f;
+    parts[0]->unk4C.x = 300.0f;
+    parts[1]->unk4C.z = 300.0f;
+    parts[2]->unk4C.x = -300.0f;
+    parts[3]->unk4C.z = -300.0f;
     func_ovl0A_02_80047B68(4);
     while (1) {
         obj->unk40->unk10 = self->unk40->unk10;
@@ -666,7 +666,7 @@ void func_ovl0A_02_80045468(void) {
     func_ovl0A_02_80047A30(obj);
     func_ovl0A_02_80047AD0(start, obj);
     func_ovl0A_02_80047AC8(obj, pos);
-    func_ovl0A_02_80047AC8(obj, &obj->unk58);
+    func_ovl0A_02_80047AC8(obj, &obj->unk58.x);
     func_ovl0A_02_80047930(target);
     target[1] += 300.0f;
     sph[0] = 110.0f;
@@ -680,7 +680,7 @@ void func_ovl0A_02_80045468(void) {
         }
         func_ovl0A_02_80045214(pos, sph, &r, &step);
         func_ovl0A_02_80047AD0(pos, obj);
-        func_ovl0A_02_80047988(&obj->unk58, pos, ang);
+        func_ovl0A_02_80047988(&obj->unk58.x, pos, ang);
         ang[1] = ((ang[1] - 90.0f) >= 360.0f ? (ang[1] - 90.0f) - 360.0f
                   : (ang[1] - 90.0f) < 0.0f ? (ang[1] - 90.0f) + 360.0f : (ang[1] - 90.0f)) * -1.0f;
         obj->unk40->unk20 = ang[0];
@@ -1190,7 +1190,7 @@ void func_ovl0A_02_80043070(void) {
     func_ovl0A_02_80043068(obj);
     func_ovl0A_02_80047AD0(D_ovl0A_02_800483E4, obj);
     func_ovl0A_02_80047AC8(obj, pos);
-    func_ovl0A_02_80047AC8(obj, &obj->unk58);
+    func_ovl0A_02_80047AC8(obj, &obj->unk58.x);
     while (!func_ovl0A_02_80047DD0(0x402)) {
         func_ovl0A_02_80047B90();
     }
@@ -1212,7 +1212,7 @@ void func_ovl0A_02_80043070(void) {
         pos[1] += d[1];
         pos[2] += d[2];
         func_ovl0A_02_80047AD0(pos, obj);
-        func_ovl0A_02_80047988(&obj->unk58, pos, ang);
+        func_ovl0A_02_80047988(&obj->unk58.x, pos, ang);
         ang[1] = (((ang[1] - 90.0f) >= 360.0f) ? (ang[1] - 90.0f) - 360.0f : ((ang[1] - 90.0f) < 0.0f) ? (ang[1] - 90.0f) + 360.0f : (ang[1] - 90.0f)) * -1.0f;
         obj->unk40->unk20 = ang[0];
         obj->unk40->unk1C = ang[1];
@@ -1230,7 +1230,7 @@ void func_ovl0A_02_80043070(void) {
         pos[1] += d[1];
         pos[2] += d[2];
         func_ovl0A_02_80047AD0(pos, obj);
-        func_ovl0A_02_80047988(&obj->unk58, pos, ang);
+        func_ovl0A_02_80047988(&obj->unk58.x, pos, ang);
         ang[1] = (((ang[1] - 90.0f) >= 360.0f) ? (ang[1] - 90.0f) - 360.0f : ((ang[1] - 90.0f) < 0.0f) ? (ang[1] - 90.0f) + 360.0f : (ang[1] - 90.0f)) * -1.0f;
         obj->unk40->unk20 = ang[0];
         obj->unk40->unk1C = ang[1];
@@ -1267,7 +1267,7 @@ void func_ovl0A_02_80043070(void) {
         pos[1] += d[1];
         pos[2] += d[2];
         func_ovl0A_02_80047AD0(pos, obj);
-        func_ovl0A_02_80047988(&obj->unk58, pos, ang);
+        func_ovl0A_02_80047988(&obj->unk58.x, pos, ang);
         if (ang[2] > 2.0f) {
             ang[1] = (((ang[1] - 90.0f) >= 360.0f) ? (ang[1] - 90.0f) - 360.0f : ((ang[1] - 90.0f) < 0.0f) ? (ang[1] - 90.0f) + 360.0f : (ang[1] - 90.0f)) * -1.0f;
             obj->unk40->unk20 = ang[0];
@@ -1285,7 +1285,7 @@ void func_ovl0A_02_80043070(void) {
         pos[1] += d[1];
         pos[2] += d[2];
         func_ovl0A_02_80047AD0(pos, obj);
-        func_ovl0A_02_80047988(&obj->unk58, pos, ang);
+        func_ovl0A_02_80047988(&obj->unk58.x, pos, ang);
         ang[1] = (((ang[1] - 90.0f) >= 360.0f) ? (ang[1] - 90.0f) - 360.0f : ((ang[1] - 90.0f) < 0.0f) ? (ang[1] - 90.0f) + 360.0f : (ang[1] - 90.0f)) * -1.0f;
         obj->unk40->unk20 = ang[0];
         obj->unk40->unk1C = ang[1];

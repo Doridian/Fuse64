@@ -499,8 +499,8 @@ void func_ovl0D_03_80045B24(void) {
     e = func_ovl0D_03_80047560();
     o = func_ovl0D_03_80047408(0, 0, 0x01000210, 0x60, 0);
     o2 = func_ovl0D_03_80047420(o);
-    o2->unk4C = 1.5f;
-    o2->unk54 = 1.5f;
+    o2->unk4C.x = 1.5f;
+    o2->unk4C.z = 1.5f;
     o->unk40->unk30 = 1.5f;
     o->unk40->unk2C = 1.5f;
     o->unk40->unk28 = 1.5f;

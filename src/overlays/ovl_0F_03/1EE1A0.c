@@ -741,25 +741,25 @@ static void func_ovl0F_03_8004349C(UnkStructA *arg0, f32 angle) {
     switch ((s32) angle) {
         case 0:
             dir = 0x80;
-            if (arg0->unk60 < arg0->unk40->unk18) {
+            if (arg0->unk58.z < arg0->unk40->unk18) {
                 mult = 2.5f;
             }
             break;
         case 90:
             dir = 0x40;
-            if (arg0->unk58 < arg0->unk40->unk10) {
+            if (arg0->unk58.x < arg0->unk40->unk10) {
                 mult = 2.5f;
             }
             break;
         case 270:
             dir = 0xC0;
-            if (arg0->unk40->unk10 < arg0->unk58) {
+            if (arg0->unk40->unk10 < arg0->unk58.x) {
                 mult = 2.5f;
             }
             break;
         case 180:
             dir = 0;
-            if (arg0->unk40->unk18 < arg0->unk60) {
+            if (arg0->unk40->unk18 < arg0->unk58.z) {
                 mult = 2.5f;
             }
             break;

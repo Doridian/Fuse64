@@ -602,7 +602,7 @@ void func_ovl10_06_80048944(void) {
     f32 h;
 
     for (i = 0; i < D_ovl10_06_8004B7D0; i++) {
-        h = D_ovl10_06_8004ADF8[i]->unk50;
+        h = D_ovl10_06_8004ADF8[i]->unk4C.y;
         D_ovl10_06_8004ADF8[i]->unk40->unk14 = D_ovl10_06_8004ADB8->unk40->unk14 + h;
         func_ovl10_06_80049FA0(D_ovl10_06_8004ADF8[i], 0x200000);
         func_ovl10_06_80049F70(D_ovl10_06_8004ADF8[i]);
@@ -1371,9 +1371,9 @@ void func_ovl10_06_800460C8(void) {
     D_ovl10_06_8004B210[i] = 0;
     slot = func_ovl10_06_800430A8(func_ovl10_06_80046D74);
     D_ovl10_06_8004ADD0[i] = func_ovl10_06_80049FF0(model2[i], 0x01200000, D_ovl10_06_8004ADC0[i]);
-    D_ovl10_06_8004ADD0[i]->unk4C = 0.0f;
-    D_ovl10_06_8004ADD0[i]->unk50 = 250.0f;
-    D_ovl10_06_8004ADD0[i]->unk54 = 0.0f;
+    D_ovl10_06_8004ADD0[i]->unk4C.x = 0.0f;
+    D_ovl10_06_8004ADD0[i]->unk4C.y = 250.0f;
+    D_ovl10_06_8004ADD0[i]->unk4C.z = 0.0f;
     D_ovl10_06_8004ADD0[i]->unk40->unk20 = 270.0f;
     D_ovl10_06_8004B290[slot] = D_ovl10_06_8004B290[D_ovl10_06_8004ACA8];
     D_ovl10_06_8004B230[i] = 4;
@@ -1388,15 +1388,15 @@ void func_ovl10_06_80045F9C(void) {
     i = D_ovl10_06_8004B290[D_ovl10_06_8004ACA8];
     D_ovl10_06_8004B3A0[i] |= 2;
     D_ovl10_06_8004ADE8[i] = func_ovl10_06_80049FC0(0xAE, 0x016C0000, 0x20, (PORT_IP(s32))D_ovl10_06_8004ADC0[i]);
-    D_ovl10_06_8004ADE8[i]->unk4C = 40.0f;
-    D_ovl10_06_8004ADE8[i]->unk50 = 230.0f;
-    D_ovl10_06_8004ADE8[i]->unk54 = 400.0f;
+    D_ovl10_06_8004ADE8[i]->unk4C.x = 40.0f;
+    D_ovl10_06_8004ADE8[i]->unk4C.y = 230.0f;
+    D_ovl10_06_8004ADE8[i]->unk4C.z = 400.0f;
     D_ovl10_06_8004ADE8[i]->unk40->unk28 = 0.3f;
     D_ovl10_06_8004ADE8[i]->unk40->unk2C = 0.3f;
     D_ovl10_06_8004ADE8[i]->unk40->unk30 = 0.3f;
     p = func_ovl10_06_80049FD0(D_ovl10_06_8004ADE8[i]);
-    p->unk4C = 2.0f;
-    p->unk54 = 2.0f;
+    p->unk4C.x = 2.0f;
+    p->unk4C.z = 2.0f;
     D_ovl10_06_8004B220[i] = 120;
     func_ovl10_06_8004A670(0xA6);
 }
@@ -1758,9 +1758,9 @@ void func_ovl10_06_80044D00(void) {
             D_ovl10_06_8004ADF8[D_ovl10_06_8004B7D0] = e;
             func_ovl10_06_80049F78(D_ovl10_06_8004ADB8, e);
             func_ovl10_06_80049F98(e, 0x200000);
-            e->unk4C = e->unk40->unk10 - D_ovl10_06_8004ADB8->unk40->unk10;
-            e->unk50 = e->unk40->unk14 - D_ovl10_06_8004ADB8->unk40->unk14;
-            e->unk54 = e->unk40->unk18 - D_ovl10_06_8004ADB8->unk40->unk18;
+            e->unk4C.x = e->unk40->unk10 - D_ovl10_06_8004ADB8->unk40->unk10;
+            e->unk4C.y = e->unk40->unk14 - D_ovl10_06_8004ADB8->unk40->unk14;
+            e->unk4C.z = e->unk40->unk18 - D_ovl10_06_8004ADB8->unk40->unk18;
             D_ovl10_06_8004B7D0++;
         }
     }

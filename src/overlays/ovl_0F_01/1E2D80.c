@@ -1041,9 +1041,9 @@ static void func_ovl0F_01_800441CC(s32 i) {
 
 void func_ovl0F_01_8004413C(UnkStructA *obj) {
     if ((obj->unk8 & 1) || ((obj->unk8 & 2) && obj->unk40->unk10 < 300.0f) || (obj->unk8 & 4)) {
-        if (obj->unk40->unk10 < obj->unk58) {
-            obj->unk40->unk10 = obj->unk58;
-            obj->unk40->unk14 = obj->unk5C;
+        if (obj->unk40->unk10 < obj->unk58.x) {
+            obj->unk40->unk10 = obj->unk58.x;
+            obj->unk40->unk14 = obj->unk58.y;
         }
     }
 }

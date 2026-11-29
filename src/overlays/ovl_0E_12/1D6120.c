@@ -454,8 +454,8 @@ void func_ovl0E_12_80043CDC(void) {
                                      D_ovl0E_12_80045FEC[i].unk1C * 10.0f, D_ovl0E_12_80045FEC[i].unk20 * 10.0f,
                                      D_ovl0E_12_80045FEC[i].unk24 * 10.0f);
         p = func_ovl0E_12_80045680(obj);
-        p->unk54 = 2.0f;
-        p->unk4C = 2.0f;
+        p->unk4C.z = 2.0f;
+        p->unk4C.x = 2.0f;
         func_ovl0E_12_80045648(obj, D_ovl0E_12_80045FEC[i].unkA);
         D_ovl0E_12_80045FEC[i].unk4 = obj;
         obj->unk30 = 1;

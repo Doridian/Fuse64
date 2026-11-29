@@ -333,9 +333,9 @@ void func_80233830(void) {
     a->unk40->unk36 = 0x7F;
     a->unkC = 0x40;
     b = func_80231274(0x2B1, 0x01780000, 0xD0, a);
-    b->unk4C = -587.5f;
-    b->unk50 = -250.0f;
-    b->unk54 = -362.5f;
+    b->unk4C.x = -587.5f;
+    b->unk4C.y = -250.0f;
+    b->unk4C.z = -362.5f;
     b->unk40->unk30 = 0.25f;
     b->unk40->unk28 = b->unk40->unk2C = b->unk40->unk30;
     b->unk40->unk36 = a->unk40->unk36;

@@ -151,7 +151,7 @@ void func_ovl17_04_80043290(UnkStructA *arg0) {
             func_ovl17_04_80044A78(r, 0);
         }
     }
-    arg0->unk5C = -600.0f;
+    arg0->unk58.y = -600.0f;
     arg0->unk40->unk14 = -600.0f;
 }
 

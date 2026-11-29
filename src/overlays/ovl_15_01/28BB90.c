@@ -735,46 +735,46 @@ void func_ovl15_01_8004B890(void) {
     func_ovl15_01_8004D0E0(D_ovl15_01_8004E010->unk40, 4);
     func_ovl15_01_8004B808();
     obj = func_ovl15_01_8004D410(D_ovl15_01_8004E010);
-    obj->unk4C = obj->unk54 = D_ovl15_01_8004E010->unk34 / 50.0f;
+    obj->unk4C.x = obj->unk4C.z = D_ovl15_01_8004E010->unk34 / 50.0f;
     D_ovl15_01_8004E014 = func_ovl15_01_8004D400(0x2C1, 0x01400000, 0xC0, D_ovl15_01_8004E010);
     D_ovl15_01_8004E018 = func_ovl15_01_8004D400(0x2C2, 0x01400000, 0xC0, D_ovl15_01_8004E010);
-    D_ovl15_01_8004E018->unk4C = -160.0f;
-    D_ovl15_01_8004E018->unk50 = -10.0f;
-    D_ovl15_01_8004E018->unk54 = -40.0f;
+    D_ovl15_01_8004E018->unk4C.x = -160.0f;
+    D_ovl15_01_8004E018->unk4C.y = -10.0f;
+    D_ovl15_01_8004E018->unk4C.z = -40.0f;
     D_ovl15_01_8004E020 = func_ovl15_01_8004D400(0x2C4, 0x01400000, 0xC0, D_ovl15_01_8004E010);
-    D_ovl15_01_8004E020->unk4C = 160.0f;
-    D_ovl15_01_8004E020->unk50 = -10.0f;
-    D_ovl15_01_8004E020->unk54 = -40.0f;
+    D_ovl15_01_8004E020->unk4C.x = 160.0f;
+    D_ovl15_01_8004E020->unk4C.y = -10.0f;
+    D_ovl15_01_8004E020->unk4C.z = -40.0f;
     D_ovl15_01_8004E01C = func_ovl15_01_8004D400(0x2C3, 0x01400000, 0xD0, D_ovl15_01_8004E018);
     D_ovl15_01_8004E024 = func_ovl15_01_8004D400(0x2C5, 0x01400000, 0xD0, D_ovl15_01_8004E020);
     D_ovl15_01_8004E028 = func_ovl15_01_8004D400(-1, 0x408800, 0xC0, D_ovl15_01_8004E010);
     D_ovl15_01_8004E02C = func_ovl15_01_8004D400(-1, 0x408800, 0xC0, D_ovl15_01_8004E018);
     D_ovl15_01_8004E030 = func_ovl15_01_8004D400(-1, 0x408800, 0xC0, D_ovl15_01_8004E020);
     D_ovl15_01_8004E028->unkC = 0x7E42;
-    D_ovl15_01_8004E028->unk50 = -100.0f;
-    D_ovl15_01_8004E028->unk54 = 200.0f;
+    D_ovl15_01_8004E028->unk4C.y = -100.0f;
+    D_ovl15_01_8004E028->unk4C.z = 200.0f;
     D_ovl15_01_8004E028->unk34 = 75.0f;
     D_ovl15_01_8004E028->unk38 = 0;
     D_ovl15_01_8004E030->unkC = 0x7E42;
-    D_ovl15_01_8004E030->unk4C = 100.0f;
-    D_ovl15_01_8004E030->unk50 = -100.0f;
-    D_ovl15_01_8004E030->unk54 = 250.0f;
+    D_ovl15_01_8004E030->unk4C.x = 100.0f;
+    D_ovl15_01_8004E030->unk4C.y = -100.0f;
+    D_ovl15_01_8004E030->unk4C.z = 250.0f;
     D_ovl15_01_8004E030->unk34 = 75.0f;
     D_ovl15_01_8004E030->unk38 = 0;
     D_ovl15_01_8004E02C->unkC = D_ovl15_01_8004E030->unkC;
-    D_ovl15_01_8004E02C->unk4C = D_ovl15_01_8004E030->unk4C * -1.0f;
-    D_ovl15_01_8004E02C->unk50 = D_ovl15_01_8004E030->unk50;
-    D_ovl15_01_8004E02C->unk54 = D_ovl15_01_8004E030->unk54;
+    D_ovl15_01_8004E02C->unk4C.x = D_ovl15_01_8004E030->unk4C.x * -1.0f;
+    D_ovl15_01_8004E02C->unk4C.y = D_ovl15_01_8004E030->unk4C.y;
+    D_ovl15_01_8004E02C->unk4C.z = D_ovl15_01_8004E030->unk4C.z;
     D_ovl15_01_8004E02C->unk34 = D_ovl15_01_8004E030->unk34;
     D_ovl15_01_8004E02C->unk38 = D_ovl15_01_8004E030->unk38;
     D_ovl15_01_8004E034 = func_ovl15_01_8004D400(-1, 0x400000, 0xD0, D_ovl15_01_8004E010);
-    D_ovl15_01_8004E034->unk4C = 105.0f;
-    D_ovl15_01_8004E034->unk50 = -10.0f;
-    D_ovl15_01_8004E034->unk54 = 275.0f;
+    D_ovl15_01_8004E034->unk4C.x = 105.0f;
+    D_ovl15_01_8004E034->unk4C.y = -10.0f;
+    D_ovl15_01_8004E034->unk4C.z = 275.0f;
     D_ovl15_01_8004E038 = func_ovl15_01_8004D400(-1, 0x400000, 0xD0, D_ovl15_01_8004E010);
-    D_ovl15_01_8004E038->unk4C = D_ovl15_01_8004E034->unk4C * -1.0f;
-    D_ovl15_01_8004E038->unk50 = D_ovl15_01_8004E034->unk50;
-    D_ovl15_01_8004E038->unk54 = D_ovl15_01_8004E034->unk54;
+    D_ovl15_01_8004E038->unk4C.x = D_ovl15_01_8004E034->unk4C.x * -1.0f;
+    D_ovl15_01_8004E038->unk4C.y = D_ovl15_01_8004E034->unk4C.y;
+    D_ovl15_01_8004E038->unk4C.z = D_ovl15_01_8004E034->unk4C.z;
 }
 
 void func_ovl15_01_8004B808(void) {
@@ -828,10 +828,10 @@ void func_ovl15_01_8004B5FC(void) {
 
 void func_ovl15_01_8004B5AC(UnkStructA *arg0) {
     UnkStructA_40 *v = arg0->unk40;
-    f32 dx = v->unk10 - arg0->unk58;
-    f32 dz = v->unk18 - arg0->unk60;
-    v->unk10 = arg0->unk58 + dx * D_ovl15_01_8004E0C4;
-    arg0->unk40->unk18 = arg0->unk60 + dz * D_ovl15_01_8004E0C4;
+    f32 dx = v->unk10 - arg0->unk58.x;
+    f32 dz = v->unk18 - arg0->unk58.z;
+    v->unk10 = arg0->unk58.x + dx * D_ovl15_01_8004E0C4;
+    arg0->unk40->unk18 = arg0->unk58.z + dz * D_ovl15_01_8004E0C4;
 }
 
 void func_ovl15_01_8004B31C(UnkStructA *arg0) {
@@ -1223,9 +1223,9 @@ void func_ovl15_01_8004A3E4(Vec3f *arg0, UnkStructA *arg1) {
             temp_v0->unk40->unk18 = arg0->z;
         } else {
             func_ovl15_01_8004D3D8(temp_v0, 0x200000);
-            temp_v0->unk4C = arg0->x;
-            temp_v0->unk50 = arg0->y;
-            temp_v0->unk54 = arg0->z;
+            temp_v0->unk4C.x = arg0->x;
+            temp_v0->unk4C.y = arg0->y;
+            temp_v0->unk4C.z = arg0->z;
         }
         temp_v0->unk40->unk36 = 0xFF;
         temp_v0->unk40->unk30 = 1.0f;
@@ -1334,19 +1334,19 @@ void func_ovl15_01_80049ADC(void) {
     func_ovl15_01_8004D410(obj);
     obj->unkC = 0x50;
     if (src == D_ovl15_01_8004E020) {
-        obj->unk4C = 80.0f;
+        obj->unk4C.x = 80.0f;
     } else {
-        obj->unk4C = -80.0f;
+        obj->unk4C.x = -80.0f;
     }
-    obj->unk50 = 0.0f;
-    obj->unk54 = 0.0f;
+    obj->unk4C.y = 0.0f;
+    obj->unk4C.z = 0.0f;
     d = func_ovl15_01_8004D118(src->unk40, 0);
     func_ovl15_01_8004D570();
     func_ovl15_01_80043010(0x12C, obj);
     while (!(src->unk40->unkC & 0x40)) {
         t = src->unk40->unk48->unk4[0].unk4 / d;
-        obj->unk50 = 100.0f * t;
-        obj->unk54 = 50.0f * t;
+        obj->unk4C.y = 100.0f * t;
+        obj->unk4C.z = 50.0f * t;
         func_ovl15_01_8004D570();
     }
     func_ovl15_01_8004D3B0(obj);
@@ -1432,7 +1432,7 @@ void func_ovl15_01_80049714(void) {
     max = func_ovl15_01_8004D6E0() * 15.0 + 15.0;
     t = func_ovl15_01_8004D6E0() * 6.0 + 6.0;
     func_ovl15_01_8004D4A8(obj, &pos.x);
-    func_ovl15_01_8004D4A8(obj, &obj->unk58);
+    func_ovl15_01_8004D4A8(obj, &obj->unk58.x);
     a = obj->unk40->unk20;
     if (a >= 360.0f) {
         r = a - 360.0f;
@@ -1853,17 +1853,17 @@ void func_ovl15_01_80047D8C(void) {
         obj->unk40->unk14 = 1000.0f;
         obj->unk40->unk20 = D_ovl15_01_8004E060.x;
         func_ovl15_01_8004D3B8(obj, D_ovl15_01_8004E010);
-        D_ovl15_01_8004E010->unk4C = 0.0f;
-        D_ovl15_01_8004E010->unk50 = D_ovl15_01_8004E050.y - obj->unk40->unk14;
-        D_ovl15_01_8004E010->unk54 = 0.0f;
-        v = (1197.6f - func_ovl15_01_8004D380(&D_ovl15_01_8004DFD0.x, &D_ovl15_01_8004E050.x) - D_ovl15_01_8004E010->unk50 * -1.0f) / 120.0f;
+        D_ovl15_01_8004E010->unk4C.x = 0.0f;
+        D_ovl15_01_8004E010->unk4C.y = D_ovl15_01_8004E050.y - obj->unk40->unk14;
+        D_ovl15_01_8004E010->unk4C.z = 0.0f;
+        v = (1197.6f - func_ovl15_01_8004D380(&D_ovl15_01_8004DFD0.x, &D_ovl15_01_8004E050.x) - D_ovl15_01_8004E010->unk4C.y * -1.0f) / 120.0f;
         y = D_ovl15_01_8004E050.y;
         v *= -1.0f;
         func_ovl15_01_8004D3D8(D_ovl15_01_8004E010, 0x400000);
         func_ovl15_01_80043010(0x12F, D_ovl15_01_8004E010);
         for (i = 0; i < 120; i++) {
             obj->unk40->unk1C += -2.25f;
-            D_ovl15_01_8004E010->unk50 += v;
+            D_ovl15_01_8004E010->unk4C.y += v;
             func_ovl15_01_8004D4A8(D_ovl15_01_8004E010, &D_ovl15_01_8004E050.x);
             func_ovl15_01_8004D570();
         }
@@ -1893,7 +1893,7 @@ void func_ovl15_01_80047D8C(void) {
         func_ovl15_01_8004D3B0(D_ovl15_01_8004E010);
         func_ovl15_01_8004D3F0(obj);
         D_ovl15_01_8004DFCC = 0.5f;
-        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58, &D_ovl15_01_8004E050.x);
+        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58.x, &D_ovl15_01_8004E050.x);
         n = 0;
         while (y < D_ovl15_01_8004E010->unk40->unk14) {
             func_ovl15_01_8004D458(D_ovl15_01_8004E010);
@@ -1902,7 +1902,7 @@ void func_ovl15_01_80047D8C(void) {
         func_ovl15_01_8004D4B0(&D_ovl15_01_8004E050, D_ovl15_01_8004E010);
         n -= 2;
         D_ovl15_01_8004E010->unk6C = 0.0f;
-        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58, &D_ovl15_01_8004E050.x);
+        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58.x, &D_ovl15_01_8004E050.x);
         flag = 0;
         if (D_ovl15_01_8004E008 != 0 && D_ovl15_01_8004E00C != 0) {
             flag = 1;
@@ -1979,14 +1979,14 @@ void func_ovl15_01_8004795C(void) {
 
     count = func_ovl15_01_8004D550();
     a = func_ovl15_01_8004D400(0x2CC, 0x01680000, 0x40, D_ovl15_01_8004E010);
-    a->unk4C = 250.0f;
-    a->unk50 = 0.0f;
-    a->unk54 = 200.0f;
+    a->unk4C.x = 250.0f;
+    a->unk4C.y = 0.0f;
+    a->unk4C.z = 200.0f;
     b = func_ovl15_01_8004D400(0x2CD, 0x01680000, 0x40, D_ovl15_01_8004E020);
     c = func_ovl15_01_8004D400(0x2CC, 0x01680000, 0x40, D_ovl15_01_8004E010);
-    c->unk4C = a->unk4C * -1.0f;
-    c->unk50 = a->unk50;
-    c->unk54 = a->unk54;
+    c->unk4C.x = a->unk4C.x * -1.0f;
+    c->unk4C.y = a->unk4C.y;
+    c->unk4C.z = a->unk4C.z;
     d = func_ovl15_01_8004D400(0x2CE, 0x01680000, 0x40, D_ovl15_01_8004E018);
     for (i = 0; i < 20; i++) {
         t = (f32) i / 20.0f;
@@ -1995,9 +1995,9 @@ void func_ovl15_01_8004795C(void) {
         func_ovl15_01_8004D570();
     }
     e = func_ovl15_01_8004D400(-1, 0x01600110, 0x50, D_ovl15_01_8004E010);
-    e->unk4C = 0.0f;
-    e->unk50 = -150.0f;
-    e->unk54 = 550.0f;
+    e->unk4C.x = 0.0f;
+    e->unk4C.y = -150.0f;
+    e->unk4C.z = 550.0f;
     e->unk30 = 4;
     e->unk34 = 40.0f;
     e->unk38 = 100.0f;
@@ -2006,9 +2006,9 @@ void func_ovl15_01_8004795C(void) {
     e->unk40->unk30 = e->unk40->unk28;
     f = func_ovl15_01_8004D400(-1, 0x01600110, 0x50, D_ovl15_01_8004E010);
     f->unk30 = 4;
-    f->unk50 = -150.0f;
+    f->unk4C.y = -150.0f;
     f->unk34 = 40.0f;
-    f->unk54 = f->unk4C = 0;
+    f->unk4C.z = f->unk4C.x = 0;
     f->unk38 = 100.0f;
     f->unk40->unk2C = 1.0f;
     f->unk40->unk28 = 12.0f;
@@ -2260,8 +2260,8 @@ void func_ovl15_01_800467F4(void) {
     arg = D_ovl15_01_8004E0CC;
     task = func_ovl15_01_8004D528(func_ovl15_01_80046D18, &arg, 0, 0, 0x150);
     obj = func_ovl15_01_8004D400(-1, 0x400000, 0xD0, D_ovl15_01_8004E020);
-    obj->unk4C = D_ovl15_01_8004E020->unk4C * -1.0f;
-    obj->unk54 = 500.0f;
+    obj->unk4C.x = D_ovl15_01_8004E020->unk4C.x * -1.0f;
+    obj->unk4C.z = 500.0f;
     once = 0;
     for (i = 0; i < 30; i++) {
         func_ovl15_01_8004D4A8(obj, &p.x);
@@ -2596,14 +2596,14 @@ void func_ovl15_01_80044C1C(void) {
         snd = &D_ovl15_01_8004DFB4;
     }
     shadow = func_ovl15_01_8004D400(-1, 0x600000, 0xD0, self);
-    shadow->unk54 = 100;
+    shadow->unk4C.z = 100;
     obj = func_ovl15_01_8004D400(0x2C6, 0x8010, 0xC0, NULL);
     obj->unk34 = 70.0f;
     obj->unkC |= 0x20040;
     obj->unk38 = 0.0f;
     func_ovl15_01_8004D410(obj);
     ring = func_ovl15_01_8004D400(0x2D3, 0x680000, 0xD0, obj);
-    ring->unk50 = 125.0f;
+    ring->unk4C.y = 125.0f;
     spark = func_ovl15_01_8004D400(0x1CB, 0x280000, 0x40, ring);
     spark->unk40->unk36 = 0xA5;
     spark->unk40->unk28 = 0.125f;
@@ -3324,18 +3324,18 @@ void func_ovl15_01_80043248(void) {
     func_ovl15_01_8004D410(obj);
     obj->unkC = 0x50;
     if (owner == D_ovl15_01_8004E020) {
-        obj->unk4C = 80.0f;
+        obj->unk4C.x = 80.0f;
     } else {
-        obj->unk4C = -80.0f;
+        obj->unk4C.x = -80.0f;
     }
-    obj->unk50 = 0;
-    obj->unk54 = 0;
+    obj->unk4C.y = 0;
+    obj->unk4C.z = 0;
     func_ovl15_01_8004D570();
     func_ovl15_01_80043010(0x12C, obj);
     for (f = 0.0f; f < 40.0f; f += 1.0f) {
         t = f / 40.0f;
-        obj->unk50 = 100.0f * t;
-        obj->unk54 = 50.0f * t;
+        obj->unk4C.y = 100.0f * t;
+        obj->unk4C.z = 50.0f * t;
         func_ovl15_01_8004D570();
     }
     func_ovl15_01_8004D3B0(obj);
@@ -3409,7 +3409,7 @@ void func_ovl15_01_800431B0(Vec3f *arg0, Vec3f *arg1, f32 *arg2, f32 *arg3) {
 void func_ovl15_01_80043104(UnkStructA *obj, Vec3f *to) {
     Vec3f ang;
 
-    func_ovl15_01_8004D368((Vec3f *) &obj->unk58, to, &ang);
+    func_ovl15_01_8004D368(&obj->unk58, to, &ang);
     ang.y = ((ang.y - 90.0f) >= 360.0f ? (ang.y - 90.0f) - 360.0f
               : (ang.y - 90.0f) < 0.0f ? (ang.y - 90.0f) + 360.0f : (ang.y - 90.0f)) * -1.0f;
     obj->unk40->unk20 = ang.x;

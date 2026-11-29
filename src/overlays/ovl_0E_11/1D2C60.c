@@ -502,8 +502,8 @@ void func_ovl0E_11_80043D78(void) {
                                      D_ovl0E_11_800463AC[i].unk1C * 10.0f, D_ovl0E_11_800463AC[i].unk20 * 10.0f,
                                      D_ovl0E_11_800463AC[i].unk24 * 10.0f);
         p = func_ovl0E_11_80045960(obj);
-        p->unk54 = 2.0f;
-        p->unk4C = 2.0f;
+        p->unk4C.z = 2.0f;
+        p->unk4C.x = 2.0f;
         func_ovl0E_11_80045928(obj, D_ovl0E_11_800463AC[i].unkA);
         D_ovl0E_11_800463AC[i].unk4 = obj;
         obj->unk30 = 1;

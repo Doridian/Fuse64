@@ -985,9 +985,9 @@ void func_8024E088(s32 arg0) {
     if (obj->unk40->unk10 != -10000.0f) {
         sp104 = func_802441AC(obj);
         if (sp104 == arg0) {
-            if (obj->unk58 == obj->unk40->unk10) {
-                if (obj->unk40->unk14 == obj->unk5C) {
-                    if (obj->unk40->unk18 == obj->unk60) {
+            if (obj->unk58.x == obj->unk40->unk10) {
+                if (obj->unk40->unk14 == obj->unk58.y) {
+                    if (obj->unk40->unk18 == obj->unk58.z) {
                         sp120 = 0;
                     }
                 }
@@ -1408,11 +1408,11 @@ void func_8024E088(s32 arg0) {
                         }
                         obj->unk40->unk14 = spC0;
                         func_8022F808(obj, sp78);
-                        if (func_8022DF68(sp78, &obj->unk58) >= 100.0f) {
-                            func_80232BA0(&obj->unk58, obj);
+                        if (func_8022DF68(sp78, &obj->unk58.x) >= 100.0f) {
+                            func_80232BA0(&obj->unk58.x, obj);
                         }
                         if (func_802909FC(obj, func_80245150)) {
-                            if (obj->unk40->unk14 < obj->unk5C && obj->unk68 < obj->unk6C) {
+                            if (obj->unk40->unk14 < obj->unk58.y && obj->unk68 < obj->unk6C) {
                                 func_80244C30(arg0, 1);
                                 func_802444B8(arg0, 0);
                             }
@@ -1436,8 +1436,8 @@ void func_8024E088(s32 arg0) {
                         }
                         obj->unk40->unk14 = spC0;
                         func_8022F808(obj, sp78);
-                        if (func_8022DF68(sp78, &obj->unk58) >= 150.0f) {
-                            func_80232BA0(&obj->unk58, obj);
+                        if (func_8022DF68(sp78, &obj->unk58.x) >= 150.0f) {
+                            func_80232BA0(&obj->unk58.x, obj);
                         }
                         if (func_802909FC(obj, func_80245150)) {
                             obj->unk40->unk20 = D_800AEDF0[arg0].unkC;
@@ -1456,7 +1456,7 @@ void func_8024E088(s32 arg0) {
                 func_8026E938(obj->unk40);
                 spF8 = func_8023A840();
                 D_802ACF60 = spF8;
-                if (obj->unk5C - obj->unk40->unk14 > 15.0f) {
+                if (obj->unk58.y - obj->unk40->unk14 > 15.0f) {
                     func_80244354(arg0, 0x4000, 1);
                 } else if (func_80244BA4(arg0, 0x4000)) {
                     func_80244354(arg0, 0x4000, 0);
@@ -1484,10 +1484,10 @@ void func_8024E088(s32 arg0) {
                     }
                 }
                 if (sp74 != NULL) {
-                    D_802ACF68[arg0][0] = obj->unk40->unk10 - obj->unk58;
-                    D_802ACF68[arg0][1] = obj->unk40->unk14 - obj->unk5C;
-                    D_802ACF68[arg0][2] = obj->unk40->unk18 - obj->unk60;
-                    func_80232BA0(&obj->unk58, obj);
+                    D_802ACF68[arg0][0] = obj->unk40->unk10 - obj->unk58.x;
+                    D_802ACF68[arg0][1] = obj->unk40->unk14 - obj->unk58.y;
+                    D_802ACF68[arg0][2] = obj->unk40->unk18 - obj->unk58.z;
+                    func_80232BA0(&obj->unk58.x, obj);
                     if (func_80244BA4(arg0, 2)) {
                         func_8024878C(arg0);
                         obj->unk68 = 0.0f;
@@ -1532,8 +1532,8 @@ void func_8024E088(s32 arg0) {
                         sp74 = NULL;
                     }
                     if (sp74 != NULL) {
-                        func_80232BA0(&D_800AEDF0[arg0].unk2C->unk58, D_800AEDF0[arg0].unk2C);
-                        func_80232BA0(&obj->unk58, obj);
+                        func_80232BA0(&D_800AEDF0[arg0].unk2C->unk58.x, D_800AEDF0[arg0].unk2C);
+                        func_80232BA0(&obj->unk58.x, obj);
                         if (func_80244BA4(arg0, 0x8000000)) {
                             func_80244354(arg0, 0x8000000, 0);
                             obj->unk40->unk20 = D_800AEDF0[arg0].unk64;
@@ -1551,11 +1551,11 @@ void func_8024E088(s32 arg0) {
                         sp74 = NULL;
                     }
                     if (sp74 != NULL) {
-                        if (obj->unk40->unk14 < obj->unk5C && obj->unk68 < obj->unk6C) {
+                        if (obj->unk40->unk14 < obj->unk58.y && obj->unk68 < obj->unk6C) {
                             func_80247F90(arg0);
                         } else {
-                            func_80232BA0(&sp6C->unk58, sp6C);
-                            func_80232BA0(&obj->unk58, obj);
+                            func_80232BA0(&sp6C->unk58.x, sp6C);
+                            func_80232BA0(&obj->unk58.x, obj);
                             if (func_80244BA4(arg0, 0x8000000)) {
                                 func_80244354(arg0, 0x8000000, 0);
                                 obj->unk40->unk20 = D_800AEDF0[arg0].unk64;
@@ -2020,7 +2020,7 @@ void func_8024CC58(s32 arg0) {
         vec[2] = 70.0f;
         vec[1] = D_802ACE90[i];
         vec[0] = 180.0f;
-        func_8022FEAC(vec, &o2->unk4C);
+        func_8022FEAC(vec, &o2->unk4C.x);
         D_802ACE90[i] -= 1.0f;
     }
     if (obj->unk40->unk48->unk4[0].unk4 == 2.0f && !(D_800AEDF0[arg0].unk38 & 0x80)) {
@@ -2122,7 +2122,7 @@ void func_8024C884(s32 arg0, f32 arg1, s32 arg2) {
             vec[2] = 70.0f;
             vec[1] = 60.0f;
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &o2->unk4C);
+            func_8022FEAC(vec, &o2->unk4C.x);
         }
     }
 }
@@ -2409,7 +2409,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
         vec[2] = D_800AEDF0[other].unkC0;
         vec[1] = 60.0f;
         vec[0] = 180.0f;
-        out = &o2->unk4C;
+        out = &o2->unk4C.x;
         func_8022FEAC(vec, out);
         func_80231434(o2);
     }
@@ -2429,9 +2429,9 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
                 func_80291944(o, i << 5, vec[2]);
                 blocked = func_802909FC(o, func_80245150);
                 if (!blocked && !func_8022F4AC(o, 0x10, PORT_PTR(e->unk4C))) {
-                    o->unk58 = o->unk40->unk10;
-                    o->unk5C = o->unk40->unk14;
-                    o->unk60 = o->unk40->unk18;
+                    o->unk58.x = o->unk40->unk10;
+                    o->unk58.y = o->unk40->unk14;
+                    o->unk58.z = o->unk40->unk18;
                     goto found;
                 }
             }
@@ -2452,18 +2452,18 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
             vec[2] = old;
             vec[1] = 60.0f;
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &o2->unk4C);
+            func_8022FEAC(vec, &o2->unk4C.x);
             func_80231434(o2);
         }
     }
-    e->unkB0->unk4C = o->unk40->unk28;
-    e->unkB0->unk54 = o->unk40->unk30;
+    e->unkB0->unk4C.x = o->unk40->unk28;
+    e->unkB0->unk4C.z = o->unk40->unk30;
     if ((e->unk6C > 0.0f && e->unk70 <= o->unk40->unk28) || (e->unk6C < 0.0f && o->unk40->unk28 <= e->unk70)) {
         o->unk40->unk28 = e->unk70;
         o->unk40->unk2C = e->unk70;
         o->unk40->unk30 = e->unk70;
-        e->unkB0->unk4C = o->unk40->unk28;
-        e->unkB0->unk54 = o->unk40->unk30;
+        e->unkB0->unk4C.x = o->unk40->unk28;
+        e->unkB0->unk4C.z = o->unk40->unk30;
         if (e->unk6C > 0.0f) {
             func_80243D90(arg0, 2, 0);
             if (o->unk40->unk28 == 1.0f) {
@@ -2475,7 +2475,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
                 o2 = func_802443F4(e->unkA8); vec[2] = 100.0f;
                 vec[1] = 60.0f;
                 vec[0] = 180.0f;
-                func_8022FEAC(vec, &o2->unk4C);
+                func_8022FEAC(vec, &o2->unk4C.x);
             }
         }
         if (e->unk6C < 0.0f) {
@@ -2489,7 +2489,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
                 o2 = func_802443F4(e->unkA8); vec[2] = 30.0f;
                 vec[1] = 60.0f;
                 vec[0] = 180.0f;
-                func_8022FEAC(vec, &o2->unk4C);
+                func_8022FEAC(vec, &o2->unk4C.x);
             }
         }
         func_80243D90(arg0, 2, 0);
@@ -3000,9 +3000,9 @@ void func_80249D74(s32 arg0) {
         func_80243D90(arg0, 0x20000, 1);
         D_800AEDF0[arg0].unkB8 = 60;
         D_800AEDF0[arg0].unkB4 = func_80231274(0x4E, 0x11200000, 0xD0, o);
-        D_800AEDF0[arg0].unkB4->unk4C = 0.0f;
-        D_800AEDF0[arg0].unkB4->unk50 = 200.0f;
-        D_800AEDF0[arg0].unkB4->unk54 = 0.0f;
+        D_800AEDF0[arg0].unkB4->unk4C.x = 0.0f;
+        D_800AEDF0[arg0].unkB4->unk4C.y = 200.0f;
+        D_800AEDF0[arg0].unkB4->unk4C.z = 0.0f;
     }
 }
 
@@ -3321,7 +3321,7 @@ void func_8024891C(s32 arg0) {
                 vec[1] = 37.0f;
             }
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &ob->unk4C);
+            func_8022FEAC(vec, &ob->unk4C.x);
             ob->unk70 = 0.0f;
             func_802444B8(b, 0x12);
             D_802AC998[a] = 600;
@@ -3525,7 +3525,7 @@ void func_80247F90(s32 arg0) {
     vec[2] = D_800AEDF0[arg0].unkC0 + 100.0f;
     vec[1] = 60.0f;
     vec[0] = 180.0f;
-    func_8022FEAC(vec, &other->unk4C);
+    func_8022FEAC(vec, &other->unk4C.x);
     func_80231434(other);
     func_80232AA8((PORT_RET(s32, void *)) other);
     func_802313DC(other, 0x600000);
@@ -3821,7 +3821,7 @@ void func_80246F00(s32 arg0, s32 arg1) {
                             if (obj->unk40->unk14 != 20000.0f && !hit) {
                                 func_80231408(obj, flags | 0x80000);
                                 obj = D_802ACF58->unk0;
-                                func_8022F808(obj, &obj->unk58);
+                                func_8022F808(obj, &obj->unk58.x);
                                 if (!obj->unk40 && !obj->unk40) {} /* fake: obj crosses the call, so it takes s0 (p10: DEBUG_PRINT checks of obj, here or after the case; obj for D_802ACF58->unk0 in the loop's calls: no) */
                                 func_8026C660(0x1EA);
                                 break;
@@ -3847,7 +3847,7 @@ void func_80246F00(s32 arg0, s32 arg1) {
                 D_802ACF58->unk0->unk40->unk14 = func_8026E8B8();
                 func_802313DC(D_802ACF58->unk0, 0x01000000);
                 obj = D_802ACF58->unk0;
-                func_8022F808(obj, &obj->unk58);
+                func_8022F808(obj, &obj->unk58.x);
                 if (!obj->unk40 && !obj->unk40) {} /* fake: likewise */
             }
             if (D_802ACF58 == NULL) {
@@ -4114,7 +4114,7 @@ void func_80246078() {
                 func_8022F808(obj, pos);
                 pos[1] += 50.0f;
                 func_8028A7CC(2, pos, 0);
-                func_8022F808(obj, &obj->unk58);
+                func_8022F808(obj, &obj->unk58.x);
             } else {
                 obj->unk40->unk10 = x[m];
                 obj->unk40->unk14 = y[m];
@@ -4573,7 +4573,7 @@ void func_80244C30(s32 arg0, s32 arg1) {
             vec[2] = 70.0f;
             vec[1] = 60.0f;
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &o2->unk4C);
+            func_8022FEAC(vec, &o2->unk4C.x);
         }
         func_80244354(arg0, 0x100, 0);
     }

@@ -2124,9 +2124,9 @@ loop_5:
     func_80230914(temp_v0);
     func_802909FC(temp_v0, func_80245150);
     temp_v1 = temp_v0->unk40;
-    temp_v0->unk58 = (f32) temp_v1->unk10;
-    temp_v0->unk5C = (f32) temp_v1->unk14;
-    temp_v0->unk60 = (f32) temp_v1->unk18;
+    temp_v0->unk58.x = (f32) temp_v1->unk10;
+    temp_v0->unk58.y = (f32) temp_v1->unk14;
+    temp_v0->unk58.z = (f32) temp_v1->unk18;
     func_80239094();
     goto loop_1;
 }

@@ -408,8 +408,8 @@ static s32 func_8028FFA8_a(UnkStruct_802909FC *ctx, s32 code) {
     obj = ctx->unk0;
     ab = a * b;
     w = -a * ((200.0f + fb * (z - ab * u)) * 0.5f) - u;
-    ctx->unk4 = obj->unk58 + w;
-    ctx->unkC = obj->unk60 + ab * w;
+    ctx->unk4 = obj->unk58.x + w;
+    ctx->unkC = obj->unk58.z + ab * w;
     return 0x13;
 }
 
@@ -471,8 +471,8 @@ static s32 func_8028FFA8_b(UnkStruct_802909FC *ctx, Vec3i *dir, s32 code2, s32 f
     if (res == 0) {
         return res;
     }
-    dx = ctx->unk4 - ctx->unk0->unk58;
-    dz = ctx->unkC - ctx->unk0->unk60;
+    dx = ctx->unk4 - ctx->unk0->unk58.x;
+    dz = ctx->unkC - ctx->unk0->unk58.z;
     /* fake: a CSE in v0 ahead of ctx->unk0's, and two more uses of ctx */
     if (ctx->unk10 * ctx->unk10 == ctx->unk10 + ctx->unk14 + ctx->unk18) {}
     res = 0;
@@ -615,11 +615,11 @@ static s32 func_80290708(UnkStruct_802909FC *ctx, s32 code, Vec3i *dirB, Vec3i *
 
 /* For func_8029087C: how far the object moved along x since its last step. */
 static void func_80290864(UnkStruct_802909FC *ctx) {
-    ctx->unk2C = ctx->unk0->unk40->unk10 - ctx->unk0->unk58;
+    ctx->unk2C = ctx->unk0->unk40->unk10 - ctx->unk0->unk58.x;
 }
 
 static void func_8029086C(UnkStruct_802909FC *ctx) {
-    ctx->unk2C = ctx->unk0->unk58 - ctx->unk0->unk40->unk10;
+    ctx->unk2C = ctx->unk0->unk58.x - ctx->unk0->unk40->unk10;
 }
 
 static void func_80290874(void) {
@@ -629,30 +629,30 @@ static void func_8029087C(UnkStruct_802909FC *ctx) {
     UnkStructA *obj = ctx->unk0;
     UnkStructA_40 *p = obj->unk40;
 
-    if (obj->unk58 < p->unk10) {
-        if (obj->unk60 < p->unk18) {
+    if (obj->unk58.x < p->unk10) {
+        if (obj->unk58.z < p->unk18) {
             ctx->unk28 = 0x60;
-        } else if (p->unk18 < obj->unk60) {
+        } else if (p->unk18 < obj->unk58.z) {
             ctx->unk28 = 0x20;
         } else {
             ctx->unk28 = 0x40;
         }
         func_80290864(ctx);
-    } else if (p->unk10 < obj->unk58) {
-        if (obj->unk60 < p->unk18) {
+    } else if (p->unk10 < obj->unk58.x) {
+        if (obj->unk58.z < p->unk18) {
             ctx->unk28 = 0xA0;
-        } else if (p->unk18 < obj->unk60) {
+        } else if (p->unk18 < obj->unk58.z) {
             ctx->unk28 = 0xE0;
         } else {
             ctx->unk28 = 0xC0;
         }
         func_8029086C(ctx);
-    } else if (obj->unk60 < p->unk18) {
+    } else if (obj->unk58.z < p->unk18) {
         ctx->unk28 = 0x80;
-        ctx->unk2C = obj->unk40->unk18 - obj->unk60;
-    } else if (p->unk18 < obj->unk60) {
+        ctx->unk2C = obj->unk40->unk18 - obj->unk58.z;
+    } else if (p->unk18 < obj->unk58.z) {
         ctx->unk28 = 0;
-        ctx->unk2C = obj->unk60 - obj->unk40->unk18;
+        ctx->unk2C = obj->unk58.z - obj->unk40->unk18;
     } else {
         ctx->unk28 = 1;
         ctx->unk2C = 0.0f;
@@ -722,9 +722,9 @@ s32 func_802909FC(UnkStructA *obj, s32 (*cb)(s32)) {
         func_8026E6E4(pos, &angle, &sdir);
     }
     func_8029085C(&ctx, angle);
-    obj->unk40->unk10 = obj->unk58;
-    obj->unk40->unk14 = obj->unk5C;
-    obj->unk40->unk18 = obj->unk60;
+    obj->unk40->unk10 = obj->unk58.x;
+    obj->unk40->unk14 = obj->unk58.y;
+    obj->unk40->unk18 = obj->unk58.z;
     if (ctx.unk1C > 0.0f) {
         if (ctx.unk24 > 0.0f) {
             i = 4;
@@ -889,9 +889,9 @@ s32 func_802909FC(UnkStructA *obj, s32 (*cb)(s32)) {
             ctx.unk0->unk40->unk14 = ctx.unk8;
             ctx.unk0->unk40->unk18 = ctx.unkC;
             h1 = func_8026E938(ctx.unk0->unk40);
-            ctx.unk0->unk40->unk10 = ctx.unk0->unk58;
-            ctx.unk0->unk40->unk14 = ctx.unk0->unk5C;
-            ctx.unk0->unk40->unk18 = ctx.unk0->unk60;
+            ctx.unk0->unk40->unk10 = ctx.unk0->unk58.x;
+            ctx.unk0->unk40->unk14 = ctx.unk0->unk58.y;
+            ctx.unk0->unk40->unk18 = ctx.unk0->unk58.z;
             h2 = func_8026E938(ctx.unk0->unk40);
             layer = func_8026EE18(ctx.unk8);
             code2 = func_8026D7D8((ctx.unk0->unk40->unk10 + 50.0f) * 0.01f, layer,
@@ -899,7 +899,7 @@ s32 func_802909FC(UnkStructA *obj, s32 (*cb)(s32)) {
             ctx.unk0->unk40->unk10 = save[0];
             ctx.unk0->unk40->unk14 = save[1];
             ctx.unk0->unk40->unk18 = save[2];
-            if ((code2 & 0xF) == 1 && h2 == ctx.unk0->unk5C && h2 != h1 && c != 3 && c != 4 && c != 5 &&
+            if ((code2 & 0xF) == 1 && h2 == ctx.unk0->unk58.y && h2 != h1 && c != 3 && c != 4 && c != 5 &&
                 c != 6 && (func_8026D7D8(ctx.unk10, ctx.unk14 - 1, ctx.unk18) & 0xF) != 3 &&
                 (func_8026D7D8(ctx.unk10, ctx.unk14 - 1, ctx.unk18) & 0xF) != 4 &&
                 (func_8026D7D8(ctx.unk10, ctx.unk14 - 1, ctx.unk18) & 0xF) != 5 &&
@@ -1070,13 +1070,13 @@ void func_80291944(UnkStructA *obj, s32 dir, f32 speed) {
                 }
             } else {
                 h = func_8026E938(obj->unk40);
-                if (h != 20000.0f && obj->unk40->unk14 <= obj->unk5C && obj->unk40->unk14 < h + 8.0f) {
+                if (h != 20000.0f && obj->unk40->unk14 <= obj->unk58.y && obj->unk40->unk14 < h + 8.0f) {
                     obj->unk40->unk14 = h;
                 }
             }
         } else if (angle == 0.0f && c != 0.0f) {
             func_8026DCAC(obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, &cell, 2);
-            func_8026DCAC(obj->unk58, obj->unk5C, obj->unk60, &prevCell, 2);
+            func_8026DCAC(obj->unk58.x, obj->unk58.y, obj->unk58.z, &prevCell, 2);
             if ((e == 0.0f && (cell.i[2] - 1 == prevCell.i[2] || dir == 0x80)) ||
                 (e == 90.0f && (cell.i[0] - 1 == prevCell.i[0] || dir == 0x40)) ||
                 (e == 180.0f && (cell.i[2] + 1 == prevCell.i[2] || dir == 0)) ||
@@ -1091,7 +1091,7 @@ void func_80291944(UnkStructA *obj, s32 dir, f32 speed) {
     } else if (obj->unk6C != 0.0f && angle != 0.0f) {
         g = func_8026EAF8(obj);
         func_8026DCAC(obj->unk40->unk10, obj->unk40->unk14, obj->unk40->unk18, &cell2, 2);
-        func_8026DCAC(obj->unk58, obj->unk5C, obj->unk60, &prevCell2, 2);
+        func_8026DCAC(obj->unk58.x, obj->unk58.y, obj->unk58.z, &prevCell2, 2);
         if (prevCell2.i[0] != cell2.i[0] || prevCell2.i[2] != cell2.i[2]) {
             if (obj->unk40->unk14 < g) {
                 obj->unk40->unk14 = g;

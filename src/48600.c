@@ -531,9 +531,9 @@ void func_80232FF8(UnkStructA *arg0, s32 *arg1) {
             arg0->unk40->unkC &= ~0x80;
         }
         if (arg0->unk8 & 0xF) {
-            (&arg0->unk58)[0] = arg0->unk40->unk10;
-            (&arg0->unk58)[1] = arg0->unk40->unk14;
-            (&arg0->unk58)[2] = arg0->unk40->unk18;
+            arg0->unk58.x = arg0->unk40->unk10;
+            arg0->unk58.y = arg0->unk40->unk14;
+            arg0->unk58.z = arg0->unk40->unk18;
             f = (arg0->unk40->unk14 <= func_8026E8B8()) ? 1 : 0;
             if (f) {
                 arg0->unk14 |= 0x40000000;
@@ -744,7 +744,7 @@ void func_802320A8() {
     obj = func_802391F0();
     parent = obj->unk44;
     gp = obj->unk44->unk44;
-    func_8022F808(obj, &obj->unk58);
+    func_8022F808(obj, &obj->unk58.x);
     func_8022F808(obj, spBC);
     spD4[2] = 0.0f;
     spD4[1] = 0.0f;
@@ -789,9 +789,9 @@ void func_802320A8() {
             a = (spBC[0] - obj->unk40->unk10) * func_80234434(spB0[1]) * obj->unk3C->unkC;
             b = (spBC[1] - obj->unk40->unk14) * func_80234434(spB0[1]) * obj->unk3C->unkC;
             c = (spBC[2] - obj->unk40->unk18) * func_80234434(spB0[1]) * obj->unk3C->unkC;
-            d = ((obj->unk40->unk10 - (&obj->unk58)[0]) * obj->unk3C->unk10) * func_80234408(spB0[1]);
-            e = ((obj->unk40->unk14 - (&obj->unk58)[1]) * obj->unk3C->unk10) * func_80234408(spB0[1]);
-            f = ((obj->unk40->unk18 - (&obj->unk58)[2]) * obj->unk3C->unk10) * func_80234408(spB0[1]);
+            d = ((obj->unk40->unk10 - obj->unk58.x) * obj->unk3C->unk10) * func_80234408(spB0[1]);
+            e = ((obj->unk40->unk14 - obj->unk58.y) * obj->unk3C->unk10) * func_80234408(spB0[1]);
+            f = ((obj->unk40->unk18 - obj->unk58.z) * obj->unk3C->unk10) * func_80234408(spB0[1]);
             sp128[0] = obj->unk40->unk10 + d + a;
             sp128[1] = obj->unk40->unk14 + e + b - h;
             sp128[2] = obj->unk40->unk18 + f + c;
@@ -808,7 +808,7 @@ void func_802320A8() {
         default:
             for (;;) { }
         }
-        func_8022F808(obj, &obj->unk58);
+        func_8022F808(obj, &obj->unk58.x);
         func_8022FF58(sp110, sp128, spD4);
         spF8[0] = spD4[0];
         if ((spD4[1] - 90.0f) >= 360.0f) {
@@ -824,18 +824,18 @@ void func_802320A8() {
         spF8[2] = obj->unk3C->unk4;
         func_8022FEAC(spF8, spC8);
         if (!(obj->unk8 & 0xF00000)) {
-            (&obj->unk4C)[0] = spF8[0];
+            obj->unk4C.x = spF8[0];
             if ((spF8[1] + 90.0f) >= 360.0f) {
-                (&obj->unk4C)[1] = (spF8[1] + 90.0f) - 360.0f;
+                obj->unk4C.y = (spF8[1] + 90.0f) - 360.0f;
             } else {
                 if ((spF8[1] + 90.0f) < 0.0f) {
                     n = (spF8[1] + 90.0f) + 360.0f;
                 } else {
                     n = (spF8[1] + 90.0f);
                 }
-                (&obj->unk4C)[1] = n;
+                obj->unk4C.y = n;
             }
-            (&obj->unk4C)[2] = spF8[2];
+            obj->unk4C.z = spF8[2];
             obj->unk40->unk10 = spC8[0] + sp110[0];
             obj->unk40->unk14 = spC8[1] + sp110[1];
             if (obj->unk3C->flags & 0x100000) {
@@ -1012,47 +1012,47 @@ void func_80231434(UnkStructA *arg0) {
 
     switch (arg0->unk8 & 0xF00000) {
     case 0x200000:
-        arg0->unk40->unk10 = (&arg0->unk4C)[0] + (&arg0->unk44->unk40->unk10)[0];
-        arg0->unk40->unk14 = (&arg0->unk4C)[1] + (&arg0->unk44->unk40->unk10)[1];
-        arg0->unk40->unk18 = (&arg0->unk4C)[2] + (&arg0->unk44->unk40->unk10)[2];
+        arg0->unk40->unk10 = arg0->unk4C.x + (&arg0->unk44->unk40->unk10)[0];
+        arg0->unk40->unk14 = arg0->unk4C.y + (&arg0->unk44->unk40->unk10)[1];
+        arg0->unk40->unk18 = arg0->unk4C.z + (&arg0->unk44->unk40->unk10)[2];
         break;
     case 0x300000:
-        x = (&arg0->unk4C)[0];
+        x = arg0->unk4C.x;
         if (x >= 360.0f) {
-            (&arg0->unk4C)[0] = x - 360.0f;
+            arg0->unk4C.x = x - 360.0f;
         } else {
             if (x < 0.0f) {
                 w = x + 360.0f;
             } else {
                 w = x;
             }
-            (&arg0->unk4C)[0] = w;
+            arg0->unk4C.x = w;
         }
-        x = (&arg0->unk4C)[1] - 90.0f;
+        x = arg0->unk4C.y - 90.0f;
         if (x >= 360.0f) {
-            (&arg0->unk4C)[1] = x - 360.0f;
+            arg0->unk4C.y = x - 360.0f;
         } else {
-            if ((&arg0->unk4C)[1] < 90.0f) {
+            if (arg0->unk4C.y < 90.0f) {
                 w = x + 360.0f;
             } else {
                 w = x;
             }
-            (&arg0->unk4C)[1] = w;
+            arg0->unk4C.y = w;
         }
-        func_8022FEAC(&arg0->unk4C, v);
+        func_8022FEAC(&arg0->unk4C.x, v);
         arg0->unk40->unk10 = v[0] + (&arg0->unk44->unk40->unk10)[0];
         arg0->unk40->unk14 = v[1] + (&arg0->unk44->unk40->unk10)[1];
         arg0->unk40->unk18 = v[2] + (&arg0->unk44->unk40->unk10)[2];
-        x = (&arg0->unk4C)[1] + 90.0f;
+        x = arg0->unk4C.y + 90.0f;
         if (x >= 360.0f) {
-            (&arg0->unk4C)[1] = x - 360.0f;
+            arg0->unk4C.y = x - 360.0f;
         } else {
             if (x < 0.0f) {
                 w = x + 360.0f;
             } else {
                 w = x;
             }
-            (&arg0->unk4C)[1] = w;
+            arg0->unk4C.y = w;
         }
         break;
     case 0x400000:
@@ -1067,7 +1067,7 @@ void func_80231434(UnkStructA *arg0) {
         guMtxIdentF(m);
         v[2] = 0.0f; v[1] = 0.0f; v[0] = 0.0f;
         func_8029C8D0(m, arg0->unk44->unk40->unk1C, arg0->unk44->unk40->unk20, arg0->unk44->unk40->unk24);
-        func_8029CA80(m, (&arg0->unk4C)[0], (&arg0->unk4C)[1], (&arg0->unk4C)[2]);
+        func_8029CA80(m, arg0->unk4C.x, arg0->unk4C.y, arg0->unk4C.z);
         func_8022E3D4(m, v);
         arg0->unk40->unk10 = v[0] + (&arg0->unk44->unk40->unk10)[0];
         arg0->unk40->unk14 = v[1] + (&arg0->unk44->unk40->unk10)[1];
@@ -1080,7 +1080,7 @@ void func_80231434(UnkStructA *arg0) {
         arg0->unk40->unk1C = arg0->unk44->unk40->unk1C;
         arg0->unk40->unk20 = arg0->unk44->unk40->unk20;
         arg0->unk40->unk24 = arg0->unk44->unk40->unk24;
-        func_8022FEAC(&arg0->unk4C, rot);
+        func_8022FEAC(&arg0->unk4C.x, rot);
         guMtxIdentF(m);
         v[2] = 0.0f; v[1] = 0.0f; v[0] = 0.0f;
         func_8029C8D0(m, arg0->unk44->unk40->unk1C, arg0->unk44->unk40->unk20, arg0->unk44->unk40->unk24);
@@ -1095,7 +1095,7 @@ void func_80231434(UnkStructA *arg0) {
         arg0->unk40->unk28 = arg0->unk44->unk40->unk28;
         arg0->unk40->unk2C = arg0->unk44->unk40->unk2C;
         arg0->unk40->unk30 = arg0->unk44->unk40->unk30;
-        func_8022FEAC(&arg0->unk4C, rot);
+        func_8022FEAC(&arg0->unk4C.x, rot);
         guMtxIdentF(m);
         v[2] = 0.0f; v[1] = 0.0f; v[0] = 0.0f;
         func_8029C8D0(m, arg0->unk44->unk40->unk1C, arg0->unk44->unk40->unk20, arg0->unk44->unk40->unk24);
@@ -1139,9 +1139,9 @@ void func_80231434(UnkStructA *arg0) {
             }
             arg0->unk40->unk28 = x;
             arg0->unk40->unk30 = x;
-            arg0->unk40->unk28 *= (&arg0->unk4C)[0];
-            arg0->unk40->unk2C *= (&arg0->unk4C)[1];
-            arg0->unk40->unk30 *= (&arg0->unk4C)[2];
+            arg0->unk40->unk28 *= arg0->unk4C.x;
+            arg0->unk40->unk2C *= arg0->unk4C.y;
+            arg0->unk40->unk30 *= arg0->unk4C.z;
             arg0->unk40->unk14 += D_800A7F00;
             arg0->unk40->unk36 = D_800A7F04;
         } else {
@@ -1212,9 +1212,9 @@ UnkStructA *func_802311E8(UnkStructA *arg0) {
     temp_v0 = func_80230CB4(0x22, -1, 0x01180000, 0xD0, arg0);
     if (temp_v0 != NULL) {
         temp_v0->unk40->unk36 = 0x7F;
-        temp_v0->unk4C = 1.0f;
-        temp_v0->unk50 = 1.0f;
-        temp_v0->unk54 = 1.0f;
+        temp_v0->unk4C.x = 1.0f;
+        temp_v0->unk4C.y = 1.0f;
+        temp_v0->unk4C.z = 1.0f;
     }
     return temp_v0;
 }
@@ -1227,9 +1227,9 @@ UnkStructA *func_8023116C(s32 arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4) {
         temp_v0->unk40->unk10 = arg2;
         temp_v0->unk40->unk14 = arg3;
         temp_v0->unk40->unk18 = arg4;
-        temp_v0->unk58 = arg2;
-        temp_v0->unk5C = arg3;
-        temp_v0->unk60 = arg4;
+        temp_v0->unk58.x = arg2;
+        temp_v0->unk58.y = arg3;
+        temp_v0->unk58.z = arg4;
     }
     return temp_v0;
 }
@@ -1242,9 +1242,9 @@ UnkStructA *func_802310F4(s32 arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4) {
         temp_v0->unk40->unk10 = arg2;
         temp_v0->unk40->unk14 = arg3;
         temp_v0->unk40->unk18 = arg4;
-        temp_v0->unk58 = arg2;
-        temp_v0->unk5C = arg3;
-        temp_v0->unk60 = arg4;
+        temp_v0->unk58.x = arg2;
+        temp_v0->unk58.y = arg3;
+        temp_v0->unk58.z = arg4;
     }
     return temp_v0;
 }
@@ -1261,9 +1261,9 @@ UnkStructA *func_80231048(s32 arg0, UnkStructA *arg1, s32 arg2, f32 arg3, f32 ar
         temp_v0->unk40->unk10 = arg3;
         temp_v0->unk40->unk14 = arg4;
         temp_v0->unk40->unk18 = arg5;
-        temp_v0->unk58 = arg3;
-        temp_v0->unk5C = arg4;
-        temp_v0->unk60 = arg5;
+        temp_v0->unk58.x = arg3;
+        temp_v0->unk58.y = arg4;
+        temp_v0->unk58.z = arg5;
     }
     return temp_v0;
 }
@@ -1282,12 +1282,12 @@ UnkStructA *func_80230E9C(UnkStructA *arg0) {
         temp_v0->unk38 = arg0->unk38;
         temp_v0->unk3C = arg0->unk3C;
         temp_v0->unk2C = arg0->unk2C;
-        temp_v0->unk4C = arg0->unk4C;
-        temp_v0->unk50 = arg0->unk50;
-        temp_v0->unk54 = arg0->unk54;
-        temp_v0->unk58 = arg0->unk58;
-        temp_v0->unk5C = arg0->unk5C;
-        temp_v0->unk60 = arg0->unk60;
+        temp_v0->unk4C.x = arg0->unk4C.x;
+        temp_v0->unk4C.y = arg0->unk4C.y;
+        temp_v0->unk4C.z = arg0->unk4C.z;
+        temp_v0->unk58.x = arg0->unk58.x;
+        temp_v0->unk58.y = arg0->unk58.y;
+        temp_v0->unk58.z = arg0->unk58.z;
         temp_v0->unk40->unk10 = arg0->unk40->unk10;
         temp_v0->unk40->unk14 = arg0->unk40->unk14;
         temp_v0->unk40->unk18 = arg0->unk40->unk18;
@@ -1388,12 +1388,12 @@ static void func_80230C08(UnkStructA *arg0) {
     o->unk64 = 0;
     o->unk34 = 50.0f;
     o->unk38 = 50.0f;
-    (&o->unk4C)[0] = 0.0f;
-    (&o->unk4C)[1] = 0.0f;
-    (&o->unk4C)[2] = 0.0f;
-    (&o->unk58)[0] = 0.0f;
-    (&o->unk58)[1] = 0.0f;
-    (&o->unk58)[2] = 0.0f;
+    o->unk4C.x = 0.0f;
+    o->unk4C.y = 0.0f;
+    o->unk4C.z = 0.0f;
+    o->unk58.x = 0.0f;
+    o->unk58.y = 0.0f;
+    o->unk58.z = 0.0f;
     o->unk68 = 0.0f;
     o->unk6C = 0.0f;
     o->unk70 = 1.6333334f;

@@ -160,7 +160,7 @@ s32 func_80279DC8(UnkStruct_800BB4A8 *arg0, f32 arg1) {
         arg0->unk3C = 0.0f;
     }
     pos = arg0->unk10;
-    if (arg0->unk14->unk58 == pos->unk10 && arg0->unk14->unk60 == pos->unk18) {
+    if (arg0->unk14->unk58.x == pos->unk10 && arg0->unk14->unk58.z == pos->unk18) {
         ret = 0;
     } else {
         ret = 1;

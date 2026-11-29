@@ -629,8 +629,8 @@ void func_ovl0E_03_80043BA4(void) {
     for (i = 0; i < 1; i++) {
         func_ovl0E_03_800438E8(&D_ovl0E_03_80046AD0[i]);
         obj = func_ovl0E_03_80045E50(D_ovl0E_03_80046AD0[i].unk0);
-        obj->unk54 = 4.0f;
-        obj->unk4C = 4.0f;
+        obj->unk4C.z = 4.0f;
+        obj->unk4C.x = 4.0f;
         obj->unk40->unk36 = 0xCC;
         func_ovl0E_03_80045E20(D_ovl0E_03_80046AD0[i].unk0, 0x80000);
         func_ovl0E_03_80045E20(D_ovl0E_03_80046AD0[i].unk0, 0x01000000);

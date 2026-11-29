@@ -101,12 +101,12 @@ typedef struct UnkStructA {
     /* 0x40 */ UnkStructA_40 *unk40;
     /* 0x44 */ struct UnkStructA *unk44;
     /* 0x48 */ s32 unk48;
-    /* 0x4C */ f32 unk4C;
-    /* 0x50 */ f32 unk50;
-    /* 0x54 */ f32 unk54;
-    /* 0x58 */ f32 unk58;
-    /* 0x5C */ f32 unk5C;
-    /* 0x60 */ f32 unk60;
+    /* 0x4C */ Vec3f unk4C; /* a vector relative to unk44: func_80231434
+                             * (48600) adds it to unk44's place, turns by it
+                             * or scales by it, by unk8 & 0xF00000 */
+    /* 0x58 */ Vec3f unk58; /* a position: func_80232BA0 copies it to the
+                             * model object's (unk40's unk10), func_8022F808
+                             * reads it back */
     /* 0x64 */ s32 unk64;
     /* 0x68 */ f32 unk68;
     /* 0x6C */ f32 unk6C;

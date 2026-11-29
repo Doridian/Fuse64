@@ -64,6 +64,12 @@
 #include "host.h"
 
 int gl_fast;
+int gl_list;
+
+/* the z image a depth texture (the approximate path's multisampled or
+   scaled images: GL's depth test), else the RDP's halfword and hidden
+   bits (R32UI: the exact path, and the approximate one's fragment lists) */
+#define ZDEPTH (gl_fast && !gl_list)
 
 /* ---- the context --------------------------------------------------------------------------- */
 
@@ -72,6 +78,8 @@ static EGLDisplay egl_dpy = EGL_NO_DISPLAY;
 static EGLContext egl_ctx = EGL_NO_CONTEXT;
 
 static int egl_up(void) {
+    if (egl_ctx != EGL_NO_CONTEXT)
+        return 1;
     if (epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_MESA_platform_surfaceless"))
         egl_dpy = eglGetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
     if (egl_dpy == EGL_NO_DISPLAY)
@@ -114,6 +122,8 @@ static int egl_up(void) {
     return 0;
 }
 #endif
+
+int gfx_gl_available(void) { return host_video_gl() || egl_up(); }
 
 /* ---- the images: the GPU's copies, read back where something reads ----------------------------- */
 
@@ -232,7 +242,7 @@ static void img_upload(Img *m) {
         }
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TW, TH, GL_RGBA, GL_UNSIGNED_BYTE, rb_buf);
-    } else if (gl_fast) {
+    } else if (ZDEPTH) {
         /* (the approximate path's depth texture: the depths, 0 to 1) */
         float *o = (float *)rb_buf;
         for (int i = 0; i < TW * TH; i++)
@@ -307,14 +317,14 @@ void gl_resolve(void) {
 static void img_start_read(Img *m) {
     img_drop_read(m);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, rd_fbo);
-    GLenum att = m->z && gl_fast ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT0;
+    GLenum att = m->z && ZDEPTH ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT0;
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, att, GL_TEXTURE_2D, m->tex, 0);
-    glReadBuffer(m->z && gl_fast ? GL_NONE : GL_COLOR_ATTACHMENT0);
+    glReadBuffer(m->z && ZDEPTH ? GL_NONE : GL_COLOR_ATTACHMENT0);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, m->pbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     if (!m->z)
         glReadPixels(0, 0, TW, TH, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    else if (gl_fast)
+    else if (ZDEPTH)
         glReadPixels(0, 0, TW, TH, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
     else
         glReadPixels(0, 0, TW, TH, GL_RED_INTEGER, GL_UNSIGNED_INT, NULL);
@@ -353,7 +363,7 @@ static void img_sync(Img *m) {
             int cvg = (s[3] * 7 + 127) / 255;
             port_wbe16(p, (uint16_t)((s[0] >> 3) << 11 | (s[1] >> 3) << 6 | (s[2] >> 3) << 1 | cvg >> 2));
             hb[i] = (uint8_t)(cvg & 3);
-        } else if (gl_fast) {
+        } else if (ZDEPTH) {
             /* (the depth squeezed as the RDP keeps it; its slope unknown: 0) */
             float f;
             memcpy(&f, src + 4 * i, 4);
@@ -408,7 +418,7 @@ static Img *img_use(uint8_t *img, int z, const Img *keep) {
         m->valid = m->newer = m->checked = m->drawn = 0;
         m->drawn_vi = host_vi_count;
         glBindTexture(GL_TEXTURE_2D, m->tex);
-        if (z && gl_fast)
+        if (z && ZDEPTH)
             glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, TW, TH, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
         else if (z)
             glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, TW, TH, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, NULL);
@@ -474,7 +484,7 @@ static void attach(Img *c, Img *z) {
         if (c != cur_c)
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, c ? c->tex : scratch_c, 0);
         if (z != cur_z)
-            glFramebufferTexture2D(GL_FRAMEBUFFER, gl_fast ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT1,
+            glFramebufferTexture2D(GL_FRAMEBUFFER, ZDEPTH ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT1,
                                    GL_TEXTURE_2D, z ? z->tex : scratch_z, 0);
     }
     cur_c = c;
@@ -814,14 +824,107 @@ const char *gl_fs_lib =
     "        if ((r & 16) != 0) q |= 1 << (7 - k);\n"
     "    }\n"
     "    return q;\n"
+    "}\n"
+    /* the RDP's memory stage, gfx_soft.c's: the pixel's color (the
+       combiner's), alpha, shade alpha, coverage, z and dz and the dither's
+       threshold, over the memory (m: its color, 0 to 255, and coverage, 0
+       to 7; zr: the z image's halfword << 2 and hidden bits), with the
+       blend and fog colors; false where the pixel is left as it is, else
+       the color (before it is cut to 5 bits), the coverage and the z
+       image's value it writes */
+    "bool rdp_mem(int l, int flags, bool two, ivec3 comb, int alpha, int shade_a, int cvg, int aa, int z, int dz, int cd,\n"
+    "             ivec4 bc, ivec4 fc, ivec4 m, int zr, out ivec3 oc, out int ocv, out int ozv) {\n"
+    "    bool mem = (flags & 1) != 0;\n"
+    "    ivec3 memc = ivec3(0);\n"
+    "    int memcvg = 7;\n"
+    /* (without IMAGE_READ, the memory's coverage full, as the RDP takes it) */
+    "    if (mem) {\n"
+    "        memc = m.rgb;\n"
+    "        if ((l & 0x40) != 0) memcvg = m.a;\n"
+    "    }\n"
+    "    int force = (l >> 14) & 1, zmode = (l >> 10) & 3;\n"
+    "    int dzenc = dz_com(dz);\n"
+    "    bool wrap = ((cvg + memcvg) & 8) != 0;\n"
+    "    bool blend;\n"
+    "    ivec2 bsh;\n"
+    /* the z test, as the RDP's (ST_ZCMP) */
+    "    if ((flags & 16) == 0) {\n"
+    "        bsh = ivec2(0, dzenc < 11 ? 4 : 15 - dzenc);\n"
+    "        blend = force != 0 || (!wrap && aa != 0);\n"
+    "    } else {\n"
+    "        int zv = zr >> 2, oz = z_dec(zv);\n"
+    "        int memenc = (zv & 3) << 2 | (zr & 3);\n"
+    "        int dzmem = 1 << memenc;\n"
+    "        bsh = ivec2(clamp(dzenc - memenc, 0, 4), clamp(memenc - dzenc, 0, 4));\n"
+    "        bool coplanar = false;\n"
+    "        int pf = (zv >> 13) & 7;\n"
+    "        if (pf < 3) {\n"
+    "            if (dzmem != 0x8000) { dzmem <<= 1; if (dzmem < (16 >> pf)) dzmem = 16 >> pf; }\n"
+    "            else { coplanar = true; dzmem = 0xFFFF; }\n"
+    "        }\n"
+    "        int dzmax = top_bit((dz | dzmem) & 0xFFFF), dzn = dzmax << 3;\n"
+    "        bool farther = coplanar || z + dzn >= oz, nearer = coplanar || z - dzn <= oz;\n"
+    "        bool front = z < oz, zmax = oz == 0x3FFFF;\n"
+    "        blend = force != 0 || (!wrap && aa != 0 && farther);\n"
+    "        bool pass;\n"
+    "        if (zmode == 1 && front && farther && wrap) {\n"
+    "            int e = dz_com(dzmax);\n"
+    "            cvg = ((((oz >> e) - (z >> e)) & 15) * cvg >> 3) & 15;\n"
+    "            pass = true;\n"
+    "        } else if (zmode <= 1) pass = zmax || (wrap ? front : nearer);\n"
+    "        else if (zmode == 2) pass = front || zmax;\n"
+    "        else pass = farther && nearer && !zmax;\n"
+    "        if (!pass) return false;\n"
+    "    }\n"
+    /* (without antialiasing, a pixel whose first sample isn't covered was
+       left before, at its coverage) */
+    "    if (aa != 0 && cvg == 0) return false;\n"
+    /* the z image's halfword and hidden bits (written with Z_UPD: the
+       draw state's mask) */
+    "    ozv = (z_com(z) | (dzenc >> 2)) << 2 | (dzenc & 3);\n"
+    /* the blender */
+    "    ivec3 outi = comb;\n"
+    "    for (int cy = 0; cy <= (two ? 1 : 0); cy++) {\n"
+    "        int hi = cy != 0 ? 0 : 2;\n"
+    "        int pm = (l >> (28 + hi)) & 3, am = (l >> (24 + hi)) & 3, mm = (l >> (20 + hi)) & 3, bm = (l >> (16 + hi)) & 3;\n"
+    "        int a = am == 0 ? alpha : am == 1 ? fc.a : am == 2 ? shade_a : 0;\n"
+    "        int b = bm == 0 ? ~a & 0xFF : bm == 1 ? memcvg << 5 : bm == 2 ? 0xFF : 0;\n"
+    "        bool last = cy == (two ? 1 : 0);\n"
+    "        ivec3 P = pm == 0 ? outi : pm == 1 ? memc : pm == 2 ? bc.rgb : fc.rgb;\n"
+    "        ivec3 M = mm == 0 ? outi : mm == 1 ? memc : mm == 2 ? bc.rgb : fc.rgb;\n"
+    "        int a5 = a >> 3, b5 = b >> 3;\n"
+    "        if (bm == 1) { a5 = (a5 >> bsh.x) & 0x3C; b5 = (b5 >> bsh.y) | 3; }\n"
+    "        if (last && (l & 0x80) != 0 && !wrap) outi = M;\n"
+    "        else if (last && (!blend || (am == 0 && bm == 0 && alpha >= 255))) outi = P;\n"
+    "        else {\n"
+    "            ivec3 v = P * a5 + M * (b5 + 1);\n"
+    "            if (last && force == 0) {\n"
+    "                int d = ((a5 >> 2) + (b5 >> 2) + 1) & 15;\n"
+    "                for (int k = 0; k < 3; k++) outi[k] = bl_div(d, (v[k] >> 2) & 0x7FF);\n"
+    "            } else outi = (v >> 5) & 0xFF;\n"
+    "        }\n"
+    "    }\n"
+    "    if (cd >= 0)\n"
+    "        for (int k = 0; k < 3; k++)\n"
+    "            if ((outi[k] & 7) > cd) outi[k] = outi[k] > 247 ? 255 : (outi[k] & 0xF8) + 8;\n"
+    "    int cvd = (l >> 8) & 3;\n"
+    "    if (cvd == 0) { ocv = blend ? cvg + memcvg : cvg - 1; ocv = (ocv & 8) != 0 ? 7 : ocv & 7; }\n"
+    "    else if (cvd == 1) ocv = (cvg + memcvg) & 7;\n"
+    "    else if (cvd == 2) ocv = 7;\n"
+    "    else ocv = memcvg;\n"
+    "    oc = outi;\n"
+    "    return true;\n"
     "}\n";
 
-static const char *fs_main =
+/* (the approximate path's fragment lists build theirs from it, with LIST:
+   gfx_glfast.c) */
+const char *gl_fs_main =
     "void main() {\n"
     "    int X = int(gl_FragCoord.x), Y = int(gl_FragCoord.y);\n"
     "    int omh = u_st[0].x, l = u_st[0].y, cyc = u_st[0].z, flags = u_st[0].w;\n"
     "    nstate = noise_start(X, Y, uint(u_st[17].x));\n"
-    "#ifdef MEM_FETCH\n"
+    "#ifdef LIST\n"
+    "#elif defined(MEM_FETCH)\n"
     "    vec4 fb_col = o_col;\n"
     "    uint fb_z = o_z;\n"
     "#else\n"
@@ -831,9 +934,14 @@ static const char *fs_main =
        hidden bits its low bit twice, as gfx_soft.c's fill_px) */
     "    if (cyc >= 3) {\n"
     "        int c = (X & 1) != 0 ? u_st[9].w & 0xFFFF : (u_st[9].w >> 16) & 0xFFFF;\n"
+    "#ifdef LIST\n"
+    "        rec_put(cyc == 4 ? 2u << 28 : uint(((c >> 11) & 31) << 3 | ((c >> 6) & 31) << 11 | ((c >> 1) & 31) << 19) | 1u << 28,\n"
+    "                (c & 1) != 0 ? 7u << 16 : 0u, uint(c << 2 | ((c & 1) != 0 ? 3 : 0)), 0u);\n"
+    "#else\n"
     "        if (cyc == 4) { o_z = uint(c << 2 | ((c & 1) != 0 ? 3 : 0)); return; }\n"
     "        o_col = vec4(vec3(((c >> 11) & 31) << 3, ((c >> 6) & 31) << 3, ((c >> 1) & 31) << 3) / 255.0,\n"
     "                     (c & 1) != 0 ? 1.0 : 0.0);\n"
+    "#endif\n"
     "        return;\n"
     "    }\n"
     /* copy mode: the texels as they are */
@@ -844,7 +952,12 @@ static const char *fs_main =
     "        int t = ((v_a0.w << 5) + v_a1.y * (fl ? dx : dy)) >> 5;\n"
     "        ivec4 c = sample_tile(0, s, t, true);\n"
     "        if ((l & 1) != 0 && c.a == 0) discard;\n"
+    "#ifdef LIST\n"
+    "        ivec3 q = (c.rgb >> 3) << 3;\n"
+    "        rec_put(uint(q.r | q.g << 8 | q.b << 16) | 1u << 28, c.a != 0 ? 7u << 16 : 0u, 0u, 0u);\n"
+    "#else\n"
     "        o_col = vec4(vec3((c.rgb >> 3) << 3) / 255.0, c.a != 0 ? 1.0 : 0.0);\n"
+    "#endif\n"
     "        return;\n"
     "    }\n"
     /* the coverage: the spans of the pixel's four subscanlines */
@@ -956,95 +1069,31 @@ static const char *fs_main =
     "        else cmp_a += ad;\n"
     "        if (cmp_a > 255) cmp_a = 255;\n"
     "    }\n"
-    /* the memory: the color image's copy as it was before the batch
-       (ST_MEM); without IMAGE_READ, its coverage full, as the RDP takes it */
-    "    bool mem = (flags & 1) != 0;\n"
-    "    ivec3 memc = ivec3(0);\n"
-    "    int memcvg = 7;\n"
-    "    if (mem) {\n"
-    "        vec4 m = MEM_COL();\n"
-    "        memc = ivec3(m.rgb * 255.0 + 0.5);\n"
-    "        if ((l & 0x40) != 0) memcvg = int(m.a * 7.0 + 0.5);\n"
-    "    }\n"
-    "    int force = (l >> 14) & 1, zmode = (l >> 10) & 3;\n"
-    "    int dzenc = dz_com(dz);\n"
-    "    bool wrap = ((cvg + memcvg) & 8) != 0;\n"
-    "    bool blend;\n"
-    "    ivec2 bsh;\n"
-    /* the z test, as the RDP's against the z image's copy (ST_ZCMP) */
-    "    if ((flags & 16) == 0) {\n"
-    "        bsh = ivec2(0, dzenc < 11 ? 4 : 15 - dzenc);\n"
-    "        blend = force != 0 || (!wrap && aa != 0);\n"
-    "    } else {\n"
-    "        int zr = int(MEM_Z());\n"
-    "        int zv = zr >> 2, oz = z_dec(zv);\n"
-    "        int memenc = (zv & 3) << 2 | (zr & 3);\n"
-    "        int dzmem = 1 << memenc;\n"
-    "        bsh = ivec2(clamp(dzenc - memenc, 0, 4), clamp(memenc - dzenc, 0, 4));\n"
-    "        bool coplanar = false;\n"
-    "        int pf = (zv >> 13) & 7;\n"
-    "        if (pf < 3) {\n"
-    "            if (dzmem != 0x8000) { dzmem <<= 1; if (dzmem < (16 >> pf)) dzmem = 16 >> pf; }\n"
-    "            else { coplanar = true; dzmem = 0xFFFF; }\n"
-    "        }\n"
-    "        int dzmax = top_bit((dz | dzmem) & 0xFFFF), dzn = dzmax << 3;\n"
-    "        bool farther = coplanar || z + dzn >= oz, nearer = coplanar || z - dzn <= oz;\n"
-    "        bool front = z < oz, zmax = oz == 0x3FFFF;\n"
-    "        blend = force != 0 || (!wrap && aa != 0 && farther);\n"
-    "        bool pass;\n"
-    "        if (zmode == 1 && front && farther && wrap) {\n"
-    "            int e = dz_com(dzmax);\n"
-    "            cvg = ((((oz >> e) - (z >> e)) & 15) * cvg >> 3) & 15;\n"
-    "            pass = true;\n"
-    "        } else if (zmode <= 1) pass = zmax || (wrap ? front : nearer);\n"
-    "        else if (zmode == 2) pass = front || zmax;\n"
-    "        else pass = farther && nearer && !zmax;\n"
-    "        if (!pass) discard;\n"
-    "    }\n"
+    /* the alpha compare, then the memory (the color image's copy as it was
+       before the batch, ST_MEM; the z image's, ST_ZCMP): the RDP's memory
+       stage, gl_fs_lib's rdp_mem (the approximate path's fragment lists
+       replay it per pixel instead: LIST, gfx_glfast.c) */
     "    if ((l & 1) != 0 && cmp_a < ((l & 2) != 0 ? noise8() : u_st[7].a)) discard;\n"
-    "    if (aa != 0 ? cvg == 0 : (cvgm & 1) == 0) discard;\n"
-    /* the z image's halfword and hidden bits (written with Z_UPD: the
-       draw state's mask) */
-    "    int enc = dzenc;\n"
-    "    o_z = uint((z_com(z) | (enc >> 2)) << 2 | (enc & 3));\n"
-    /* the blender */
-    "    ivec3 outi = comb.rgb;\n"
-    "    for (int cy = 0; cy <= (two ? 1 : 0); cy++) {\n"
-    "        int hi = cy != 0 ? 0 : 2;\n"
-    "        int pm = (l >> (28 + hi)) & 3, am = (l >> (24 + hi)) & 3, mm = (l >> (20 + hi)) & 3, bm = (l >> (16 + hi)) & 3;\n"
-    "        int a = am == 0 ? alpha : am == 1 ? u_st[8].a : am == 2 ? shade_a : 0;\n"
-    "        int b = bm == 0 ? ~a & 0xFF : bm == 1 ? memcvg << 5 : bm == 2 ? 0xFF : 0;\n"
-    "        bool last = cy == (two ? 1 : 0);\n"
-    "        ivec3 P = pm == 0 ? outi : pm == 1 ? memc : pm == 2 ? u_st[7].rgb : u_st[8].rgb;\n"
-    "        ivec3 M = mm == 0 ? outi : mm == 1 ? memc : mm == 2 ? u_st[7].rgb : u_st[8].rgb;\n"
-    "        int a5 = a >> 3, b5 = b >> 3;\n"
-    "        if (bm == 1) { a5 = (a5 >> bsh.x) & 0x3C; b5 = (b5 >> bsh.y) | 3; }\n"
-    "        if (last && (l & 0x80) != 0 && !wrap) outi = M;\n"
-    "        else if (last && (!blend || (am == 0 && bm == 0 && alpha >= 255))) outi = P;\n"
-    "        else {\n"
-    "            ivec3 v = P * a5 + M * (b5 + 1);\n"
-    "            if (last && force == 0) {\n"
-    "                int d = ((a5 >> 2) + (b5 >> 2) + 1) & 15;\n"
-    "                for (int k = 0; k < 3; k++) outi[k] = bl_div(d, (v[k] >> 2) & 0x7FF);\n"
-    "            } else outi = (v >> 5) & 0xFF;\n"
-    "        }\n"
-    "    }\n"
-    "    if (cd >= 0)\n"
-    "        for (int k = 0; k < 3; k++)\n"
-    "            if ((outi[k] & 7) > cd) outi[k] = outi[k] > 247 ? 255 : (outi[k] & 0xF8) + 8;\n"
-    "    int fcvg;\n"
-    "    int cvd = (l >> 8) & 3;\n"
-    "    if (cvd == 0) { fcvg = blend ? cvg + memcvg : cvg - 1; fcvg = (fcvg & 8) != 0 ? 7 : fcvg & 7; }\n"
-    "    else if (cvd == 1) fcvg = (cvg + memcvg) & 7;\n"
-    "    else if (cvd == 2) fcvg = 7;\n"
-    "    else fcvg = memcvg;\n"
-    "    o_col = vec4(vec3((outi >> 3) << 3) / 255.0, float(fcvg) / 7.0);\n"
+    "#ifdef LIST\n"
+    "    rec_put(uint(comb.r | comb.g << 8 | comb.b << 16) | uint(cd + 1) << 24,\n"
+    "            uint(alpha | shade_a << 8 | cvg << 16 | aa << 20), uint(z), uint(dz));\n"
+    "#else\n"
+    "    vec4 m = MEM_COL();\n"
+    "    ivec4 mem4 = ivec4(ivec3(m.rgb * 255.0 + 0.5), int(m.a * 7.0 + 0.5));\n"
+    "    int zr = (flags & 16) != 0 ? int(MEM_Z()) : 0;\n"
+    "    ivec3 oc;\n"
+    "    int ocv, oz;\n"
+    "    if (!rdp_mem(l, flags, two, comb.rgb, alpha, shade_a, cvg, aa, z, dz, cd, u_st[7], u_st[8], mem4, zr, oc, ocv, oz))\n"
+    "        discard;\n"
+    "    o_z = uint(oz);\n"
+    "    o_col = vec4(vec3((oc >> 3) << 3) / 255.0, float(ocv) / 7.0);\n"
+    "#endif\n"
     "}\n";
 
 /* a shader of n strings, after the version and how the memory is read */
 GLuint gl_compile(GLenum type, int n, const char *const *src) {
     GLuint s = glCreateShader(type);
-    const char *srcs[8] = { "#version 330 core\n",
+    const char *srcs[8] = { n > 0 && !strncmp(src[0], "#version", 8) ? "" : "#version 330 core\n",
                             type == GL_FRAGMENT_SHADER && mem_how == MEM_FETCH && !gl_fast
                                 ? "#extension GL_EXT_shader_framebuffer_fetch : require\n#define MEM_FETCH 1\n"
                                 : "" };
@@ -1462,6 +1511,13 @@ const DrawState *gl_state(int kind, int tile, uint64_t *hash) {
     return &ds_cur;
 }
 
+/* (the fragment lists' resolve) the images drawn to: the color image's
+   texture and the z image's (or the scratch ones) */
+void gl_list_images(GLuint *c, GLuint *z) {
+    *c = cur_c ? cur_c->tex : scratch_c;
+    *z = cur_z ? cur_z->tex : scratch_z;
+}
+
 int gl_target(void) { return target(); }
 int gl_z_target(void) { return z_target(); }
 int gl_z_attached(void) { return cur_z != NULL; }
@@ -1848,7 +1904,7 @@ static void gl_init(void) {
     base_instance = epoxy_gl_version() >= 42 || epoxy_has_gl_extension("GL_ARB_base_instance");
     host_log("gl: the memory read by %s\n", mem_how == MEM_FETCH ? "framebuffer fetch" :
                                             mem_how == MEM_BARRIER ? "texture barriers" : "copies");
-    const char *fsrc[3] = { fs_src, gl_fs_lib, fs_main };
+    const char *fsrc[3] = { fs_src, gl_fs_lib, gl_fs_main };
     prog = gl_link(compile(GL_VERTEX_SHADER, vs_src), gl_compile(GL_FRAGMENT_SHADER, 3, fsrc));
     u_st = glGetUniformLocation(prog, "u_st");
     u_tex0 = glGetUniformLocation(prog, "u_tex0");
@@ -1877,6 +1933,13 @@ static void gl_init(void) {
    one (scratch_c, scratch_z: masked; the approximate path's scratch_z a
    depth texture, and no copies) */
 static void gl_init_images(void) {
+    /* the approximate path at 1x: each pixel's fragments kept and replayed
+       as the RDP's memory stage (gfx_glfast.c's fragment lists: OpenGL 4.3,
+       PORT_GL_LIST=0 the multisampled replay instead) */
+    if (gl_fast) {
+        const char *e = getenv("PORT_GL_LIST");
+        gl_list = host_gfx_scale <= 1 && epoxy_gl_version() >= 43 && !(e && *e == '0');
+    }
     for (int i = 0; i < NIMG; i++) {
         imgs[i].tex = new_tex(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
         glGenBuffers(1, &imgs[i].pbo);
@@ -1885,7 +1948,7 @@ static void gl_init_images(void) {
     }
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     scratch_c = new_tex(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
-    if (gl_fast)
+    if (ZDEPTH)
         scratch_z = new_tex(GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT);
     else
         scratch_z = new_tex(GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT);
@@ -1901,7 +1964,7 @@ static void gl_init_images(void) {
         glGenFramebuffers(1, fb[k]);
         glBindFramebuffer(GL_FRAMEBUFFER, *fb[k]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[k][0], 0);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, gl_fast ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D,
+        glFramebufferTexture2D(GL_FRAMEBUFFER, ZDEPTH ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D,
                                tex[k][1], 0);
         glDrawBuffers(gl_fast ? 1 : 2, both);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
@@ -1910,7 +1973,9 @@ static void gl_init_images(void) {
     /* the approximate path's multisampling (PORT_GL_MSAA=N samples, 0
        none; 8 by default, or the most the driver has): the images drawn
        multisampled and resolved into their textures at each flush */
-    if (gl_fast) {
+    if (gl_list)
+        host_log("gl: each pixel's fragments kept, replayed as the RDP's memory\n");
+    else if (gl_fast) {
         GLint mc = 0, md = 0;
         glGetIntegerv(GL_MAX_COLOR_TEXTURE_SAMPLES, &mc);
         glGetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES, &md);

@@ -2905,7 +2905,8 @@ display faster than the game, "Interpolation" below),
 `--no-interpolation`, so a window run is `gl-fast --scale 3 --widescreen
 --interpolation` and `--no-scale` makes it the exact `gl` with
 interpolation (widescreen rides on the scaled path, so it is off then;
-interpolation is the exact path's too, "Interpolation");
+interpolation is the exact path's too, and gl-fast's at 1x with the
+fragment lists, which the policy never picks, "Interpolation");
 `--no-enhancements` is all three, the exact `gl` without interpolation. Headless, deterministic and replayed
 runs take widescreen and interpolation only when asked (`--renderer
 gl-fast --scale 3 --widescreen --interpolation`).
@@ -3282,7 +3283,8 @@ soft's digest, digest_pools, sound and save.
 
 **Interpolation.** `--interpolation` (on by default with a window,
 `--no-interpolation` off, `--no-enhancements` too; gl-fast scaled and the
-exact `gl`, "The exact path's" below) shows more images than the game draws, on a display faster
+exact `gl`, "The exact path's" below, and gl-fast at 1x with the fragment
+lists, "gl-fast at 1x" below) shows more images than the game draws, on a display faster
 than it: the game's logic and its frames are as ever, and the renderer
 makes the images between two frames, blended (DozerEncore's
 `--interpolate` is the model; gfx.c, "interpolation"; gfx_gl.c, the
@@ -3311,7 +3313,11 @@ faster than the retraces it is off (the log says so).
   pointers as each began) and every VTX's vertices, as the HLE front end
   makes their clip coordinates (`gfx_hle_vtx_clip`, before the rest of
   the vertex is made from them), with where they were loaded from, and
-  the bytes every matrix, movemem and VTX command loaded (`i_in_keep`).
+  the bytes every matrix, movemem and VTX command loaded (`i_in_keep`)
+  and every TMEM load (LOADBLOCK, LOADTILE, LOADTLUT) read from the
+  texture image SETTIMG gave it (`i_tex_keep`: gfx_rdp.c's loads read
+  their bytes through `gfx_tex_bytes`, a run for a LOADBLOCK or LOADTLUT,
+  one for each line of a LOADTILE, so only the bytes read are kept).
   A frame is the tasks drawn since the VI last moved to a new framebuffer
   (`port_vi_swaps`, port/src/ultra.c).
 - **Pairing** a frame's loads with the frame before's, once a frame: a
@@ -3336,16 +3342,27 @@ faster than the retraces it is off (the log says so).
   triangles' setup are the moved vertex's (as moving the matrices would
   give, for model data that stays put, and it follows vertices the CPU
   writes too). Its loads (matrices, lights, viewports, vertices) are the
-  recorded bytes, not RDRAM's (`i_in_load`; a command that isn't the
-  recording's next, and every load after it, reads RDRAM): by the time a
-  pass runs the game has usually built its next frame, and it changes
-  some model data in place, the walls that fade between the camera and
-  the player among it (their vertices' alpha). It draws into the twin (gfx_gl.c): an image of its own as
+  recorded bytes, not RDRAM's (`i_in_load`), and so are its TMEM loads'
+  (`i_tex_begin`): by the time a pass runs the game has usually built its
+  next frame, and it changes some model data in place, the walls that
+  fade between the camera and the player among it (their vertices'
+  alpha), and some textures (below). A load is found in the recording as
+  the same command (a TMEM load: also from the same texture image, of the
+  same size and width; a VTX: also its first vertex's clip coordinates as
+  the frame made them, so a list drawn many times finds the same
+  instance's), in order, at most 256 on from the last one found, each
+  used once (`ISeq`): the pass's moved vertices may take another branch
+  at a CULLDL or a BRANCH_Z than the frame did and skip lists the frame
+  drew or draw ones it culled. A load the recording hasn't reads RDRAM, a
+  VTX it hasn't isn't moved, and the loads after it are found again
+  (before, every load after the first that differed read RDRAM and no
+  vertex after it moved). It draws into the twin (gfx_gl.c): an image of its own as
   large as the scaled images (multisampled color, primitives and depth,
   resolved at the scale), started from the next frame's picture (which
   its clear covers where it clears) and a far depth; the primitives to
   any other image are dropped. Nothing of the game's is read back or
-  written: no RDRAM, no read-back for a texture load, the images the game
+  written: no RDRAM, no read-back for a texture load (what it read in
+  the frame, after the frame's read-back, is the recording's), the images the game
   knows as the frame left them, and the RDP's state, TMEM, the segments
   and the noise's task put back after. The twin is shown in the window
   as the scaled image is.
@@ -3396,6 +3413,31 @@ Measured (2026-11-28, us, i386 build, radeonsi, headless):
   until the sides were made black at a frame's start ("Widescreen"). At t = 0 it is the frame
   shown but for what isn't moved (in the stage, where the camera scrolls:
   0.09% of the pixels against 10% between the two frames).
+- **The recorded TMEM loads** (2026-11-28, us, i386, radeonsi): story at
+  retraces 1899, 3999 and 4099 (the opening's cage around the captive, a
+  texture the game rewrites every frame, and the menus' around 1800 to
+  1900) gave an image at t = 1 that differed from the next frame in 317,
+  2959 and 2022 pixels of the VI's 640x240 (`--renderer gl`), the pass
+  having loaded the texture as the game had rewritten it for the frame
+  after; with the recorded loads 0. Comparing the recorded bytes with
+  RDRAM's in the passes, story's 12000 retraces had 2231 runs that
+  differed (retraces 1799-1916, 1968 and 3996-4125), battle's first 3000
+  49 (at 1908), menus' 49. The last bosses' after-image (136 to 141: 120
+  LOADBLOCKs of the frame before's color image a frame) reads an image
+  nothing redraws before the pass, and was already the next frame at t =
+  1; it is with the recording too (each room at retraces 1499, 2499 and
+  3499, both renderers). The cost: about 120 to 180 TMEM loads a frame,
+  65 to 125 KiB of bytes a frame (205 at most in battle, 282 in 137), the
+  two records' buffers 0.4 to 0.9 MiB; host time within the noise
+  (battle's 6000 retraces at 144 Hz, `gl`: 19.3 s against 19.45 without
+  the recording; `gl-fast --scale 3 --widescreen`: 22.7 against 22.4).
+  The pass found 2,455,691 of battle's 2,455,695 TMEM loads in the
+  recording (`gl`, 144 Hz) and 5,110,995 of story's 5,112,040; of its VTX
+  commands all but 2 (battle) and 708 (story; before the search, after
+  the first load that differed nothing moved, and story's passes read
+  16,510 matrix, movemem and VTX loads from RDRAM, now 675). The log's
+  last lines (`interpolation: TMEM loads kept`, `in the passes`) give
+  these.
 - **Pacing** (`--realtime`, battle at 144 Hz, retraces 2700 to 3300,
   `PORT_INTERP_LOG` and `port/tools/interp_pacing.py`): 144.1 presents
   a second, every one an in-between image, 6.94 ms apart (sd 0.58 ms, at
@@ -3481,9 +3523,51 @@ second, off by 0.020 rms. With interpolation off nothing changes: test.py's
 legal, battle and story (soft) and legal and battle (`gl`, `gl-fast`) give
 their references, gl_cmp.py's legal and battle are soft's pictures (126
 of 126, the digest and RDRAM the same), and gl-fast's pass at t = 1 is
-still its next frame exactly (battle at 2999, 3x widescreen). eu's and
-jp's exact interpolation are untried (their builds), so is a real
-display. Review strips (scratch/interp-exact/ in the main checkout, the
+still its next frame exactly (battle at 2999, 3x widescreen). A real
+display is untried.
+
+**eu and jp** (2026-11-28, each its own extract and i386 build, the
+recorded TMEM loads in): with `--renderer gl --interpolation` and
+`--renderer gl-fast --scale 3 --widescreen --interpolation`, eu's battle
+(6000 retraces) and story (12000) at `--display-hz 144` and 60, and jp's
+battle at 144, give soft's digest, digest_pools, sound and save (eu at
+144 Hz: battle 17,275 in-between images, story 34,547; at 60 Hz 7198 and
+14,395; jp 14,396). The image at t = 1 is the next frame's, pixel for
+pixel, on both paths: eu's battle at 1499, 2999 and 4499 (and 2999 at
+60 Hz), eu's story at 3999, 8999 and 10999, jp's battle at 1999, 2999 and
+4499. Pacing (`--realtime`, eu's battle at 60 Hz, 50 retraces a second,
+retraces 2700 to 3300): `gl` 60.1 presents a second, 16.66 ms apart (sd
+0.83, at most 19.0), the game time shown off a straight line by 0.013
+retraces rms (0.045 at most); `gl-fast --scale 3 --widescreen` 60.1 a
+second (sd 1.00 ms), 0.016 rms (0.075); without the in-between images
+both 0.27 rms, every sixth present the one before (16.7%).
+
+**The twin's sides** (gl-fast widescreen): the twin starts from the
+frame's scaled picture, and its sides are now made black first, as a
+frame's are at its start (`target`): jp's title at retrace 1999 (in
+battle's script) was at t = 1 the frame but for the sides, 188,856
+pixels of 920,160 lighter (a full-screen picture's translucent bars
+drawn again over the frame's own bars, not over black), now 0. What is
+left: where a primitive covers a pixel only in part, the twin blends it
+over the frame's own picture, not the image as the frame found it (us's
+title at retrace 599: 218 pixels, a column at the picture's right edge,
+by 4 at most; the exact path's twins start from the images as the frame
+found them).
+
+**gl-fast at 1x** (`--renderer gl-fast --interpolation`, the fragment
+lists: OpenGL 4.3): its images are the exact path's (the color image
+RGBA8 with the coverage, the z image R32UI) and the fragment lists'
+replay writes into whichever are attached, so the exact path's twin
+serves as it is: the snapshots of the images as the frame found them,
+the twins, the VI's picture of the twin (gfx_gl.c's `TWIN_EXACT`).
+Battle and story at 144 Hz give soft's digest, digest_pools, sound and
+save (14,396 and 28,790 in-between images; battle 23.2 s headless), and the image at t = 1 is
+the next frame's in battle at 2999, 3499 and 4499 and story at 3999,
+10499 and 11499. The window's policy never takes it (`--no-scale` is the
+exact `gl`). Without the fragment lists (OpenGL before 4.3,
+`PORT_GL_LIST=0`) gl-fast at 1x is multisampled at 1x and has no
+interpolation: its twin would be the scaled one at a scale of 1,
+untried. Review strips (scratch/interp-exact/ in the main checkout, the
 VI's pictures at t = 0, 1/4, 1/2, 3/4, 1): battle_2999_strip.png,
 battle_3499_strip.png, story_4499_strip.png (the camera panning across
 the sphere room), story_10999_strip.png, story_11499_strip.png.

@@ -77,6 +77,11 @@ static inline uint32_t gfx_noise_start(int x, int y, uint32_t task) {
 }
 extern uint8_t gfx_tmem[4096];
 extern uint32_t gfx_tmem_gen;           /* bumped by every TMEM load */
+/* (interpolation, gfx.c) where a TMEM load's n bytes at src in the texture
+   image come from, each run of them in the order the load reads them (a
+   LOADTILE's a run a line): NULL, or what it returns, src itself or the
+   bytes the frame's own pass read there */
+extern const uint8_t *(*gfx_tex_bytes)(const uint8_t *src, size_t n);
 
 /* an RDP command that sets state or loads TMEM (the scissor, primitive
    depth, other modes, the loads, tiles, fill and constant colors, the
@@ -177,13 +182,13 @@ void gfx_gl_vi_present(int dw, int dh);
    is dropped), a task of it begun, and ended (the twin resolved); the
    twin shown in the window's drawable, written as a PPM */
 int gl_twin_ok(void);
+int gl_twin_exact(void);                /* (the twin the exact path's: gl, and gl-fast's fragment lists) */
 void gl_twin_begin(uint8_t *fb, int rec);
 void gl_twin_task(void);
 void gl_twin_end(void);
 void gl_twin_present(int dw, int dh);
 void gl_twin_shot(const char *name);
-/* (the exact path: gl and gl-fast at 1x without fragment lists aren't it)
-   the frame being recorded (gfx.c's record, 0 or 1; -1: none), whose
+/* (the exact path's twin, gl_twin_exact) the frame being recorded (gfx.c's record, 0 or 1; -1: none), whose
    images are kept as the frame finds them (the pass rec's twins start
    from them: gl_twin_begin); a frame's record begun; the twin's picture
    made with the VI's registers v (0: the VI doesn't read the GPU's) */

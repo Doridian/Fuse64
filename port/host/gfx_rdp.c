@@ -15,10 +15,16 @@
 GfxRdpState gs;
 uint8_t gfx_tmem[4096];
 uint32_t gfx_tmem_gen;
+const uint8_t *(*gfx_tex_bytes)(const uint8_t *src, size_t n);
 
 /* ---- TMEM and texels ------------------------------------------------------------------------------ */
 
 static int bpp4(int siz) { return siz == 0 ? 1 : siz == 1 ? 2 : siz == 2 ? 4 : 8; } /* bits per texel / 4 */
+
+/* a load's run of n bytes from the texture image (gfx_tex_bytes) */
+static const uint8_t *tex_bytes(const uint8_t *src, int n) {
+    return gfx_tex_bytes && n > 0 ? gfx_tex_bytes(src, (size_t)n) : src;
+}
 
 /* a 32-bit texel into TMEM: h is its halfword (the tile's first word
    times four, plus its row's, plus s); red and green go at h in the low
@@ -38,8 +44,8 @@ static void load_block(uint32_t w0, uint32_t w1) {
     int lrs = (w1 >> 12) & 0xFFF, dxt = w1 & 0xFFF;
     int texels = lrs - uls + 1;
     int bytes = texels * bpp4(gs.timg_siz) / 2;
-    const uint8_t *src = gs.timg + ((size_t)ult * gs.timg_w + uls) * bpp4(gs.timg_siz) / 2;
     int words = (bytes + 7) / 8;
+    const uint8_t *src = tex_bytes(gs.timg + ((size_t)ult * gs.timg_w + uls) * bpp4(gs.timg_siz) / 2, words * 8);
     uint32_t base = (uint32_t)t->tmem * 8;
     for (int i = 0; i < words; i++) {
         int line = dxt ? (i * dxt) >> 11 : 0;
@@ -71,7 +77,8 @@ static void load_tile(uint32_t w0, uint32_t w1) {
     t->sh = (int)((w1 >> 12) & 0xFFF);
     t->th = (int)(w1 & 0xFFF);
     for (int y = 0; y <= lrt - ult; y++) {
-        const uint8_t *src = gs.timg + ((size_t)(ult + y) * gs.timg_w + uls) * b4 / 2;
+        const uint8_t *src = tex_bytes(gs.timg + ((size_t)(ult + y) * gs.timg_w + uls) * b4 / 2,
+                                       gs.timg_siz == 3 ? (lrs - uls + 1) * 4 : rowbytes);
         uint32_t row = (uint32_t)t->tmem * 8 + (uint32_t)y * t->line * 8;
         if (gs.timg_siz == 3) {
             for (int x = 0; x < (lrs - uls + 1); x++)
@@ -91,7 +98,7 @@ static void load_tlut(uint32_t w0, uint32_t w1) {
     GfxTile *t = &gs.tile[(w1 >> 24) & 7];
     int uls = ((w0 >> 12) & 0xFFF) >> 2, lrs = ((w1 >> 12) & 0xFFF) >> 2;
     int n = lrs - uls + 1;
-    const uint8_t *src = gs.timg + uls * 2;
+    const uint8_t *src = tex_bytes(gs.timg + uls * 2, n * 2);
     uint32_t base = (uint32_t)t->tmem * 8;
     /* each colour four times over in the hardware; once is enough here */
     for (int i = 0; i < n; i++) {

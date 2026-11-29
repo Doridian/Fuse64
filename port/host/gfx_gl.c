@@ -303,13 +303,13 @@ void gl_resolve(void) {
         glf_resolve(cur_c->ms, cur_c->ms_id, cur_c->ms_cnt, cur_z ? cur_z->ms : ms_scratch_z);
         last_hi = cur_c;
         if (gl_scale > 1) {
-            /* (scaled: the image the readers read its reduction; wide, of
-               the game's 320 columns in the middle) */
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
+            /* (scaled: the image the readers read its reduction, dithered
+               and cut to 5 bits a channel as the RDP's; wide, of the game's
+               320 columns in the middle: gfx_glfast.c's glf_reduce) */
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, rd_fbo);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cur_c->tex, 0);
-            glBlitFramebuffer(gl_off * gl_scale, 0, (gl_off + TW) * gl_scale, TH * gl_scale, 0, 0, TW, TH,
-                              GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            glf_reduce(cur_c->hi);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
         } else
             /* (and the samples made the resolved image's again: the next

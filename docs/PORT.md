@@ -3100,15 +3100,56 @@ scenario and version, either way.
 
 **Scaling.** `--scale N` (1 to 8; gl-fast only, multisampled) draws the
 images at N times the N64's resolution: the multisampled images and the
-viewport N times as large (the vertices stay in the N64's pixels), the
-dither and the noise by the N64's pixel, the attributes interpolated by
+viewport N times as large (the vertices stay in the N64's pixels), no
+color dither and the color whole (below), the noise by the scaled pixel,
+the attributes interpolated by
 the GPU, the samples GL's own (no edge walk, no sample mask, no box),
 and the resolve the samples' average, full (DozerEncore's), into the
 image's scaled texture (`Img.hi`); the image the readers and the VI
 read (RDRAM's syncs, the screen captures, `--hash`, screenshots) is its
-reduction (linear) to 320x240, and the z image's likewise (nearest). With
+reduction to 320x240 (a sample a pixel, dithered and cut to 5 bits as
+the RDP's: below), and the z image's likewise (nearest). With
 a window the scaled image is what is shown, at 4:3 (widescreen: its own shape), without the VI's
-filters (the VI's picture is the 1x image's). `PORT_GL_HI_DUMP=N[,N...]:FILE`
+filters (the VI's picture is the 1x image's).
+
+**No dither when scaled.** The RDP dithers each pixel's color before it
+cuts it to 5 bits a channel (the game's modes: the magic square, a 4x4
+pattern of thresholds), and the VI's dither filter takes the pattern
+back out of what the TV shows ("The VI"). The scaled images used to keep
+both, at the N64's pixel, and the window shows them without the VI: a
+checkerboard of 3x3 blocks over every gradient (the battle's results
+sky, the HUD's black, the walls). DozerEncore's GL renderer has no dither
+at all. Now (2026-11-28) gl-fast's scaled shader (gfx_glfast.c's
+`fs_main`, `#if SCALE > 1`) applies no color dither (RGB_DITHER_SEL's
+magic square, Bayer or noise) and writes the color whole (8 bits a
+channel, the RGBA8 images' precision), the GL blend's sum likewise
+(rounded, not the RDP's truncation emulated); the resolve averages them
+as before. The rest stays the RDP's: the alpha dither (the game's modes
+have none) still adds to alpha, the shade's alpha and the alpha compare
+as the RDP does, by its pattern, but by the scaled pixel's position, as
+is the noise (the combiner's NOISE, the dither's and the alpha compare's
+random threshold: story's sparkling sphere), so what the game meant as
+noise stays noise, as fine as the picture rather than in 3x3 blocks.
+What the readers see doesn't change: the 1x image is reduced from the
+scaled one by `glf_reduce` (instead of a linear blit: the same sample,
+the middle of each pixel's NxN, two by two averaged at an even scale)
+and then dithered by the magic square at the N64's pixel and cut to 5
+bits, as the RDP leaves its color image, so RDRAM's syncs, the screen
+captures, `--hash` and `--screenshot` show the RDP's kind of picture, and
+the VI's filter at 1x has its pattern to take out. The 1x paths (`gl`,
+gl-fast's fragment lists, the multisampled replay at 1x, soft) are
+untouched: they dither as the RDP. The window's picture at `--no-scale`
+is the VI's, its dither filter on as the game sets it, so it shows no
+pattern either. The widescreen sides, the HUD, the backdrops' mirrors and
+wraps and the interpolation's twins are drawn by the same shader, so are
+undithered alike; the after-image takes the previous frame's scaled
+picture whole (`aft_wide`, "Widescreen"). What is still the 1x image's,
+magnified: whatever the game copies from a color image through RDRAM
+(the attract's shrinking capture), the screen captures the CPU makes
+from the framebuffer, and any image the CPU wrote, uploaded. Battle's digest at
+3x widescreen with interpolation is still soft's, and the in-between
+images at t = 1 still the frame's pixel for pixel (scratch/dither in
+the main checkout: before and after pictures, crops 4x). `PORT_GL_HI_DUMP=N[,N...]:FILE`
 writes the scaled image at retrace N as a PPM (headless: what the window
 would show). Battle's digest at 3x is soft's (6000 retraces, i386); a
 3x picture of it: scratch/gl-approx/hi3-battle-2950.png in the main
@@ -3135,8 +3176,9 @@ renderer:
   side, `off` = (240 * aspect - 320) / 2 rounded (53 at 16:9: a 426x240
   frame, 1278x720 at 3x), with the game's 320 in the middle. The vertex
   shader puts the N64's x at x + `off`, the fragment shader takes the
-  N64's pixel as the column less `off` (the dither, the noise and the
-  fill's halfwords as before), and the image the readers and the VI read
+  N64's pixel as the column less `off` (the fill's halfwords as before;
+  the noise and the alpha dither's pattern by the scaled pixel, and no
+  color dither: "No dither when scaled"), and the image the readers and the VI read
   (`tex`, RDRAM's syncs, the screen captures, `--hash`, `--screenshot`)
   is the reduction of the middle 320 columns: the 4:3 picture. The window
   shows the whole wide image. An image uploaded from RDRAM (what the CPU
@@ -3244,16 +3286,20 @@ renderer:
   keep the world.
 - **The after-image** (136 to 141): each of its rectangles loads two
   rows of the frame before's color image into TMEM, which holds only
-  their 320 columns, so its sides are taken from that image's wide
+  their 320 columns, so it is taken from that image's wide
   picture instead (gfx_gl.c's `gl_image_hi`, gfx_glfast.c's
   `aft_wide`): reduced to the N64's pixels (a sample a pixel, as the
-  middle's 4:3 reduction; five bits a channel, as RDRAM's texels) into a
-  texture as wide as the wide image, which the rectangle's sides, drawn
-  past the frame's two edges, sample as their tile, through the same
-  combiner and blender (texel color, 75% prim alpha over the memory).
-  The blur now covers the whole picture, the sides' trail as the
-  middle's. (Only a rectangle over the frame after the world, 1:1, from
-  a color image the GPU drew, at the tile's first texel.)
+  middle's 4:3 reduction, but with the scaled image's whole, undithered
+  colors, not RDRAM's dithered five bits: "No dither when scaled") into a
+  texture as wide as the wide image, which the whole rectangle, drawn
+  from the wide image's left edge to its right, samples as its tile,
+  through the same combiner and blender (texel color, 75% prim alpha
+  over the memory). The blur now covers the whole picture, the sides'
+  trail as the middle's. (Only a rectangle over the frame after the
+  world, 1:1, from a color image the GPU drew, at the tile's first
+  texel; scaled at 4:3 too, where it is the middle alone.) Before
+  2026-11-28 the middle was TMEM's, RDRAM's texels: the 1x image's
+  dither, each texel 3x3 pixels, through the blend.
 - **The sides at a frame's start**: a retrace's first task to draw to a
   color image makes its multisampled sides black (gfx_gl.c's `target`,
   gfx_glfast.c's `glf_ms_black_sides`), so that where nothing draws in

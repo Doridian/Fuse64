@@ -409,8 +409,10 @@ docs/PORT.md), for accuracy and fidelity alike:
       unchanged: interpolation and higher frame rates, widescreen,
       resource packs. Done: internal resolution (`--scale N`, gl-fast);
       widescreen (`--widescreen`, `--aspect`, gl-fast scaled: the world to
-      the window's shape, the 2D in the middle; docs/PORT.md,
-      "Widescreen"); interpolation (`--interpolation`, `--display-hz`,
+      the window's shape, the 2D in the middle, the stages' backdrops
+      mirrored into the sides; every world, boss, battle stage and the
+      cutscenes swept, 2026-11-28; docs/PORT.md, "Widescreen");
+      interpolation (`--interpolation`, `--display-hz`,
       gl-fast scaled: in-between images on a display faster than the
       game's 60 frames a second, the vertices blended between two frames;
       docs/PORT.md, "Interpolation"). Not done: the HUD at the sides,

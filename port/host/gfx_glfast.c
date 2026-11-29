@@ -121,6 +121,40 @@ static uint32_t seq;                    /* the primitives' numbers (the last one
 #define WIDE_EDGE 16
 static int wide_scissor(void) { return gs.sc_xh <= WIDE_EDGE << 2 && gs.sc_xl >= (TW - WIDE_EDGE) << 2; }
 
+/* widescreen's backdrops (docs/PORT.md, "Widescreen"): the stages' skies
+   and panoramas are texture rectangles drawn before the world, as the
+   full-screen pictures are.  A frame drew the world when the front end
+   loaded vertices through a perspective projection (a w not 1; even if
+   none of their triangles is on the screen): wb_now in the retrace wb_vi,
+   wb_prev the frame drawn before; the in-between pass (interpolation's
+   twin) redraws the last frame, so it keeps wb_prev and its own wb_tnow.
+   A texture rectangle with the frame's scissor in a frame that hasn't
+   drawn the world yet, after one that did, is a backdrop: mirrored into
+   the sides (glf_tex_rect) instead of pillarboxed.  One over the frame after the world (the last
+   boss's after-image: the frame before blended over this one, a texture
+   rectangle a row pair) is neither: the sides keep the world. */
+static unsigned wb_vi = ~0u;
+static int wb_now, wb_prev, wb_tnow;
+static void wb_frame(void) {
+    if (gl_twin || wb_vi == host_vi_count)
+        return;
+    wb_prev = wb_now;
+    wb_now = 0;
+    wb_vi = host_vi_count;
+}
+static int wb_world(void) {
+    wb_frame();
+    return gl_twin ? wb_tnow : wb_now;
+}
+static int wb_backdrop(void) { return gl_off && wide_scissor() && wb_prev && !wb_world(); }
+void glf_wide_twin(void) { wb_tnow = 0; }
+static void wb_persp(void) {
+    if (!gl_off)
+        return;
+    wb_frame();
+    *(gl_twin ? &wb_tnow : &wb_now) = 1;
+}
+
 static const char *vs_src =
     "layout(location = 0) in vec4 a_pos;\n"
     "layout(location = 1) in vec4 a_col;\n"
@@ -1033,6 +1067,7 @@ void glf_init(void) {
 
 /* gl_off changed (or set first): the shaders' columns (gfx_gl.c's wide_set) */
 void glf_wide(void) {
+    gfx_hle_vtx_persp = wb_persp;
     for (int k = 0; k < 2; k++)
         if (prog[k]) {
             glUseProgram(prog[k]);
@@ -1052,6 +1087,39 @@ void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) { 
    multisampled copy, its whole width */
 void glf_ms_upload_hi(GLuint hi, GLuint ms, GLuint ms_id, GLuint ms_cnt) { ms_upload(hi, ms, ms_id, ms_cnt, 0, 1); }
 
+/* (widescreen) up_fbo's images' sides black, or far */
+static void black_sides(int z) {
+    static const GLfloat black[4] = { 0, 0, 0, 1 }, far_[1] = { 1 };
+    static const GLuint id0[4] = { 0, 0, 0, 0 };
+    glEnable(GL_SCISSOR_TEST);
+    for (int k = 0; k < 2; k++) {
+        glScissor(k ? (gl_off + TW) * gl_scale : 0, 0, gl_off * gl_scale, TH * gl_scale);
+        if (z) {
+            glDepthMask(GL_TRUE);
+            glClearBufferfv(GL_DEPTH, 0, far_);
+        } else {
+            glClearBufferfv(GL_COLOR, 0, black);
+            glClearBufferuiv(GL_COLOR, 1, id0);
+            glClearBufferfv(GL_COLOR, 2, black);
+        }
+    }
+    glDisable(GL_SCISSOR_TEST);
+}
+
+/* (widescreen) a color image's multisampled sides black: a frame's start
+   (gfx_gl.c's target) */
+void glf_ms_black_sides(GLuint ms, GLuint ms_id, GLuint ms_cnt) {
+    static const GLenum c012[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
+    glBindFramebuffer(GL_FRAMEBUFFER, up_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, ms, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, ms_id, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE, ms_cnt, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, 0, 0);
+    glDrawBuffers(3, c012);
+    black_sides(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
+}
+
 static void ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z, int hi) {
     glBindFramebuffer(GL_FRAMEBUFFER, up_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms, 0);
@@ -1062,23 +1130,8 @@ static void ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z,
                         none[1] = { GL_NONE };
     glDrawBuffers(z ? 1 : 3, z ? none : c012);
     /* (widescreen: the sides black, or far, and the image in the middle) */
-    if (gl_off && !hi) {
-        static const GLfloat black[4] = { 0, 0, 0, 1 }, far_[1] = { 1 };
-        static const GLuint id0[4] = { 0, 0, 0, 0 };
-        glEnable(GL_SCISSOR_TEST);
-        for (int k = 0; k < 2; k++) {
-            glScissor(k ? (gl_off + TW) * gl_scale : 0, 0, gl_off * gl_scale, TH * gl_scale);
-            if (z) {
-                glDepthMask(GL_TRUE);
-                glClearBufferfv(GL_DEPTH, 0, far_);
-            } else {
-                glClearBufferfv(GL_COLOR, 0, black);
-                glClearBufferuiv(GL_COLOR, 1, id0);
-                glClearBufferfv(GL_COLOR, 2, black);
-            }
-        }
-        glDisable(GL_SCISSOR_TEST);
-    }
+    if (gl_off && !hi)
+        black_sides(z);
     if (hi)
         glViewport(0, 0, GW * gl_scale, TH * gl_scale);
     else
@@ -1857,18 +1910,57 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
     int s0 = (int16_t)(h1 >> 16), t0 = (int16_t)(h1 & 0xFFFF);
     int dsdx = (int16_t)(h2 >> 16), dtdy = (int16_t)(h2 & 0xFFFF);
     int cyc = (gs.om_h >> 20) & 3;
-    if (cyc < 2)
+    int back = !flip && cyc <= 2 && wb_backdrop();
+    if (back || (gl_off && wb_world()))
+        ;
+    else if (cyc < 2)
         wide_band(xh >> 2, xl >> 2, yh >> 2, (yl + 3) >> 2);
     else if (cyc == 2)
         wide_band(xh >> 2, xl >> 2, yh >> 2, (yl >> 2) + 1);
     if (cyc < 2) {
         int st[6] = { s0, t0, flip ? 0 : dsdx, flip ? dtdy : 0, flip ? dsdx : 0, flip ? 0 : dtdy };
         rect_tri((uint32_t)xl, (uint32_t)yl, (uint32_t)xh, (uint32_t)yh, tile, st);
+        /* (a backdrop: what it draws in the frame's outer columns, as
+           wide as a side, mirrored into the side beyond them, its s
+           running back from the edge: the sky or the panorama continues
+           without a seam, from the texels the rectangle loaded) */
+        for (int k = 0; back && k < 2; k++) {
+            int e = gl_off * 4, lo = k ? TW * 4 - e : 0, hi = k ? TW * 4 : e;
+            int a = xh > lo ? xh : lo, c = xl < hi ? xl : hi;
+            if (a >= c)
+                continue;
+            int m = k ? TW * 8 : 0;
+            /* (s at the pixels' corners, as the RDP steps it: the pixel
+               left of the mirrored edge takes the texel right of it) */
+            int ms[6] = { s0 + dsdx * (c - xh) / 128 - dsdx / 32, t0, -dsdx, 0, 0, dtdy };
+            rect_tri((uint32_t)(m - a), (uint32_t)yl, (uint32_t)(m - c), (uint32_t)yh, tile, ms);
+            gl_wide_sides();
+        }
         return;
     }
     int b[4];
     if (cyc != 2 || !gl_whole_box(xh, yh, xl, yl, b))
         return;
+    /* (a backdrop in copy mode: mirrored as above, by whole pixels, a
+       pixel's texel the one of the pixel it mirrors) */
+    for (int k = 0; back && k < 2; k++) {
+        int lo = k ? TW - gl_off : 0, hi = k ? TW : gl_off;
+        int a = (xh >> 2) > lo ? xh >> 2 : lo, c = (xl >> 2) + 1 < hi ? (xl >> 2) + 1 : hi;
+        if (a >= c)
+            continue;
+        int m = k ? 2 * TW : 0;
+        int mb[4] = { m - c, b[1], m - a, b[3] };
+        float s[4], t[4];
+        for (int j = 0; j < 4; j++) {
+            float x = (float)(m - (j == 1 || j == 2 ? mb[2] : mb[0])) - (float)(xh >> 2) - 0.5f;
+            float dy = (float)((j >= 2 ? b[3] : b[1]) - (yh >> 2)) - 0.5f;
+            s[j] = (float)s0 + (float)(dsdx >> 2) * x / 32.0f;
+            t[j] = (float)t0 + (float)dtdy * dy / 32.0f;
+        }
+        int32_t a01[2][4] = { { xh >> 2, yh >> 2, s0, t0 }, { dsdx >> 2, dtdy, flip, 0 } };
+        quad(K_COPY, tile, mb, s, t, &a01[0][0]);
+        gl_wide_sides();
+    }
     /* copy mode: a texel a pixel from (s0, t0) at the rectangle's corner
        (s10.5; dsdx four times its step) */
     float s[4], t[4];

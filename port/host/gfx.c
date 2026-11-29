@@ -64,6 +64,8 @@ static int full_sync;
    an in-between pass is drawing; a VTX's load */
 static int i_mode, i_twin;
 static void i_vtx_load(const void *src, int n);
+static void i_in_keep(uint32_t w0, const uint8_t *in, uint32_t n);
+static uint32_t i_in_load(uint32_t w0, uint8_t *in);
 static const GfxBackend *be = &gfx_soft;
 
 typedef struct {
@@ -1263,7 +1265,14 @@ static void run(const Cmd *dl) {
             static uint8_t in[0x200];
             if (op == 0x04 && i_mode)
                 i_vtx_load(addr(w1), (w0 >> 10) & 0x3F);
-            uint32_t n = uc_load(w0, w1, in);
+            uint32_t n;
+            if (i_mode == 2 && (n = i_in_load(w0, in)) != ~0u)
+                ;
+            else {
+                n = uc_load(w0, w1, in);
+                if (i_mode == 1)
+                    i_in_keep(w0, in, n);
+            }
             fe_cmd(w0, w1l, in, n);
             break;
         }
@@ -1422,12 +1431,22 @@ typedef struct {
     int nl, lcap;
     ITask task[ITASKS];
     int ntask;
+    /* (what each matrix, movemem and VTX command loaded, in order: the
+       pass loads it from here, not from RDRAM, which the game may have
+       changed for its next frame since: a model's vertex colors, the
+       fading walls' alpha) */
+    uint8_t *in;
+    size_t nin, incap;
+    uint32_t *inw;              /* (each load's command word and size) */
+    int ninw, inwcap;
 } IRec;
 
 static IRec irec[2];
 static int icur;                /* irec[icur]: the frame drawn last; the other, the one before */
 static double i_t;
 static int i_load, i_vert;      /* (the pass: the load it is in, -1 none; its vertex) */
+static int i_in;                /* (the pass: the next recorded load, -1 past one that differed) */
+static size_t i_in_off;
 static unsigned long long is_passes, is_loads, is_paired, is_flat, is_refused, is_cuts, is_frames;
 
 static void i_vtx(int32_t *c) {
@@ -1452,6 +1471,40 @@ static void i_vtx(int32_t *c) {
     const int32_t *pv = p->vtx[p->ld[l->match].first + k];
     for (int j = 0; j < 4; j++)
         c[j] = (int32_t)floor((double)pv[j] + ((double)c[j] - pv[j]) * i_t + 0.5);
+}
+
+/* a load's bytes (run: a matrix, a movemem, a VTX) kept in the record */
+static void i_in_keep(uint32_t w0, const uint8_t *in, uint32_t n) {
+    IRec *r = &irec[icur];
+    if (r->nin + n > r->incap) {
+        r->incap = (r->nin + n) * 2 + 65536;
+        r->in = realloc(r->in, r->incap);
+    }
+    if (r->ninw + 2 > r->inwcap) {
+        r->inwcap = r->inwcap ? r->inwcap * 2 : 4096;
+        r->inw = realloc(r->inw, (size_t)r->inwcap * sizeof *r->inw);
+    }
+    if (!r->in || !r->inw)
+        host_fatal("interpolation: out of memory");
+    memcpy(r->in + r->nin, in, n);
+    r->nin += n;
+    r->inw[r->ninw++] = w0;
+    r->inw[r->ninw++] = n;
+}
+
+/* the pass's load: the recording's bytes (~0u if it has none for it: a
+   command not the recording's, and every load after it, read RDRAM) */
+static uint32_t i_in_load(uint32_t w0, uint8_t *in) {
+    const IRec *r = &irec[icur];
+    if (i_in < 0 || i_in + 2 > r->ninw || r->inw[i_in] != w0) {
+        i_in = -1;
+        return ~0u;
+    }
+    uint32_t n = r->inw[i_in + 1];
+    memcpy(in, r->in + i_in_off, n);
+    i_in += 2;
+    i_in_off += n;
+    return n;
 }
 
 /* a VTX command's load (run): recorded, or found in the record */
@@ -1630,6 +1683,8 @@ static void i_task(const void *dl) {
         r->matched = r->cut = 0;
         r->swaps = sw;
         r->nv = r->nl = r->ntask = 0;
+        r->nin = 0;
+        r->ninw = 0;
     }
     if (r->ntask == ITASKS) {
         r->ok = 0;
@@ -1684,6 +1739,8 @@ int host_gfx_between(double t) {
     i_mode = 2;
     i_t = t;
     i_load = -1;
+    i_in = 0;
+    i_in_off = 0;
     gfx_hle_vtx_clip = i_vtx;
     for (int i = 0; i < c->ntask; i++) {
         const ITask *k = &c->task[i];

@@ -34,6 +34,7 @@ uint8_t gfx_hle_dmem[4096];
 void (*gfx_hle_out)(const uint32_t *w, int n);
 int gfx_hle_wide, gfx_hle_tri_flat_w;
 void (*gfx_hle_vtx_clip)(int32_t *c);
+void (*gfx_hle_vtx_persp)(void);
 
 #define D gfx_hle_dmem
 
@@ -504,6 +505,7 @@ static void do_vtx(uint32_t w0, const uint8_t *in) {
     uint32_t geom_hi = r16(A_GEOM);
     const uint8_t *m = D + A_MVP;
     uint32_t sc = r32(A_TEX1);
+    int persp = 0;
     for (int i = 0; i < n; i += 2, in += 32, a += 0x50) {
         Fx c[2][4];
         uint16_t st[8];
@@ -542,6 +544,8 @@ static void do_vtx(uint32_t w0, const uint8_t *in) {
                 for (int j = 0; j < 4; j++)
                     c[v][j] = (Fx){ (uint16_t)((uint32_t)cc[j] >> 16), (uint16_t)cc[j] };
             }
+            if (v == 0 || have2)
+                persp |= c[v][3].i != 1 || c[v][3].f != 0;
         }
         if (geom_hi & 2) {              /* LIGHTING */
             if ((int32_t)r32(A_NUML) < 0)
@@ -569,6 +573,10 @@ static void do_vtx(uint32_t w0, const uint8_t *in) {
         if (have2)
             vtx_tail(a + 0x28, c[1], st[4], st[5], rgba[1], 1, S(c[0][3].i) < 0, f1);
     }
+    /* (a perspective projection's vertices, the world's: widescreen's
+       backdrops, gfx_glfast.c) */
+    if (persp && gfx_hle_vtx_persp)
+        gfx_hle_vtx_persp();
 }
 
 /* ---- the triangles ---------------------------------------------------------------------------- */

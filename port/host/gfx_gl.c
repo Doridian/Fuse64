@@ -165,6 +165,7 @@ typedef struct {
     GLuint hi;                  /* (scaled: the color image resolved at its scale, tex its reduction) */
     int ms_newer;               /* drawn since tex was resolved from it */
     int wide_sides;             /* (widescreen) its sides drawn in this retrace */
+    unsigned black_vi;          /* (widescreen) the retrace its sides were made black at its first task */
 } Img;
 static Img imgs[NIMG];
 static const Img *last_hi;      /* (scaled: the color image last resolved, PORT_GL_HI_DUMP) */
@@ -549,6 +550,16 @@ static int target(void) {
     if (cur_c && img == cur_c->addr && (z ? cur_z && z == cur_z->addr : !cur_z))
         return 1;
     Img *c = img_use(img, 0, NULL);
+    /* (widescreen: the first task of a retrace to draw to it, a frame's
+       start: its multisampled sides black, so that where nothing draws
+       in them this frame they don't show what an earlier frame left
+       there, which a world drawn into them but not covering them would
+       leave around it) */
+    if (gl_off && c->ms && c->drawn_vi != host_vi_count && c->black_vi != host_vi_count) {
+        attach(NULL, NULL);
+        glf_ms_black_sides(c->ms, c->ms_id, c->ms_cnt);
+        c->black_vi = host_vi_count;
+    }
     attach(c, z ? img_use(z, 1, c) : NULL);
     return 1;
 }
@@ -1900,6 +1911,7 @@ void gl_twin_begin(uint8_t *fb) {
     twin_last_hi = last_hi;
     twin_fb = fb;
     gl_twin = 1;
+    glf_wide_twin();
 }
 
 /* the pass's end: the twin resolved at its scale (twin_c.hi) */

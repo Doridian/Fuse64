@@ -205,6 +205,7 @@ extern void (*gfx_hle_out)(const uint32_t *w, int n);
    same w at its three vertices (an orthographic projection's: the 2D) */
 extern int gfx_hle_wide;
 extern int gfx_hle_tri_flat_w;
+extern void (*gfx_hle_vtx_persp)(void);
 /* interpolation (gfx.c; docs/PORT.md, "Interpolation"): called with each
    vertex's clip coordinates (s15.16: x y z w) as VTX makes them, in the
    command's order, before the rest of the vertex is made from them; it

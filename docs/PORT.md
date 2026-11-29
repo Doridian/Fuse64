@@ -3164,41 +3164,120 @@ renderer:
   battle's timer and scores, the story's clock and gems), the menus and
   the dialogue boxes are in the middle, at their 4:3 places. (Moving the
   HUD out to the sides, DozerEncore's "The HUD at the sides", isn't done.)
-- **Full-screen pictures**: a texture rectangle over the frame (the
-  strips of the legal screen, the title, the story's pictures) blacks out
-  the sides beside it in its rows (two fill quads drawn before it), so
-  those screens are pillarboxed instead of framed by what the sides held
-  (the legal screen's white clear, widened). And a color image whose
-  sides nothing drew in a retrace (no wide fill, no widened 2D, no
-  triangle past the scissor's edges) has them made black at the task's
-  end, so they never show an earlier frame.
+- **Backdrops**: the stages' skies and panoramas (the bosses' clouds,
+  White Glacier's mountains, Black Fortress's stars, Rainbow Palace's
+  clouds and space, the battle stages' intro skies) are texture
+  rectangles drawn before the world, often two pieces side by side
+  where the panorama scrolls with the camera. A texture rectangle with
+  the frame's scissor in a frame that hasn't drawn the world yet, after
+  one that did, is taken as one (gfx_glfast.c, `wb_backdrop`; a frame
+  drew the world when the front end loaded vertices through a
+  perspective projection, a w not 1, whether or not any of their
+  triangles is on the screen: gfx_hle.c's `gfx_hle_vtx_persp`). What it
+  draws in the frame's outer columns, as wide as a side, is mirrored
+  into the side beyond them: drawn again with its s running back from
+  the edge (the pixel left of the edge takes the texel right of it, as
+  the RDP steps s at the pixels' corners; copy mode the same by whole
+  pixels). So the sky continues without a seam, from texels the
+  rectangle itself loaded (TMEM holds only its own strip, so continuing
+  the panorama past its loaded columns isn't possible without reading
+  the image from RDRAM). Each piece is mirrored where it reaches an edge
+  band, so a panorama split near an edge (Rainbow Palace's clouds: 0 to
+  300 and 300 to 320) mirrors both pieces. Flipped rectangles aren't
+  mirrored.
+- **Full-screen pictures**: a texture rectangle over the frame in a
+  frame without the world (the strips of the legal screen, the title,
+  the story's pictures) blacks out the sides beside it in its rows (two
+  fill quads drawn before it), so those screens are pillarboxed instead
+  of framed by what the sides held (the legal screen's white clear,
+  widened). One over the frame after the world is neither: the last
+  bosses (136 to 141) draw their after-image as the frame before
+  blended over this one, in two-row texture rectangles over the whole
+  frame, which blacked out the sides of every frame there; the sides
+  keep the world now (without the after-image's blur).
+- **The sides at a frame's start**: a retrace's first task to draw to a
+  color image makes its multisampled sides black (gfx_gl.c's `target`,
+  gfx_glfast.c's `glf_ms_black_sides`), so that where nothing draws in
+  them this frame they don't show what the buffer held three frames
+  ago. Before, a world drawn into the sides without covering them (a
+  room's walls against nothing, Rainbow Palace's first stage) left the
+  older frame around it, which the resolve showed as grey checks. And a
+  color image whose sides nothing drew in a retrace (no wide fill, no
+  widened 2D, no mirrored backdrop, no triangle past the scissor's
+  edges) has them made black at the task's end, as before.
 
-What shows at the sides (scratch/widescreen/ in the main checkout: the
-battle, the menus and the story at 16:9, and the story at 32:9; `PORT_GL_HI_DUMP`):
-the battle's arena whole and the field of grass around it out to where
-its mesh ends (its far corners black beyond it at 16:9: the stage's
-ground is a finite quad, not culling); the menus' town and the story's
-rooms and the world map's islands continue; the sky and the fades cover
-the wide frame; the title, legal and story pictures are pillarboxed.
-Nothing popped in at the edges in these runs: the stages' rooms are
-drawn whole (their display lists, CULLDL now the wide frustum's) and the
-objects (the jars, the enemies, the bombs) were there at the sides as
-in the middle; at 32:9 the first stage ends left and right in its
-background (the level's own geometry ends there). The game's own
-culling on the CPU, if any (an object not sent at all outside the 4:3
-view), would show as an object appearing at a side as the camera
-turns; none was seen in these stills, but the rest of the game (the
-other worlds, the bosses, the cutscenes' cameras) hasn't been looked at,
-and the black where a stage's ground or walls end is the world's own
-edge. A screen that draws over its last frame without clearing it (the
-image kept across retraces) gets its sides black if nothing draws them.
+The sweep (2026-11-28, us, radeonsi, headless; scratch/ws-sweep/ in the
+main checkout: `sweep.py` and `sheets/`, each world's sheet before and
+after, a few `PORT_GL_HI_DUMP` pictures a room): each world's two
+stages' first rooms, its boss and its last boss warped to (40, 45, 49,
+136; 56, 60, 62, 137; 72, 80, 86, 138; 88, 94, 98, 139; 104, 110, 116,
+140; 120, 123, 126, 141), six pictures each from retrace 1100 to 4400
+with warp.us.txt's walk (the stage intro, play, the continue screen and
+the title after a game over); the ten battle stages (144-153, six each
+from 2400, their intros too); menus' and story's scenarios; the endings
+and credits (28:16, 28:17), the attract scene (29) and the boot's
+attract loop (ten each up to retrace 40,000); and seven of them at 32:9.
+What it found, by world:
+
+- **Green Garden**: the stages continue into the sides (the castle, the
+  grass, the water). The boss's intro sky (49) and the last boss's (136,
+  the cloud sky behind the whole fight) were black at the sides, now
+  mirrored. The title after 45's game over is pillarboxed (its left
+  side showed an older frame's grey before).
+- **Blue Resort**: the sea and the docks continue; 62's and 137's dark
+  rooms are fine; nothing was missing.
+- **Red Mountain**: the lava and the cave continue; the boss's flame
+  backdrop (86) and the last boss's arena (138) fill the sides. The
+  world's stage select (a picture with the volcano) is pillarboxed.
+- **White Glacier**: the mountains behind 94, 98 and their sky were
+  black, now mirrored (94's camera looking at the sky alone included:
+  a frame whose world is off the screen still counts, by its vertices).
+  139's ice room ends at the right at 16:9 in some views: its walls end
+  there (the world's edge).
+- **Black Fortress**: the stars (104) and the towers (110, 116)
+  continue; the last boss (140) had black sides throughout (the
+  after-image), now the room.
+- **Rainbow Palace**: the cloud sea (120: two pieces, split at 300) was
+  black on one side and grey checks on the other, now mirrored; 123's
+  castle and 126's space continue; the last boss (141) had black sides
+  (the after-image), now its room.
+- **Battle stages**: all ten show their arenas and the ground or sea
+  around them out to where the stage's mesh ends (144's grass is a
+  finite quad, 153's sea likewise), and the intros' sky (145, 147, 151)
+  is mirrored.
+- **Menus, opening, endings, credits, attract**: the town, the world
+  map and the cutscenes' 3D continue; the title, the legal screen and
+  the logos are pillarboxed; the credits' small pictures are in the
+  middle as on the N64.
+
+No object was seen to pop in at a side: in every stage the enemies,
+jars and bombs near the edges were drawn there as in the middle, and no
+frustum test on the CPU was found that would hide them (the C has no
+guMtxXFM; the rooms' pieces are culled by CULLDL, the wide frustum's
+now; the last bosses' rooms, where the sides were empty, were the
+after-image's bands, above, their triangles reaching x = -245). What is left at the sides: the black
+beyond the edge of a stage's mesh (the world's own edge: 139's walls,
+the battle stages' ground at 32:9, 40's sea at 32:9 showing the clear
+color), a mirrored backdrop's symmetry (a panorama's feature near an
+edge appears twice), the last bosses' after-image only in the middle,
+and the HUD in the middle (DozerEncore's "HUD at the sides" isn't
+done). The first frame of a picture screen after a stage (the frame
+before drew the world) would mirror instead of pillarbox: a single
+frame.
 
 Checked (2026-11-28, us, radeonsi, headless): battle's 6000 retraces with
 `--renderer gl-fast --scale 3 --widescreen` give soft's gameplay digest
 (digest and digest_pools) and save, as do menus' and story's; test.py's
 legal, battle and story (soft) and legal and battle with `--renderer
 gl-fast` give their references, and gl_cmp.py's legal and battle at 1x
-(widescreen off) are soft's pictures as before.
+(widescreen off) are soft's pictures as before. After the backdrops,
+the after-image and the sides' clear (the same day): test.py's legal,
+battle and story (soft) and legal and battle (gl-fast) give their
+references, gl_cmp.py's legal and battle with `--gl gl-fast --exact`
+(1x) are soft's pictures (126 of 126 the same, the digest and RDRAM
+the same), and battle's, story's and menus' runs with `--renderer
+gl-fast --scale 3 --widescreen --interpolation --display-hz 144` give
+soft's digest, digest_pools, sound and save.
 
 **Interpolation.** `--interpolation` (on by default with a window,
 `--no-interpolation` off, `--no-enhancements` too; gl-fast scaled only,
@@ -3230,8 +3309,9 @@ faster than the retraces it is off (the log says so).
   list, and the RDP's state, TMEM, the segments and the microcode's
   pointers as each began) and every VTX's vertices, as the HLE front end
   makes their clip coordinates (`gfx_hle_vtx_clip`, before the rest of
-  the vertex is made from them), with where they were loaded from. A
-  frame is the tasks drawn since the VI last moved to a new framebuffer
+  the vertex is made from them), with where they were loaded from, and
+  the bytes every matrix, movemem and VTX command loaded (`i_in_keep`).
+  A frame is the tasks drawn since the VI last moved to a new framebuffer
   (`port_vi_swaps`, port/src/ultra.c).
 - **Pairing** a frame's loads with the frame before's, once a frame: a
   load pairs with one from the same address and of as many vertices, the
@@ -3254,7 +3334,12 @@ faster than the retraces it is off (the log says so).
   screen position, 1/w, fog, the clipping, culling, CULLDL and the
   triangles' setup are the moved vertex's (as moving the matrices would
   give, for model data that stays put, and it follows vertices the CPU
-  writes too). It draws into the twin (gfx_gl.c): an image of its own as
+  writes too). Its loads (matrices, lights, viewports, vertices) are the
+  recorded bytes, not RDRAM's (`i_in_load`; a command that isn't the
+  recording's next, and every load after it, reads RDRAM): by the time a
+  pass runs the game has usually built its next frame, and it changes
+  some model data in place, the walls that fade between the camera and
+  the player among it (their vertices' alpha). It draws into the twin (gfx_gl.c): an image of its own as
   large as the scaled images (multisampled color, primitives and depth,
   resolved at the scale), started from the next frame's picture (which
   its clear covers where it clears) and a far depth; the primitives to
@@ -3300,11 +3385,16 @@ Measured (2026-11-28, us, i386 build, radeonsi, headless):
   moved, 3 frames cuts (its scene changes). Nothing drawn is 2D by its
   vertices: the HUD is texture rectangles.
 - **Exactness**: the in-between image at t = 1 is the next frame, pixel
-  for pixel (battle at retrace 3000; story at 4400, 6000, 8000, 9000, 11300
-  and 11400), but for a few hundred pixels where the game doesn't draw
-  over the whole image (the widescreen sides beside the story's stage, at
-  its retraces 11100 to 11550): the frame keeps there what the frame
-  before last drew, the twin what this one did. At t = 0 it is the frame
+  for pixel (battle at retrace 3000; story at 3000, 4400, 6000, 8000,
+  9000, 10500, 11100, 11300, 11400 and 11550, with widescreen at 144 Hz).
+  Before the recorded loads (above), story's 10500 differed in 1,044
+  pixels of the scaled image behind the HUD's clock: a fading wall's
+  top, whose vertices' alpha the game had changed for its next frame
+  when the pass reread them from RDRAM (the twin drew the wall
+  translucent over the water where the frame hadn't drawn it); and
+  11100 to 11550 by a few hundred in the widescreen sides beside the
+  stage, which the frame left as the buffer's older frame had them,
+  until the sides were made black at a frame's start ("Widescreen"). At t = 0 it is the frame
   shown but for what isn't moved (in the stage, where the camera scrolls:
   0.09% of the pixels against 10% between the two frames).
 - **Pacing** (`--realtime`, battle at 144 Hz, retraces 2700 to 3300,
@@ -3322,8 +3412,15 @@ Measured (2026-11-28, us, i386 build, radeonsi, headless):
   (7198 in-between images); in real time (retraces 2700 to 3300) 60.1
   presents a second, 16.66 ms apart (sd 1.02), off a straight line by
   0.014 retraces rms, where without them every sixth present would repeat
-  the one before (off by 0.27 rms, 0.44 at most). jp, which runs at 60 as
-  us, wasn't run.
+  the one before (off by 0.27 rms, 0.44 at most).
+- **jp** (2026-11-28, its own extract and i386 build): battle's 6000
+  retraces with `--renderer gl-fast --scale 3 --widescreen
+  --interpolation --display-hz 144` (14,411 in-between images; of
+  1,091,905 vertex loads 1,084,808 moved, 3790 too far, 3307 without a
+  candidate, no cuts) give soft's digest, digest_pools, sound and save,
+  and the image at t = 1 is the next frame, pixel for pixel, at retraces
+  2000, 3000 and 4500 (t = 0 is the frame shown but for 0.06% to 0.11%
+  of the pixels).
 
 Review pictures (scratch/interp/ in the main checkout): `PORT_INTERP_SHOT=N[,N...]:PREFIX`
 writes, at retrace N, the in-between images at t = 0, 1/4, 1/2, 3/4 and

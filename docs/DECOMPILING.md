@@ -232,7 +232,7 @@ to the SDK's display-list and message types (`Gfx`, its word view
 `Gfx_80225840`, `Acmd`, `Mtx`, `Vtx`, `OSMesg`: a display list built in
 a buffer, a message's word), not a constant (`(T *) -1`), and not a
 function pointer's parameter list (`(*f[])(T *) = {`); `--check` fails
-above `STRUCT_CAST_BASELINE` (168 on 2026-11-28) and says to
+above `STRUCT_CAST_BASELINE` (161 on 2026-11-28) and says to
 lower it below. Such a cast mostly means a variable has the wrong type,
 and goes the same ways: a function that returns the object returns its
 type (func_802391F0, the task's argument, is `void *` in the files that

@@ -654,7 +654,7 @@ CAST_BASELINE = 207
 STRUCT_CAST_SDK = ("Gfx", "Gfx_80225840", "Acmd", "Mtx", "Vtx", "OSMesg")
 STRUCT_CAST_RE = re.compile(r"\((?:struct\s+)?(?!(?:%s|__\w*)\s*\*)[A-Z_][A-Za-z0-9_]*\s*\*+\)\s*(?!-?\s*\d)[^ ,);={]"
                             % "|".join(STRUCT_CAST_SDK))
-STRUCT_CAST_BASELINE = 168
+STRUCT_CAST_BASELINE = 161
 
 
 def macro_counts(regex):

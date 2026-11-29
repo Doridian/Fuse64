@@ -66,9 +66,9 @@ typedef struct {
     /* 0x00 */ UnkStructA *obj;
     /* 0x04 */ s32 unk4;
     /* 0x08 */ s32 unk8;
-    /* 0x0C */ f32 unkC;
-    /* 0x10 */ f32 unk10;
-    /* 0x14 */ f32 unk14;
+    /* 0x0C */ Vec3f unkC; /* where: copied to obj's model
+                           * object's position (unk40's unk10), and
+                           * func_ovl0A_01_80044A24's pos */
     /* 0x18 */ s32 unk18;
     /* 0x1C */ s32 unk1C;
     /* 0x20 */ f32 unk20;
@@ -153,29 +153,29 @@ Vtx_ovl0A_01 D_ovl0A_01_80048730[4] = {
     { { 50, 0, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x00, 0xFF } },
 };
 UnkStruct_ovl0A_01_Entry D_ovl0A_01_80048770[8] = {
-    { NULL, 1, 0x324, 2300.0f, 0.0f, 1100.0f, 0, -1, 0.0f },
-    { NULL, 1, 0x321, 2100.0f, 0.0f, 1500.0f, 0, -1, 135.0f },
-    { NULL, 1, 0x322, 2500.0f, 0.0f, 1500.0f, 0, -1, 225.0f },
-    { NULL, 0, 0x327, 2550.0f, 0.0f, 1200.0f, -1, -1, 0.0f },
-    { NULL, 0, 0x346, 2300.0f, 100.0f, 1400.0f, -1, -1, 0.0f },
-    { NULL, 0, 0x342, 2300.0f, 0.0f, 800.0f, -1, -1, 0.0f },
-    { NULL, 0, 0x1FA, 0.0f, 0.0f, 0.0f, -1, -1, 0.0f },
-    { NULL, 0, 0x1FC, 0.0f, 0.0f, 0.0f, -1, -1, 0.0f },
+    { NULL, 1, 0x324, { 2300.0f, 0.0f, 1100.0f }, 0, -1, 0.0f },
+    { NULL, 1, 0x321, { 2100.0f, 0.0f, 1500.0f }, 0, -1, 135.0f },
+    { NULL, 1, 0x322, { 2500.0f, 0.0f, 1500.0f }, 0, -1, 225.0f },
+    { NULL, 0, 0x327, { 2550.0f, 0.0f, 1200.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0x346, { 2300.0f, 100.0f, 1400.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0x342, { 2300.0f, 0.0f, 800.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0x1FA, { 0.0f, 0.0f, 0.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0x1FC, { 0.0f, 0.0f, 0.0f }, -1, -1, 0.0f },
 };
 UnkStruct_ovl0A_01_Entry D_ovl0A_01_80048890[2] = {
-    { NULL, 0, 0x320, 2300.0f, 0.0f, 2000.0f, 1, 2, 180.0f },
-    { NULL, 0, 0x340, 2300.0f, 400.0f, 800.0f, -1, -1, 0.0f },
+    { NULL, 0, 0x320, { 2300.0f, 0.0f, 2000.0f }, 1, 2, 180.0f },
+    { NULL, 0, 0x340, { 2300.0f, 400.0f, 800.0f }, -1, -1, 0.0f },
 };
 UnkStruct_ovl0A_01_Entry D_ovl0A_01_800488D8[9] = {
-    { NULL, 0, 0x345, 1235.0f, 895.0f, 512.0f, -1, -1, 57.0f },
-    { NULL, 0, 0x343, 0.0f, 0.0f, 0.0f, -1, -1, 0.0f },
-    { NULL, 0, 0x49, 620.0f, 0.0f, 1300.0f, 5, 6, 90.0f },
-    { NULL, 0, 0x49, 500.0f, 0.0f, 1300.0f, 5, 6, 90.0f },
-    { NULL, 0, 0x49, 620.0f, 0.0f, 1300.0f, 5, 6, 90.0f },
-    { NULL, 0, 0x49, 500.0f, 0.0f, 1300.0f, 5, 6, 90.0f },
-    { NULL, 0, 0x97, 1000.0f, 0.0f, -200.0f, -1, -1, 0.0f },
-    { NULL, 0, 0x97, 300.0f, 0.0f, 400.0f, -1, -1, 0.0f },
-    { NULL, 0, 0x97, 300.0f, 0.0f, 1100.0f, -1, -1, 0.0f },
+    { NULL, 0, 0x345, { 1235.0f, 895.0f, 512.0f }, -1, -1, 57.0f },
+    { NULL, 0, 0x343, { 0.0f, 0.0f, 0.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0x49, { 620.0f, 0.0f, 1300.0f }, 5, 6, 90.0f },
+    { NULL, 0, 0x49, { 500.0f, 0.0f, 1300.0f }, 5, 6, 90.0f },
+    { NULL, 0, 0x49, { 620.0f, 0.0f, 1300.0f }, 5, 6, 90.0f },
+    { NULL, 0, 0x49, { 500.0f, 0.0f, 1300.0f }, 5, 6, 90.0f },
+    { NULL, 0, 0x97, { 1000.0f, 0.0f, -200.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0x97, { 300.0f, 0.0f, 400.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0x97, { 300.0f, 0.0f, 1100.0f }, -1, -1, 0.0f },
 };
 f32 D_ovl0A_01_80048A1C = 0.0f;
 f32 D_ovl0A_01_80048A20 = 0.0f;
@@ -979,9 +979,9 @@ static void func_ovl0A_01_80045280(void) {
 }
 
 UnkStruct_ovl0A_01_Entry D_ovl0A_01_80048A84[3] = {
-    { NULL, 0, 0x1CB, -1000.0f, 1500.0f, 2000.0f, -1, -1, 0.0f },
-    { NULL, 0, 0xA, -200.0f, 20.0f, 900.0f, -1, -1, 0.0f },
-    { NULL, 0, 0xA, -200.0f, 450.0f, 900.0f, -1, -1, 0.0f },
+    { NULL, 0, 0x1CB, { -1000.0f, 1500.0f, 2000.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0xA, { -200.0f, 20.0f, 900.0f }, -1, -1, 0.0f },
+    { NULL, 0, 0xA, { -200.0f, 450.0f, 900.0f }, -1, -1, 0.0f },
 };
 s32 D_ovl0A_01_80048AF0 = -1;
 s32 D_ovl0A_01_80048AF4 = -1;
@@ -1087,7 +1087,7 @@ static void func_ovl0A_01_80044A2C(void) {
         if (i < 70) {
             tgt[0] += 62.142857f;
             tgt[2] += 5.714286f;
-            func_ovl0A_01_80044A24(D_ovl0A_01_80048A84[0].obj, &D_ovl0A_01_80048A84[0].unkC, tgt);
+            func_ovl0A_01_80044A24(D_ovl0A_01_80048A84[0].obj, &D_ovl0A_01_80048A84[0].unkC.x, tgt);
             if (k >= 5) {
                 k = 0;
                 func_ovl0A_01_80047F88(func_ovl0A_01_80045C70, tgt, 0, 0, 0x130);
@@ -1495,9 +1495,9 @@ void func_ovl0A_01_8004364C(void) {
                     tbl->obj->unk40->unkC |= 0x4000;
                 }
                 tbl++;
-                e->obj->unk40->unk10 = e->unkC;
-                e->obj->unk40->unk14 = e->unk10;
-                e->obj->unk40->unk18 = e->unk14;
+                e->obj->unk40->unk10 = e->unkC.x;
+                e->obj->unk40->unk14 = e->unkC.y;
+                e->obj->unk40->unk18 = e->unkC.z;
                 e->obj->unk40->unk20 = e->unk20;
             }
                 if (0) { /* fake: dead call; without it 80043380 (and its stubs) no longer come out before 8004364C (a call from an unused static or the block written as the call: no) */
@@ -1575,9 +1575,9 @@ static void func_ovl0A_01_80043380(UnkStruct_ovl0A_01_Entry *tbl, s32 n) {
 }
 
 static void func_ovl0A_01_80043370(UnkStruct_ovl0A_01_Entry *e) {
-    e->obj->unk40->unk10 = e->unkC;
-    e->obj->unk40->unk14 = e->unk10;
-    e->obj->unk40->unk18 = e->unk14;
+    e->obj->unk40->unk10 = e->unkC.x;
+    e->obj->unk40->unk14 = e->unkC.y;
+    e->obj->unk40->unk18 = e->unkC.z;
     e->obj->unk40->unk20 = e->unk20;
 }
 

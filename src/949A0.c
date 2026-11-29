@@ -336,10 +336,10 @@ void func_8027B4B0(s16 arg0) {
     UnkStruct_800BB4A8 *node = &D_800BB4A0[arg0];
     f32 f;
 
-    node->unk24 += node->unk38;
-    node->unk2C -= node->unk40;
+    node->unk24.x += node->unk38;
+    node->unk24.z -= node->unk40;
     f = func_80234434(node->unk3C) * 150.0;
-    node->unk28 += f - node->unk44;
+    node->unk24.y += f - node->unk44;
     node->unk44 = f;
     node->unk3C += 4.5;
     node->unk50 -= 1.0f;
@@ -584,11 +584,11 @@ UnkStruct_800BB4A8 *func_8027AA74(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s32 ar
     node->unk1E = 0;
     node->unk20 = arg0;
     obj->unk58.x = arg1;
-    node->unk10->unk10 = node->unk24 = node->unk14->unk58.x;
+    node->unk10->unk10 = node->unk24.x = node->unk14->unk58.x;
     node->unk14->unk58.y = arg2;
-    node->unk10->unk14 = node->unk28 = node->unk14->unk58.y;
+    node->unk10->unk14 = node->unk24.y = node->unk14->unk58.y;
     node->unk14->unk58.z = arg3;
-    node->unk10->unk18 = node->unk2C = node->unk14->unk58.z;
+    node->unk10->unk18 = node->unk24.z = node->unk14->unk58.z;
     node->unk14->unk6C = 1.0f;
     node->unk38 = 0.0f;
     node->unk3C = 0.0f;
@@ -630,8 +630,8 @@ UnkStruct_800BB4A8 *func_8027AA74(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s32 ar
     }
     func_8027036C(flags, 0x20);
     if (PORT_LO16(arg4) == 1) {
-        func_8028A81C(3, node->unk24, node->unk28 + 70.0f, node->unk2C, 0);
-        func_8026C51C(3, node->unk24, node->unk28, node->unk2C);
+        func_8028A81C(3, node->unk24.x, node->unk24.y + 70.0f, node->unk24.z, 0);
+        func_8026C51C(3, node->unk24.x, node->unk24.y, node->unk24.z);
     }
     if ((D_802AC5D0 & 4) && PORT_LO16(arg5) == 1) {
         func_8027A380(arg0);
@@ -664,17 +664,17 @@ void func_8027A950(void) {
     D_800BB4A0[0].unk8 = &D_800BB4A0[1];
     D_800BB4A0[0].unkC = NULL;
     D_800BB4A0[0].unk20 = -1;
-    D_800BB4A0[0].unk24 = -1.0f;
-    D_800BB4A0[0].unk28 = -1.0f;
-    D_800BB4A0[0].unk2C = -1.0f;
+    D_800BB4A0[0].unk24.x = -1.0f;
+    D_800BB4A0[0].unk24.y = -1.0f;
+    D_800BB4A0[0].unk24.z = -1.0f;
     p = D_800BB4A0[0].unk8;
     p->unk2 = 0;
     p->unk8 = NULL;
     p->unkC = &D_800BB4A0[0];
     p->unk20 = -1;
-    p->unk24 = -1.0f;
-    p->unk28 = -1.0f;
-    p->unk2C = -1.0f;
+    p->unk24.x = -1.0f;
+    p->unk24.y = -1.0f;
+    p->unk24.z = -1.0f;
 }
 
 void func_8027A640(void) {

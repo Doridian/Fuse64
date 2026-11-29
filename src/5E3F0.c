@@ -463,9 +463,9 @@ void func_802512F8() {
 
     id = func_80243DDC();
     obj = func_802443F4(id);
-    obj->unk40->unk10 = D_800AEDF0[id].unk0;
-    obj->unk40->unk14 = D_800AEDF0[id].unk4;
-    obj->unk40->unk18 = D_800AEDF0[id].unk8;
+    obj->unk40->unk10 = D_800AEDF0[id].unk0.x;
+    obj->unk40->unk14 = D_800AEDF0[id].unk0.y;
+    obj->unk40->unk18 = D_800AEDF0[id].unk0.z;
     obj->unk40->unk20 = D_800AEDF0[id].unkC;
 }
 
@@ -483,9 +483,9 @@ void func_802511EC(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
         obj->unk40->unk10 = pos[0];
         obj->unk40->unk14 = pos[1];
         obj->unk40->unk18 = pos[2];
-        D_800AEDF0[arg0].unk0 = -10000.0f;
-        D_800AEDF0[arg0].unk4 = -10000.0f;
-        D_800AEDF0[arg0].unk8 = -10000.0f;
+        D_800AEDF0[arg0].unk0.x = -10000.0f;
+        D_800AEDF0[arg0].unk0.y = -10000.0f;
+        D_800AEDF0[arg0].unk0.z = -10000.0f;
     } else {
 #ifdef TARGET_PC
         /* Entry -1 (above, func_802443F4): the N64 writes the words
@@ -495,9 +495,9 @@ void func_802511EC(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
             return;
         }
 #endif
-        D_800AEDF0[arg0].unk0 = pos[0];
-        D_800AEDF0[arg0].unk4 = pos[1];
-        D_800AEDF0[arg0].unk8 = pos[2];
+        D_800AEDF0[arg0].unk0.x = pos[0];
+        D_800AEDF0[arg0].unk0.y = pos[1];
+        D_800AEDF0[arg0].unk0.z = pos[2];
     }
 }
 
@@ -4238,9 +4238,9 @@ void func_802459BC(s32 arg0) {
     v = func_80231274(0x49, 0x0D000011, 0x70, NULL);
     p = &D_800AEDF0[arg0];
     p->unk28 = v;
-    v->unk40->unk10 = p->unk0;
-    p->unk28->unk40->unk14 = p->unk4;
-    p->unk28->unk40->unk18 = p->unk8;
+    v->unk40->unk10 = p->unk0.x;
+    p->unk28->unk40->unk14 = p->unk0.y;
+    p->unk28->unk40->unk18 = p->unk0.z;
     p->unk28->unk40->unk20 = p->unkC;
     p->unk28->unk30 = 1;
     p->unk28->unk34 = 30.0f;
@@ -5043,7 +5043,7 @@ void func_80243BF0() {
         D_800AEDF0[i].unk28 = 0;
         D_800AEDF0[i].unk18.w = 0x200;
         D_800AEDF0[i].unk24 = 0;
-        D_800AEDF0[i].unk0 = D_800AEDF0[i].unk4 = D_800AEDF0[i].unk8 = 0.0f;
+        D_800AEDF0[i].unk0.x = D_800AEDF0[i].unk0.y = D_800AEDF0[i].unk0.z = 0.0f;
         D_800AEDF0[i].unk10 = 0;
         D_800AEDF0[i].unkC = 0.0f;
     }

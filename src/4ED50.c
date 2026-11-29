@@ -70,12 +70,12 @@ f32 D_802A5A50;
 f32 D_802A5A54;
 f32 D_802A5A58;
 
-UnkStruct_802363BC D_8029FEA0 = { 20, 1, 1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4.5f, 0.0f, 0.0f, -0.24f, 0.0f, 0.0f, NULL, NULL };
-UnkStruct_802363BC D_8029FEE4 = { 20, 1, 1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -4.5f, 0.0f, 0.0f, 0.24f, 0.0f, 0.0f, NULL, NULL };
-UnkStruct_802363BC D_8029FF28 = { 20, 1, 1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -5e+01f, 0.0f, 0.0f, 2.635f, NULL, NULL };
-UnkStruct_802363BC D_8029FF6C = { 20, 1, 1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 5e+01f, 0.0f, 0.0f, -2.635f, NULL, NULL };
-UnkStruct_802363BC D_8029FFB0 = { 20, 1, 1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4e+01f, 0.0f, 0.0f, -2.135f, NULL, NULL };
-UnkStruct_802363BC D_8029FFF4 = { 20, 1, 1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -4e+01f, 0.0f, 0.0f, 2.135f, NULL, NULL };
+UnkStruct_802363BC D_8029FEA0 = { 20, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 4.5f, 0.0f, 0.0f }, { -0.24f, 0.0f, 0.0f }, NULL, NULL };
+UnkStruct_802363BC D_8029FEE4 = { 20, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { -4.5f, 0.0f, 0.0f }, { 0.24f, 0.0f, 0.0f }, NULL, NULL };
+UnkStruct_802363BC D_8029FF28 = { 20, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -5e+01f }, { 0.0f, 0.0f, 2.635f }, NULL, NULL };
+UnkStruct_802363BC D_8029FF6C = { 20, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 5e+01f }, { 0.0f, 0.0f, -2.635f }, NULL, NULL };
+UnkStruct_802363BC D_8029FFB0 = { 20, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 4e+01f }, { 0.0f, 0.0f, -2.135f }, NULL, NULL };
+UnkStruct_802363BC D_8029FFF4 = { 20, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -4e+01f }, { 0.0f, 0.0f, 2.135f }, NULL, NULL };
 s32 D_802A0038 = 0;
 PORT_FIXED f32 D_8008F430;
 #define ABS(x) ((x) < 0.0f ? -(x) : (x))
@@ -463,35 +463,35 @@ void func_80236658(void) {
                 do {
                     D_8008F426 = 1;
                     func_802348B4(&spB8.x, &spB8.y, &spB8.z);
-                    spB8.x += sp114.unkC;
-                    spB8.y += sp114.unk10;
-                    spB8.z += sp114.unk14;
+                    spB8.x += sp114.unkC.x;
+                    spB8.y += sp114.unkC.y;
+                    spB8.z += sp114.unkC.z;
                     func_802346C8(spB8.x, spB8.y, spB8.z);
                     switch (entry->unk8) {
                         case 0:
                             func_80234900(&spAC.x, &spAC.y, &spAC.z);
-                            spAC.x += sp114.unk24;
-                            spAC.y += sp114.unk28;
-                            spAC.z += sp114.unk2C;
+                            spAC.x += sp114.unk24.x;
+                            spAC.y += sp114.unk24.y;
+                            spAC.z += sp114.unk24.z;
                             func_80234718(spAC.x, spAC.y, spAC.z);
                             break;
                         case 1:
                             func_80234858(&spAC.x, &spAC.y, &spAC.z);
-                            spAC.x += sp114.unk24;
-                            spAC.y += sp114.unk28;
-                            spAC.z += sp114.unk2C;
+                            spAC.x += sp114.unk24.x;
+                            spAC.y += sp114.unk24.y;
+                            spAC.z += sp114.unk24.z;
                             func_80234778(spAC.x, spAC.y, spAC.z);
                             break;
                         default:
                             while (1) {
                             }
                     }
-                    sp114.unkC += sp114.unk18;
-                    sp114.unk10 += sp114.unk1C;
-                    sp114.unk14 += sp114.unk20;
-                    sp114.unk24 += sp114.unk30;
-                    sp114.unk28 += sp114.unk34;
-                    sp114.unk2C += sp114.unk38;
+                    sp114.unkC.x += sp114.unk18.x;
+                    sp114.unkC.y += sp114.unk18.y;
+                    sp114.unkC.z += sp114.unk18.z;
+                    sp114.unk24.x += sp114.unk30.x;
+                    sp114.unk24.y += sp114.unk30.y;
+                    sp114.unk24.z += sp114.unk30.z;
                     sp114.unk0--;
                     flags = D_8008F424;
                     if (flags & 2) {
@@ -519,19 +519,19 @@ void func_80236658(void) {
 }
 
 void func_8023646C(UnkStruct_802363BC *arg0) {
-    if (arg0->unkC != 32768.0f && arg0->unk10 != 32768.0f && arg0->unk14 != 32768.0f) {
-        func_802346C8(arg0->unkC, arg0->unk10, arg0->unk14);
+    if (arg0->unkC.x != 32768.0f && arg0->unkC.y != 32768.0f && arg0->unkC.z != 32768.0f) {
+        func_802346C8(arg0->unkC.x, arg0->unkC.y, arg0->unkC.z);
     }
     func_80234F6C(arg0->unk8);
     switch (arg0->unk8) {
         case 0:
-            if (arg0->unk24 != 32768.0f && arg0->unk28 != 32768.0f && arg0->unk2C != 32768.0f) {
-                func_80234718(arg0->unk24, arg0->unk28, arg0->unk2C);
+            if (arg0->unk24.x != 32768.0f && arg0->unk24.y != 32768.0f && arg0->unk24.z != 32768.0f) {
+                func_80234718(arg0->unk24.x, arg0->unk24.y, arg0->unk24.z);
             }
             break;
         case 1:
-            if (arg0->unk24 != 32768.0f && arg0->unk28 != 32768.0f && arg0->unk2C != 32768.0f) {
-                func_80234778(arg0->unk24, arg0->unk28, arg0->unk2C);
+            if (arg0->unk24.x != 32768.0f && arg0->unk24.y != 32768.0f && arg0->unk24.z != 32768.0f) {
+                func_80234778(arg0->unk24.x, arg0->unk24.y, arg0->unk24.z);
             }
             break;
         default:
@@ -556,36 +556,36 @@ void func_802363BC(UnkStruct_802363BC *arg0) {
     arg0->unk8 = 1;
     arg0->unk3C = NULL;
     arg0->unk40 = NULL;
-    arg0->unkC = 0.0f;
-    arg0->unk10 = 0.0f;
-    arg0->unk14 = 0.0f;
-    arg0->unk18 = 0.0f;
-    arg0->unk1C = 0.0f;
-    arg0->unk20 = 0.0f;
-    arg0->unk24 = 0.0f;
-    arg0->unk28 = 0.0f;
-    arg0->unk2C = 0.0f;
-    arg0->unk30 = 0.0f;
-    arg0->unk34 = 0.0f;
-    arg0->unk38 = 0.0f;
+    arg0->unkC.x = 0.0f;
+    arg0->unkC.y = 0.0f;
+    arg0->unkC.z = 0.0f;
+    arg0->unk18.x = 0.0f;
+    arg0->unk18.y = 0.0f;
+    arg0->unk18.z = 0.0f;
+    arg0->unk24.x = 0.0f;
+    arg0->unk24.y = 0.0f;
+    arg0->unk24.z = 0.0f;
+    arg0->unk30.x = 0.0f;
+    arg0->unk30.y = 0.0f;
+    arg0->unk30.z = 0.0f;
 }
 
 void func_802362F0(UnkStruct_802363BC *arg0, UnkStruct_802363BC *arg1) {
     arg1->unk0 = arg0->unk0;
     arg1->unk4 = arg0->unk4;
     arg1->unk8 = arg0->unk8;
-    arg1->unkC = arg0->unkC;
-    arg1->unk10 = arg0->unk10;
-    arg1->unk14 = arg0->unk14;
-    arg1->unk18 = arg0->unk18;
-    arg1->unk1C = arg0->unk1C;
-    arg1->unk20 = arg0->unk20;
-    arg1->unk24 = arg0->unk24;
-    arg1->unk28 = arg0->unk28;
-    arg1->unk2C = arg0->unk2C;
-    arg1->unk30 = arg0->unk30;
-    arg1->unk34 = arg0->unk34;
-    arg1->unk38 = arg0->unk38;
+    arg1->unkC.x = arg0->unkC.x;
+    arg1->unkC.y = arg0->unkC.y;
+    arg1->unkC.z = arg0->unkC.z;
+    arg1->unk18.x = arg0->unk18.x;
+    arg1->unk18.y = arg0->unk18.y;
+    arg1->unk18.z = arg0->unk18.z;
+    arg1->unk24.x = arg0->unk24.x;
+    arg1->unk24.y = arg0->unk24.y;
+    arg1->unk24.z = arg0->unk24.z;
+    arg1->unk30.x = arg0->unk30.x;
+    arg1->unk30.y = arg0->unk30.y;
+    arg1->unk30.z = arg0->unk30.z;
     arg1->unk3C = arg0->unk3C;
     arg1->unk40 = arg0->unk3C;
 }

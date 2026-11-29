@@ -114,17 +114,17 @@ void func_80279F30(void) {
         if (node->unk48 == 0) {
             func_802790E0(node);
         } else {
-            node->unk24 = node->unk10->unk10;
-            node->unk28 = node->unk10->unk14;
-            node->unk2C = node->unk10->unk18;
+            node->unk24.x = node->unk10->unk10;
+            node->unk24.y = node->unk10->unk14;
+            node->unk24.z = node->unk10->unk18;
             if (func_802712A8(flags, 2) || func_802712A8(flags, 1)) {
                 if (func_802712A8(flags, 2)) {
                     func_802733C8(node->unk14);
                 } else {
                     func_802727D8(node->unk18);
-                    node->unk24 = node->unk10->unk10;
-                    node->unk28 = node->unk10->unk14;
-                    node->unk2C = node->unk10->unk18;
+                    node->unk24.x = node->unk10->unk10;
+                    node->unk24.y = node->unk10->unk14;
+                    node->unk24.z = node->unk10->unk18;
                 }
             } else if (!func_80279DC8(node, 1.0f)) {
                 for (i = 0; i < 7; i += 2) {
@@ -165,22 +165,22 @@ s32 func_80279DC8(UnkStruct_800BB4A8 *arg0, f32 arg1) {
     } else {
         ret = 1;
     }
-    arg0->unk24 = pos->unk10;
-    arg0->unk28 = pos->unk14;
-    arg0->unk2C = pos->unk18;
+    arg0->unk24.x = pos->unk10;
+    arg0->unk24.y = pos->unk14;
+    arg0->unk24.z = pos->unk18;
     return ret;
 }
 
 void func_80279D40(UnkStruct_800BB4A8 *arg0) {
     s32 below;
 
-    if (arg0->unk28 <= func_8026E8B8()) {
+    if (arg0->unk24.y <= func_8026E8B8()) {
         below = TRUE;
     } else {
         below = FALSE;
     }
     if (below) {
-        func_8028A81C(12, arg0->unk24, arg0->unk28 + 100.0f, arg0->unk2C, 0);
+        func_8028A81C(12, arg0->unk24.x, arg0->unk24.y + 100.0f, arg0->unk24.z, 0);
         func_802313DC(arg0->unk14, 0x0103FFFF);
         func_80239094();
         func_802790E0(arg0);
@@ -321,7 +321,7 @@ void func_802797BC(UnkStructA *arg0, UnkStruct_800BB4A8 *arg1) {
     } else {
         func_8026C660(sound);
     }
-    func_8028A81C(2, arg1->unk24, arg1->unk28 + 70.0f, arg1->unk2C, 0);
+    func_8028A81C(2, arg1->unk24.x, arg1->unk24.y + 70.0f, arg1->unk24.z, 0);
     }
     }
 }
@@ -506,9 +506,9 @@ void func_80279050(void) {
         node = D_800BB4A8;
         while (node->unk8 != NULL) {
             if (func_802712A8(&node->unk54, 2) == 0) {
-                node->unk10->unk10 = node->unk24;
-                node->unk10->unk14 = node->unk28;
-                node->unk10->unk18 = node->unk2C;
+                node->unk10->unk10 = node->unk24.x;
+                node->unk10->unk14 = node->unk24.y;
+                node->unk10->unk18 = node->unk24.z;
             }
             node = node->unk8;
         }

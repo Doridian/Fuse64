@@ -1776,7 +1776,7 @@ void func_ovl0C_02_80043E0C(UnkStruct_ovl0C_01_8004A584 *arg0) {
     pos.x = arg0->unk4;
     pos.y = arg0->unk8;
     pos.z = arg0->unkC;
-    func_ovl0C_02_800496B8((f32 *)&pos);
+    func_ovl0C_02_800496B8(&pos.x);
     func_ovl0C_02_80049788();
     func_ovl0C_02_80048838(1);
     func_ovl0C_02_80049290(0xB0, 0xB0);

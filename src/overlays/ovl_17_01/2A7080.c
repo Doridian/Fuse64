@@ -301,8 +301,8 @@ void func_ovl17_01_80043570(void) {
     for (i = 0; i < 3; i++) {
         func_ovl17_01_800433F0(&D_ovl17_01_80045654[i]);
         obj = func_ovl17_01_80044D70(D_ovl17_01_80045654[i].unk0);
-        obj->unk54 = 2.0f;
-        obj->unk4C = 2.0f;
+        obj->unk4C.z = 2.0f;
+        obj->unk4C.x = 2.0f;
         obj->unk40->unk36 = 0xCC;
         func_ovl17_01_80044D40(D_ovl17_01_80045654[i].unk0, 0x80000);
         func_ovl17_01_80044D40(D_ovl17_01_80045654[i].unk0, 0x01000000);

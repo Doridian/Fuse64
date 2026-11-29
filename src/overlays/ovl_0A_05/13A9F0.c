@@ -1028,8 +1028,8 @@ void func_ovl0A_05_80045568(void) {
         for (x = -2.0f, j = 0; j < 5; j++, x += 1.0f) {
             if (i != 2 || j != 2) {
                 obj = func_ovl0A_05_80048CA0(0x2DE, 0x01200000, 0xD0, D_ovl0A_05_80049924);
-                obj->unk54 = 1400.0f * z;
-                obj->unk4C = 1400.0f * x;
+                obj->unk4C.z = 1400.0f * z;
+                obj->unk4C.x = 1400.0f * x;
             }
         }
     }
@@ -1060,7 +1060,7 @@ void func_ovl0A_05_80045350(void) {
     v = 0.0f;
     func_ovl0A_05_80048C78(D_ovl0A_05_80049964, 0x400000);
     func_ovl0A_05_80048C58(D_ovl0A_05_80049968, D_ovl0A_05_80049964);
-    D_ovl0A_05_80049964->unk50 = 60.0f;
+    D_ovl0A_05_80049964->unk4C.y = 60.0f;
     while (1) {
         D_ovl0A_05_80049968->unk40->unk10 += 60.0f;
         D_ovl0A_05_80049968->unk40->unk14 += v;
@@ -1188,7 +1188,7 @@ void func_ovl0A_05_80044D28(void) {
     func_ovl0A_05_80048998(D_ovl0A_05_80049964->unk40, 2);
     func_ovl0A_05_80048C78(D_ovl0A_05_80049964, 0x400000);
     func_ovl0A_05_80048C58(D_ovl0A_05_80049968, D_ovl0A_05_80049964);
-    D_ovl0A_05_80049964->unk50 = 60.0f;
+    D_ovl0A_05_80049964->unk4C.y = 60.0f;
     func_ovl0A_05_80048B78(zero, zero, 10000.0f, 10000.0f);
     func_ovl0A_05_80048B68(zero, zero, 10000.0f, 10000.0f);
     func_ovl0A_05_80048B20(0x7F);

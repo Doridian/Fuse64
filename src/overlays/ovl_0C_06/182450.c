@@ -224,9 +224,9 @@ static void func_ovl0C_06_80047824(void);
         func_ovl0C_06_80048C90(0x4C);                                          \
         func_ovl0C_06_80048598(a, b);                                          \
         func_ovl0C_06_800485B8(b, 0x200000);                                   \
-        (b)->unk4C = 0.0f;                                                     \
-        (b)->unk50 = f;                                                        \
-        (b)->unk54 = 0.0f;                                                     \
+        (b)->unk4C.x = 0.0f;                                                 \
+        (b)->unk4C.y = f;                                                    \
+        (b)->unk4C.z = 0.0f;                                                 \
     } else {                                                                   \
         func_ovl0C_06_80048C90(0x4C);                                          \
         func_ovl0C_06_80048590(b);                                             \
@@ -453,9 +453,9 @@ void func_ovl0C_06_80046EB0(UnkStruct_ovl0C_06_80048F88 *arg0, UnkStructA *arg1)
             func_ovl0C_06_80047DA8(1);
             func_ovl0C_06_80048598(arg1, player);
             func_ovl0C_06_800485B8(player, 0x200000);
-            player->unk4C = player->unk40->unk10 - arg0->unk10;
-            player->unk50 = 100.0f;
-            player->unk54 = player->unk40->unk18 - arg0->unk18;
+            player->unk4C.x = player->unk40->unk10 - arg0->unk10;
+            player->unk4C.y = 100.0f;
+            player->unk4C.z = player->unk40->unk18 - arg0->unk18;
             arg0->unk44 |= 2;
         }
     }

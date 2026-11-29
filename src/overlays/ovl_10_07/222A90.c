@@ -991,9 +991,9 @@ void func_ovl10_07_80045DE0(void) {
 
 void func_ovl10_07_80045D78(void) {
     D_ovl10_07_8004A2B4 = func_ovl10_07_80049050(0x4E, 0x11200000, 0xD0, D_ovl10_07_8004A2B0);
-    D_ovl10_07_8004A2B4->unk4C = 70.0f;
-    D_ovl10_07_8004A2B4->unk50 = 200.0f;
-    D_ovl10_07_8004A2B4->unk54 = 0.0f;
+    D_ovl10_07_8004A2B4->unk4C.x = 70.0f;
+    D_ovl10_07_8004A2B4->unk4C.y = 200.0f;
+    D_ovl10_07_8004A2B4->unk4C.z = 0.0f;
 }
 
 void func_ovl10_07_80045D5C(s32 arg0) {

@@ -425,10 +425,10 @@ void func_ovl0A_04_80044680(void) {
         parts[i] = func_ovl0A_04_80045D30(0x34D, 0x01780000, 0xD0, obj);
         parts[i]->unk40->unk36 = 0x7F;
     }
-    parts[0]->unk4C = 300.0f;
-    parts[1]->unk54 = 300.0f;
-    parts[2]->unk4C = -300.0f;
-    parts[3]->unk54 = -300.0f;
+    parts[0]->unk4C.x = 300.0f;
+    parts[1]->unk4C.z = 300.0f;
+    parts[2]->unk4C.x = -300.0f;
+    parts[3]->unk4C.z = -300.0f;
     func_ovl0A_04_80045E78(4);
     while (1) {
         obj->unk40->unk10 = self->unk40->unk10;

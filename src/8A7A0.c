@@ -1802,12 +1802,12 @@ void func_802741D8(s16 arg0) {
                         if (t9) {
                             base.y = 0.0f;
                         }
-                        o->unk4C = base.x - slot->unk1C;
+                        o->unk4C.x = base.x - slot->unk1C;
                         if (slot) {} /* fake: the tail keeps slot in a0 (D_802AFCE8[arg0] spelled out
                                       * in the tail, func_80271178 for the inlined unkC store: worse;
                                       * 15 min of permuter: 8 words at best) */
-                        o->unk50 = o->unk40->unk14 - obj->unk40->unk14;
-                        o->unk54 = base.y - slot->unk24;
+                        o->unk4C.y = o->unk40->unk14 - obj->unk40->unk14;
+                        o->unk4C.z = base.y - slot->unk24;
                         o->unk6C = 1.0f;
                         o->unk70 = 1.6333334f;
                         o->unk40->unk20 = obj->unk40->unk20;
@@ -2049,7 +2049,7 @@ void func_802731A4(UnkStructA *arg0, s16 arg1) {
     if (y != 20000.0f) {
         t = arg0->unk40;
         if (t->unk14 < y) {
-            arg0->unk50 += y - t->unk14;
+            arg0->unk4C.y += y - t->unk14;
             t->unk14 = y;
         }
     }
@@ -2090,21 +2090,21 @@ void func_80272FC0(UnkStructA *arg0, s16 arg1) {
                * stores interleave). D_802AFCE8[arg1] spelled out, sl set earlier: no; the permuter finds only
                * block boundaries (`if (1) {` around the slot's updates) */
     }
-    arg0->unk4C = dx - sl->unk1C;
+    arg0->unk4C.x = dx - sl->unk1C;
     sl->unk1C -= sl->unk1C / sl->unk10;
-    arg0->unk54 = dz - sl->unk24;
+    arg0->unk4C.z = dz - sl->unk24;
     sl->unk24 -= sl->unk24 / sl->unk10;
     h = func_80234434(sl->unk20) * sl->unk2C;
-    arg0->unk50 += h - sl->unk28;
+    arg0->unk4C.y += h - sl->unk28;
     sl->unk10--;
     sl->unk28 = h;
     sl->unk20 += 4.5f;
     if (sl->unk10 <= 0) {
         func_802313DC(arg0, 0x200000);
         func_80231408(arg0, 0x600000);
-        arg0->unk4C = 0.0f;
-        arg0->unk50 = func_80270FC0(o);
-        arg0->unk54 = func_80270F44(arg0);
+        arg0->unk4C.x = 0.0f;
+        arg0->unk4C.y = func_80270FC0(o);
+        arg0->unk4C.z = func_80270F44(arg0);
     }
 }
 
@@ -2533,9 +2533,9 @@ void func_80271BB8(s16 arg0) {
         if (func_802336E4(dz) != 0) {
             dz = 0.0f;
         }
-        obj->unk4C = dx - D_802AFCE8[arg0].unk1C;
-        obj->unk50 = obj->unk40->unk14 - pl->unk40->unk14;
-        obj->unk54 = dz - D_802AFCE8[arg0].unk24;
+        obj->unk4C.x = dx - D_802AFCE8[arg0].unk1C;
+        obj->unk4C.y = obj->unk40->unk14 - pl->unk40->unk14;
+        obj->unk4C.z = dz - D_802AFCE8[arg0].unk24;
         obj->unk6C = 1.0f;
         obj->unk70 = 1.6333334f;
         if (D_802AFCE8[arg0].unk1C) { /* fake: keeps &D_802AFCE8[arg0] in v0 through the tail (a Slot30 pointer

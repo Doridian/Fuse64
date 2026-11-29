@@ -277,10 +277,10 @@ void func_ovl0A_03_80046B20(void) {
         parts[i] = func_ovl0A_03_80047E20(0x34D, 0x01780000, 0xD0, obj);
         parts[i]->unk40->unk36 = 0x7F;
     }
-    parts[0]->unk4C = 300.0f;
-    parts[1]->unk54 = 300.0f;
-    parts[2]->unk4C = -300.0f;
-    parts[3]->unk54 = -300.0f;
+    parts[0]->unk4C.x = 300.0f;
+    parts[1]->unk4C.z = 300.0f;
+    parts[2]->unk4C.x = -300.0f;
+    parts[3]->unk4C.z = -300.0f;
     func_ovl0A_03_80047F68(4);
     while (1) {
         obj->unk40->unk10 = self->unk40->unk10;
@@ -633,8 +633,8 @@ void func_ovl0A_03_800455E8(void) {
     s32 i;
 
     obj = func_ovl0A_03_80047E20(-1, 0x600000, 0xD0, D_ovl0A_03_80048870);
-    obj->unk50 = 1400.0f;
-    obj->unk54 = 200.0f;
+    obj->unk4C.y = 1400.0f;
+    obj->unk4C.z = 200.0f;
     func_ovl0A_03_80047DD0(D_ovl0A_03_80048870);
     D_ovl0A_03_80048870->unk40->unk14 = -500.0f;
     func_ovl0A_03_80047F48(func_ovl0A_03_800455B8, NULL, 0, 0, 0x150);
@@ -715,8 +715,8 @@ void func_ovl0A_03_80045020(void) {
     f32 f;
 
     obj = func_ovl0A_03_80047E20(-1, 0x600000, 0xD0, D_ovl0A_03_80048868);
-    obj->unk50 = 350.0f;
-    obj->unk54 = 100.0f;
+    obj->unk4C.y = 350.0f;
+    obj->unk4C.z = 100.0f;
     func_ovl0A_03_80047DD0(D_ovl0A_03_80048868);
     count = 12;
     for (i = 0; i < 240; i++) {
@@ -1154,9 +1154,9 @@ void func_ovl0A_03_8004374C(void) {
     obj->unk68 = 0.0f;
     obj->unk6C = 0.0f;
     obj->unk70 = 0.0f;
-    obj->unk4C = 0.0f;
-    obj->unk50 = 100.0f;
-    obj->unk54 = 37.5f;
+    obj->unk4C.x = 0.0f;
+    obj->unk4C.y = 100.0f;
+    obj->unk4C.z = 37.5f;
     while (!func_ovl0A_03_800481D0(0x404)) {
         func_ovl0A_03_80047F90();
     }
@@ -1233,7 +1233,7 @@ void func_ovl0A_03_8004305C(void) {
     obj->unk68 = 0.0f;
     obj->unk6C = 0.0f;
     obj->unk70 = 0.0f;
-    obj->unk50 = 60.0f;
+    obj->unk4C.y = 60.0f;
     func_ovl0A_03_80047688(func_ovl0A_03_800475D8(), 0xB);
     D_ovl0A_03_80048880->unk40->unk10 = 1700.0f;
     D_ovl0A_03_80048880->unk40->unk14 = 400.0f;

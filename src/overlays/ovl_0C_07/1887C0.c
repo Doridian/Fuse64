@@ -377,9 +377,9 @@ void func_ovl0C_07_80045548(UnkStruct_ovl0C_06_80048F88 *arg0, UnkStructA *arg1)
             func_ovl0C_07_80046428(1);
             func_ovl0C_07_80046C18(arg1, player);
             func_ovl0C_07_80046C38(player, 0x200000);
-            player->unk4C = player->unk40->unk10 - arg0->unk10;
-            player->unk50 = 100.0f;
-            player->unk54 = player->unk40->unk18 - arg0->unk18;
+            player->unk4C.x = player->unk40->unk10 - arg0->unk10;
+            player->unk4C.y = 100.0f;
+            player->unk4C.z = player->unk40->unk18 - arg0->unk18;
             arg0->unk44 |= 2;
         }
     }
@@ -408,9 +408,9 @@ void func_ovl0C_07_800454AC(UnkStruct_ovl0C_06_80048F88 *arg0, UnkStructA *arg1,
         func_ovl0C_07_80047310(0x4C);                                          \
         func_ovl0C_07_80046C18(a, b);                                          \
         func_ovl0C_07_80046C38(b, 0x200000);                                   \
-        (b)->unk4C = 0.0f;                                                     \
-        (b)->unk50 = f;                                                        \
-        (b)->unk54 = 0.0f;                                                     \
+        (b)->unk4C.x = 0.0f;                                                 \
+        (b)->unk4C.y = f;                                                    \
+        (b)->unk4C.z = 0.0f;                                                 \
     } else {                                                                   \
         func_ovl0C_07_80047310(0x4C);                                          \
         func_ovl0C_07_80046C10(b);                                             \
@@ -918,8 +918,8 @@ void func_ovl0C_07_80043920(UnkStruct_ovl0C_06_80048FD0 *arg0) {
 
     obj = func_ovl0C_07_80046C80(0x2A6, 0xD0, arg0->unk4, arg0->unk10, arg0->unkC);
     shadow = func_ovl0C_07_80046C70(obj);
-    shadow->unk54 = 2.0f;
-    shadow->unk4C = 2.0f;
+    shadow->unk4C.z = 2.0f;
+    shadow->unk4C.x = 2.0f;
     shadow->unk40->unk36 = 0x19;
     func_ovl0C_07_80046C38(obj, 0x0D080000);
     arg0->unk0 = obj;
@@ -1035,9 +1035,9 @@ void func_ovl0C_07_80043340(UnkStruct_ovl0C_06_80049030 *arg0) {
 void func_ovl0C_07_800432F0(UnkStructA *arg0, UnkStructA *arg1, f32 arg2) {
     func_ovl0C_07_80046C18(arg0, arg1);
     func_ovl0C_07_80046C38(arg1, 0x200000);
-    arg1->unk4C = 0.0f;
-    arg1->unk50 = arg2;
-    arg1->unk54 = 0.0f;
+    arg1->unk4C.x = 0.0f;
+    arg1->unk4C.y = arg2;
+    arg1->unk4C.z = 0.0f;
 }
 
 void func_ovl0C_07_800432B8(void *arg0) {

@@ -2020,7 +2020,7 @@ void func_8024CC58(s32 arg0) {
         vec[2] = 70.0f;
         vec[1] = D_802ACE90[i];
         vec[0] = 180.0f;
-        func_8022FEAC(vec, &o2->unk4C);
+        func_8022FEAC(vec, &o2->unk4C.x);
         D_802ACE90[i] -= 1.0f;
     }
     if (obj->unk40->unk48->unk4[0].unk4 == 2.0f && !(D_800AEDF0[arg0].unk38 & 0x80)) {
@@ -2122,7 +2122,7 @@ void func_8024C884(s32 arg0, f32 arg1, s32 arg2) {
             vec[2] = 70.0f;
             vec[1] = 60.0f;
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &o2->unk4C);
+            func_8022FEAC(vec, &o2->unk4C.x);
         }
     }
 }
@@ -2409,7 +2409,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
         vec[2] = D_800AEDF0[other].unkC0;
         vec[1] = 60.0f;
         vec[0] = 180.0f;
-        out = &o2->unk4C;
+        out = &o2->unk4C.x;
         func_8022FEAC(vec, out);
         func_80231434(o2);
     }
@@ -2452,18 +2452,18 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
             vec[2] = old;
             vec[1] = 60.0f;
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &o2->unk4C);
+            func_8022FEAC(vec, &o2->unk4C.x);
             func_80231434(o2);
         }
     }
-    e->unkB0->unk4C = o->unk40->unk28;
-    e->unkB0->unk54 = o->unk40->unk30;
+    e->unkB0->unk4C.x = o->unk40->unk28;
+    e->unkB0->unk4C.z = o->unk40->unk30;
     if ((e->unk6C > 0.0f && e->unk70 <= o->unk40->unk28) || (e->unk6C < 0.0f && o->unk40->unk28 <= e->unk70)) {
         o->unk40->unk28 = e->unk70;
         o->unk40->unk2C = e->unk70;
         o->unk40->unk30 = e->unk70;
-        e->unkB0->unk4C = o->unk40->unk28;
-        e->unkB0->unk54 = o->unk40->unk30;
+        e->unkB0->unk4C.x = o->unk40->unk28;
+        e->unkB0->unk4C.z = o->unk40->unk30;
         if (e->unk6C > 0.0f) {
             func_80243D90(arg0, 2, 0);
             if (o->unk40->unk28 == 1.0f) {
@@ -2475,7 +2475,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
                 o2 = func_802443F4(e->unkA8); vec[2] = 100.0f;
                 vec[1] = 60.0f;
                 vec[0] = 180.0f;
-                func_8022FEAC(vec, &o2->unk4C);
+                func_8022FEAC(vec, &o2->unk4C.x);
             }
         }
         if (e->unk6C < 0.0f) {
@@ -2489,7 +2489,7 @@ void func_8024B444(s32 arg0, Ctl58 *arg1) {
                 o2 = func_802443F4(e->unkA8); vec[2] = 30.0f;
                 vec[1] = 60.0f;
                 vec[0] = 180.0f;
-                func_8022FEAC(vec, &o2->unk4C);
+                func_8022FEAC(vec, &o2->unk4C.x);
             }
         }
         func_80243D90(arg0, 2, 0);
@@ -3000,9 +3000,9 @@ void func_80249D74(s32 arg0) {
         func_80243D90(arg0, 0x20000, 1);
         D_800AEDF0[arg0].unkB8 = 60;
         D_800AEDF0[arg0].unkB4 = func_80231274(0x4E, 0x11200000, 0xD0, o);
-        D_800AEDF0[arg0].unkB4->unk4C = 0.0f;
-        D_800AEDF0[arg0].unkB4->unk50 = 200.0f;
-        D_800AEDF0[arg0].unkB4->unk54 = 0.0f;
+        D_800AEDF0[arg0].unkB4->unk4C.x = 0.0f;
+        D_800AEDF0[arg0].unkB4->unk4C.y = 200.0f;
+        D_800AEDF0[arg0].unkB4->unk4C.z = 0.0f;
     }
 }
 
@@ -3321,7 +3321,7 @@ void func_8024891C(s32 arg0) {
                 vec[1] = 37.0f;
             }
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &ob->unk4C);
+            func_8022FEAC(vec, &ob->unk4C.x);
             ob->unk70 = 0.0f;
             func_802444B8(b, 0x12);
             D_802AC998[a] = 600;
@@ -3525,7 +3525,7 @@ void func_80247F90(s32 arg0) {
     vec[2] = D_800AEDF0[arg0].unkC0 + 100.0f;
     vec[1] = 60.0f;
     vec[0] = 180.0f;
-    func_8022FEAC(vec, &other->unk4C);
+    func_8022FEAC(vec, &other->unk4C.x);
     func_80231434(other);
     func_80232AA8((PORT_RET(s32, void *)) other);
     func_802313DC(other, 0x600000);
@@ -4573,7 +4573,7 @@ void func_80244C30(s32 arg0, s32 arg1) {
             vec[2] = 70.0f;
             vec[1] = 60.0f;
             vec[0] = 180.0f;
-            func_8022FEAC(vec, &o2->unk4C);
+            func_8022FEAC(vec, &o2->unk4C.x);
         }
         func_80244354(arg0, 0x100, 0);
     }

@@ -302,8 +302,8 @@ void func_ovl0C_06_800442BC(UnkStruct_ovl0C_06_80048FD0 *arg0) {
 
     obj = func_ovl0C_06_80048600(0x2A6, 0xD0, arg0->unk4, arg0->unk10, arg0->unkC);
     shadow = func_ovl0C_06_800485F0(obj);
-    shadow->unk54 = 2.0f;
-    shadow->unk4C = 2.0f;
+    shadow->unk4C.z = 2.0f;
+    shadow->unk4C.x = 2.0f;
     shadow->unk40->unk36 = 0x19;
     func_ovl0C_06_800485B8(obj, 0x0D080000);
     arg0->unk0 = obj;
@@ -483,9 +483,9 @@ void func_ovl0C_06_8004399C(UnkStruct_ovl0C_06_80049030 *arg0) {
 void func_ovl0C_06_8004394C(UnkStructA *arg0, UnkStructA *arg1, f32 arg2) {
     func_ovl0C_06_80048598(arg0, arg1);
     func_ovl0C_06_800485B8(arg1, 0x200000);
-    arg1->unk4C = 0.0f;
-    arg1->unk50 = arg2;
-    arg1->unk54 = 0.0f;
+    arg1->unk4C.x = 0.0f;
+    arg1->unk4C.y = arg2;
+    arg1->unk4C.z = 0.0f;
 }
 
 void func_ovl0C_06_80043914(void) {

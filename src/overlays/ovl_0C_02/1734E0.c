@@ -1220,8 +1220,8 @@ void func_ovl0C_02_80045B50(void) {
         p = &D_ovl0C_02_80049B50[i];
         obj = func_ovl0C_02_80049110(0x2A5, 0xD0, p->unk4, p->unk8, p->unkC);
         sub = func_ovl0C_02_80049100(obj);
-        sub->unk54 = 2.0f;
-        sub->unk4C = 2.0f;
+        sub->unk4C.z = 2.0f;
+        sub->unk4C.x = 2.0f;
         sub->unk40->unk36 = 0x19;
         func_ovl0C_02_800490C8(obj, 0x0F000000);
         if (func_ovl0C_02_800494A0(0x416) != 0 && func_ovl0C_02_800494A0(0x417) != 0 &&

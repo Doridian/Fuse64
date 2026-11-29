@@ -3317,6 +3317,13 @@ Measured (2026-11-28, us, i386 build, radeonsi, headless):
   did (the judder of 60 frames on 144 Hz). The same with a window
   (`SDL_VIDEODRIVER=offscreen`, the policy's gl-fast, 3x, widescreen):
   143.9 a second, off by 0.013 rms.
+- **eu on a 60 Hz display** (`--display-hz 60`, 50 retraces a second):
+  battle's 6000 retraces give soft's digest, digest_pools, save and sound
+  (7198 in-between images); in real time (retraces 2700 to 3300) 60.1
+  presents a second, 16.66 ms apart (sd 1.02), off a straight line by
+  0.014 retraces rms, where without them every sixth present would repeat
+  the one before (off by 0.27 rms, 0.44 at most). jp, which runs at 60 as
+  us, wasn't run.
 
 Review pictures (scratch/interp/ in the main checkout): `PORT_INTERP_SHOT=N[,N...]:PREFIX`
 writes, at retrace N, the in-between images at t = 0, 1/4, 1/2, 3/4 and

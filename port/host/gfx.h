@@ -188,6 +188,13 @@ uint8_t *gfx_soft_hb(const uint8_t *p);
 extern uint8_t gfx_hle_dmem[4096];
 /* where its RDP commands go (whole commands: 2, 4 or 8 to 44 words) */
 extern void (*gfx_hle_out)(const uint32_t *w, int n);
+/* widescreen (gl-fast scaled: docs/PORT.md, "Widescreen"): the columns
+   the picture has each side of the game's 320, which the clip flags (the
+   trivial reject, the guard band's clipping, CULLDL) widen x's planes by
+   (0: the microcode's, 4:3); and whether the triangle being sent has the
+   same w at its three vertices (an orthographic projection's: the 2D) */
+extern int gfx_hle_wide;
+extern int gfx_hle_tri_flat_w;
 /* a task's start: the microcode's data (as DMEM has it at the boot), the
    matrix stack's address and size (the task's) */
 void gfx_hle_begin(const uint8_t *data, uint32_t data_size, uint32_t dram_stack, uint32_t dram_stack_size);

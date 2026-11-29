@@ -90,8 +90,22 @@ void host_frame_shot(const char *path) {
     fclose(f);
 }
 
+#ifdef PORT_HAVE_SDL
+/* the window's size at first: the picture's at the scale (--scale N: N
+   times the N64's 320x240; at 1x twice), and with widescreen its shape
+   (--aspect's, or 16:9): 960x720 at 3x, 1280x720 with widescreen */
+static void window_size(int *w, int *h) {
+    int s = host_gfx_scale > 1 ? host_gfx_scale : 2;
+    double a = host_gfx_aspect > 0 ? host_gfx_aspect : host_gfx_aspect < 0 ? 16.0 / 9.0 : 4.0 / 3.0;
+    *h = 240 * s;
+    *w = (int)(*h * a + 0.5);
+}
+#endif
+
 void host_video_init(void) {
 #ifdef PORT_HAVE_SDL
+    int ww, wh;
+    window_size(&ww, &wh);
     if (host_headless)
         return;
     /* (main is the program's own, not SDL_main: SDL2 on Windows refuses to
@@ -114,7 +128,7 @@ void host_video_init(void) {
 #endif
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
         SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
-        win = SDL_CreateWindow("Fuse64", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720,
+        win = SDL_CreateWindow("Fuse64", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
                                SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
         if (win) {
             glctx = SDL_GL_CreateContext(win);
@@ -135,7 +149,7 @@ void host_video_init(void) {
         win = NULL;
     }
 #endif
-    win = SDL_CreateWindow("Fuse64", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720,
+    win = SDL_CreateWindow("Fuse64", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
                            SDL_WINDOW_RESIZABLE);
     if (!win) {
         host_log("SDL: %s: running headless\n", SDL_GetError());
@@ -150,7 +164,8 @@ void host_video_init(void) {
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
     if (!ren)
         ren = SDL_CreateRenderer(win, -1, 0);
-    SDL_RenderSetLogicalSize(ren, 320 * 3, 240 * 3);
+    /* (the picture at 4:3, letterboxed or pillarboxed in the window) */
+    SDL_RenderSetLogicalSize(ren, wh * 4 / 3, wh);
 #endif
 }
 
@@ -251,6 +266,9 @@ void host_video_frame(void) {
     if (glctx) {
         int dw, dh;
         SDL_GL_GetDrawableSize(win, &dw, &dh);
+        /* (--aspect window follows it: gfx_gl.c, at the next retrace) */
+        host_gfx_win_w = dw;
+        host_gfx_win_h = dh;
         host_vi_show(dw, dh);
         SDL_GL_SwapWindow(win);
         return;

@@ -32,6 +32,7 @@
 
 uint8_t gfx_hle_dmem[4096];
 void (*gfx_hle_out)(const uint32_t *w, int n);
+int gfx_hle_wide, gfx_hle_tri_flat_w;
 
 #define D gfx_hle_dmem
 
@@ -101,6 +102,14 @@ typedef struct {
     uint16_t i, f;
 } Fx;
 static inline int32_t fx32(Fx x) { return (int32_t)((uint32_t)x.i << 16 | x.f); }
+
+/* widescreen: x as the clip flags see it, narrowed by the 4:3 half-width
+   over the wide one's, so that x's planes (against w, and the guard band's)
+   are the wide picture's (gfx_hle_wide; the screen position is x's own) */
+static inline Fx wide_x(Fx x) {
+    int64_t v = (int64_t)fx32(x) * 160 / (160 + gfx_hle_wide);
+    return (Fx){ (uint16_t)((uint32_t)v >> 16), (uint16_t)v };
+}
 
 /* x * y, both s15.16: VMUDL VMADM VMADN VMADH (the fraction the VMADN's,
    before the last product: lo3 the fraction read there) */
@@ -397,18 +406,22 @@ static uint16_t vtx_tail(uint32_t a, const Fx *c, uint16_t s, uint16_t t, uint32
                          uint16_t flags1) {
     uint16_t pn_ = r16(A_PERSP), ratio = r16(0x76);
     uint32_t geom_hi = r16(A_GEOM);
-    /* the clip flags: against w, and against w times the clip ratio */
+    /* the clip flags: against w, and against w times the clip ratio (x
+       narrowed for a wide picture) */
+    Fx cf[4] = { c[0], c[1], c[2], c[3] };
+    if (gfx_hle_wide)
+        cf[0] = wide_x(c[0]);
     Fx cr[4];
     for (int j = 0; j < 4; j++) {
-        Acc acc = pn(c[j].f, ratio);
+        Acc acc = pn(cf[j].f, ratio);
         cr[j].f = al(acc);
-        MAC(acc, ph(c[j].i, ratio));
+        MAC(acc, ph(cf[j].i, ratio));
         cr[j].i = am(acc);
     }
     int le1[3], ge1[3], le2[3], ge2[3];
     for (int j = 0; j < 3; j++) {
-        clip_cmp(c[j], c[3], &le1[j], &ge1[j]);
-        clip_cmp(c[j], cr[3], &le2[j], &ge2[j]);
+        clip_cmp(cf[j], cf[3], &le1[j], &ge1[j]);
+        clip_cmp(cf[j], cr[3], &le2[j], &ge2[j]);
     }
     uint16_t f = (uint16_t)((le1[0] << 4) | (le1[1] << 5) | (ge1[0] << 12) | (ge1[1] << 13) | (ge1[2] << 14) |
                             le2[0] | (le2[1] << 1) | (le2[2] << 2) | (ge2[0] << 8) | (ge2[1] << 9) | (ge2[2] << 10));
@@ -582,6 +595,8 @@ static void setup(uint32_t v1, uint32_t v2, uint32_t v3, uint32_t flat) {
         wi[k] = am(a);
         wf[k] = al(a);
     }
+    gfx_hle_tri_flat_w = r16(v1 + 6) == r16(v2 + 6) && r16(v1 + 6) == r16(v3 + 6) && r16(v1 + 0xE) == r16(v2 + 0xE) &&
+                         r16(v1 + 0xE) == r16(v3 + 0xE);
     if (c17 & (int32_t)(geom << 18) & (int32_t)0x80000000)     /* CULL_BACK */
         return;
     /* sorted by y: H M L */
@@ -921,15 +936,21 @@ static void clip_vertex(uint32_t o, uint32_t in, int plane, uint32_t a) {
         I[j] = (Fx){ r16(in + j * 2), r16(in + 8 + j * 2) };
         O[j] = (Fx){ r16(o + j * 2), r16(o + 8 + j * 2) };
     }
+    /* (the plane as the flags have it: a wide picture's x narrowed) */
+    Fx Ip[4] = { I[0], I[1], I[2], I[3] }, Op[4] = { O[0], O[1], O[2], O[3] };
+    if (gfx_hle_wide) {
+        Ip[0] = wide_x(I[0]);
+        Op[0] = wide_x(O[0]);
+    }
     /* per lane: in . p (v11:v12) and (in - o) . p (v29:v28) */
     uint16_t ni_[4], nf_[4], di_[4], df_[4];
     for (int j = 0; j < 4; j++) {
-        Acc acc = pn(I[j].f, p[j]);
-        MAC(acc, ph(I[j].i, p[j]));
+        Acc acc = pn(Ip[j].f, p[j]);
+        MAC(acc, ph(Ip[j].i, p[j]));
         ni_[j] = am(acc);
         nf_[j] = al(acc);
-        MAC(acc, pn(O[j].f, np[j]));
-        MAC(acc, ph(O[j].i, np[j]));
+        MAC(acc, pn(Op[j].f, np[j]));
+        MAC(acc, ph(Op[j].i, np[j]));
         di_[j] = am(acc);
         df_[j] = al(acc);
     }

@@ -39,7 +39,10 @@
  *   clamp, mask, mirror and three-point filter (texelFetch from gfx_gl.c's
  *   decoded tiles), the combiner, the dither, alpha compare, coverage times
  *   alpha, the noise, in integers as the RDP; the coverage is the samples'
- *   (full, for the shader) and the memory's taken as full (7).  CVG_DST's
+ *   (full, for the shader) and the memory's taken as full (7).  Scaled, no
+ *   color dither and the color whole, the noise by the scaled pixel (the
+ *   readers' 1x image dithered when it is reduced: glf_reduce; docs/PORT.md,
+ *   "No dither when scaled").  CVG_DST's
  *   clamp writes cvg - 1, zap 7; save and wrap keep the memory's (the
  *   samples' primitives masked: a full primitive's wrap gives the
  *   memory's back).
@@ -317,6 +320,15 @@ static const char *fs_main =
     /* (the N64's pixel: scaled, each of its SCALE x SCALE; widescreen,
        the sides' columns negative or past 319) */
     "    int X = int(gl_FragCoord.x) / SCALE - int(u_wide.x), Y = int(gl_FragCoord.y) / SCALE;\n"
+    /* (the pixel the noise and the alpha dither's pattern are of: the
+       N64's at 1x; scaled, the scaled image's own, so that the game's
+       noise (its static, the alpha compare's random threshold) is as fine
+       as the picture, not a block of SCALE x SCALE) */
+    "#if SCALE > 1\n"
+    "    int PX = int(gl_FragCoord.x) - int(u_wide.x) * SCALE, PY = int(gl_FragCoord.y);\n"
+    "#else\n"
+    "    int PX = X, PY = Y;\n"
+    "#endif\n"
     "#ifdef MSAA\n"
     "    g_z = gl_FragCoord.z;\n"
     "#endif\n"
@@ -324,7 +336,7 @@ static const char *fs_main =
     "    gl_SampleMask[0] = -1;\n"
     "#endif\n"
     "    int omh = u_st[0].x, l = u_st[0].y, cyc = u_st[0].z, flags = u_st[0].w;\n"
-    "    nstate = noise_start(X, Y, uint(u_st[17].x));\n"
+    "    nstate = noise_start(PX, PY, uint(u_st[17].x));\n"
     "#ifdef FRAG_Z\n"
     "    gl_FragDepth = max(gl_FragCoord.z - v_dz, 0.0);\n"
     "#endif\n"
@@ -471,12 +483,20 @@ static const char *fs_main =
     "        comb = r;\n"
     "    }\n"
     /* the dither */
-    "    int rgbd = (omh >> 6) & 3, ald = (omh >> 4) & 3, di = (Y & 3) * 4 + (X & 3);\n"
+    "    int rgbd = (omh >> 6) & 3, ald = (omh >> 4) & 3, di = (PY & 3) * 4 + (PX & 3);\n"
     "    int cd = rgbd == 0 ? dmagic[di] : rgbd == 1 ? dbayer[di] : rgbd == 2 ? (noise8() & 7) : -1;\n"
     "    int ad;\n"
     "    if (ald == 3) ad = 0;\n"
     "    else if (ald == 2) ad = noise8() & 7;\n"
     "    else { int m = rgbd < 2 ? cd : (rgbd & 1) != 0 ? dbayer[di] : dmagic[di]; ad = ald == 1 ? ~m & 7 : m; }\n"
+    /* (scaled: no color dither, and the color kept whole, not cut to 5
+       bits a channel: the RDP's dither is a pattern at the N64's pixel that
+       the VI's filter takes out of what it shows, and a scaled image is
+       shown without the VI; the readers' 1x image is dithered and cut as
+       the RDP's when it is reduced, glf_reduce) */
+    "#if SCALE > 1\n"
+    "    cd = -1;\n"
+    "#endif\n"
     "    int x_alpha = (l >> 12) & 1, cvg_sel = (l >> 13) & 1;\n"
     "    int alpha = comb.a == 255 ? 256 : comb.a, prod = 0;\n"
     "    if (x_alpha != 0) { prod = (alpha * cvg + 4) >> 3; cvg = (prod >> 5) & 15; }\n"
@@ -563,15 +583,21 @@ static const char *fs_main =
     "    if (glb) {\n"
     /* (the dither's rounding: the reads of the image take the top 5 bits;
        less half a unit, as the image keeps the sum rounded where the RDP
-       truncates it) */
+       truncates it; scaled, the sum as it is, whole) */
+    "#if SCALE == 1\n"
     "        srcf += vec3(float(cd >= 0 ? 7 - cd : 0) - 0.49);\n"
+    "#endif\n"
     "        OUT(min(srcf, vec3(255.0)) / 255.0, dstf, fcvg);\n"
     "        return;\n"
     "    }\n"
     "    if (cd >= 0)\n"
     "        for (int k = 0; k < 3; k++)\n"
     "            if ((outi[k] & 7) > cd) outi[k] = outi[k] > 247 ? 255 : (outi[k] & 0xF8) + 8;\n"
+    "#if SCALE > 1\n"
+    "    OUT(vec3(outi) / 255.0, 0.0, fcvg);\n"
+    "#else\n"
     "    OUT(vec3((outi >> 3) << 3) / 255.0, 0.0, fcvg);\n"
+    "#endif\n"
     "}\n";
 
 /* an image's texture into its multisampled copy: each sample the pixel's */
@@ -2050,9 +2076,12 @@ static void wrap_see(const WrapKey *k, int xh, int xl, int yh, int yl, int s0, i
    two rows over the frame, each loaded from that frame's color image.
    TMEM holds only its 320 columns, so the sides take theirs from its wide
    picture (gl_image_hi): reduced to the N64's pixels (a sample a pixel, as
-   the 4:3 reduction; the texels' five bits a channel) into a texture
-   GW x 240 (aft_wide, once a retrace), which the rectangle's sides sample
-   as the tile, through the same combiner and blender. */
+   the 4:3 reduction, but whole, not dithered and cut to five bits a
+   channel as the readers' image is: the scaled picture's colors) into a
+   texture GW x 240 (aft_wide, once a retrace), which the whole rectangle
+   samples as the tile, its middle too (TMEM's texels are the readers'
+   image's, dithered at the N64's pixel), through the same combiner and
+   blender. */
 static GLuint aft_prog, aft_fbo, aft_vao, aft_tex, aft_src;
 static GLint aft_u_s;
 static int aft_w, aft_twin;
@@ -2067,8 +2096,7 @@ static GLuint aft_wide(GLuint hi) {
             "layout(location = 0) out uvec4 o;\n"
             "void main() {\n"
             "    uvec3 c = uvec3(texelFetch(u_hi, ivec2(gl_FragCoord.xy) * u_s + u_s / 2, 0).rgb * 255.0 + 0.5);\n"
-            "    c &= 0xF8u;\n"
-            "    o = uvec4(c | (c >> 5u), 255u);\n"
+            "    o = uvec4(c, 255u);\n"
             "}\n";
         const char *uv[1] = { up_vs_src }, *uf[1] = { fs };
         aft_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, uf));
@@ -2128,6 +2156,80 @@ static GLuint aft_wide(GLuint hi) {
     return aft_tex;
 }
 
+/* (scaled) the image the readers read (RDRAM's syncs, the screen
+   captures, the VI's picture: --hash, --screenshot) from the scaled
+   resolve: its middle 320 columns reduced to the N64's pixels, a sample a
+   pixel (the middle of the pixel's SCALE x SCALE, as the linear blit it
+   replaces: two by two averaged at an even scale), then dithered and cut
+   to 5 bits a channel as the RDP leaves its color image (the magic square,
+   the game's only RGB dither), since the scaled images keep the color
+   whole and undithered.  Into the draw framebuffer bound (the image's
+   texture, TW x TH). */
+static GLuint rd_prog, rd_vao;
+static GLint rd_u_s, rd_u_off;
+void glf_reduce(GLuint hi) {
+    if (!rd_prog) {
+        static const char *fs =
+            "uniform sampler2D u_hi;\n"
+            "uniform int u_s, u_off;\n"
+            "layout(location = 0) out vec4 o;\n"
+            "const int dmagic[16] = int[16](0, 6, 1, 7, 4, 2, 5, 3, 3, 5, 2, 4, 7, 1, 6, 0);\n"
+            "void main() {\n"
+            "    ivec2 p = ivec2(gl_FragCoord.xy), b = (p + ivec2(u_off, 0)) * u_s;\n"
+            "    int s0 = (u_s - 1) / 2, s1 = u_s / 2;\n"
+            "    vec4 c = (texelFetch(u_hi, b + ivec2(s0, s0), 0) + texelFetch(u_hi, b + ivec2(s1, s0), 0) +\n"
+            "              texelFetch(u_hi, b + ivec2(s0, s1), 0) + texelFetch(u_hi, b + ivec2(s1, s1), 0)) * 0.25;\n"
+            "    ivec3 v = ivec3(c.rgb * 255.0 + 0.5);\n"
+            "    int cd = dmagic[(p.y & 3) * 4 + (p.x & 3)];\n"
+            "    for (int k = 0; k < 3; k++)\n"
+            "        if ((v[k] & 7) > cd) v[k] = v[k] > 247 ? 255 : (v[k] & 0xF8) + 8;\n"
+            "    o = vec4(vec3((v >> 3) << 3) / 255.0, c.a);\n"
+            "}\n";
+        const char *uv[1] = { up_vs_src }, *uf[1] = { fs };
+        rd_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, uf));
+        glUseProgram(rd_prog);
+        glUniform1i(glGetUniformLocation(rd_prog, "u_hi"), 5);
+        rd_u_s = glGetUniformLocation(rd_prog, "u_s");
+        rd_u_off = glGetUniformLocation(rd_prog, "u_off");
+        glGenVertexArrays(1, &rd_vao);
+    }
+    GLint vp[4], pr, va, at, tb;
+    GLboolean sc = glIsEnabled(GL_SCISSOR_TEST), bl = glIsEnabled(GL_BLEND), dt = glIsEnabled(GL_DEPTH_TEST);
+    GLboolean cm[4];
+    glGetBooleani_v(GL_COLOR_WRITEMASK, 0, cm);
+    glGetIntegerv(GL_VIEWPORT, vp);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &pr);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &va);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
+    glActiveTexture(GL_TEXTURE5);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tb);
+    glBindTexture(GL_TEXTURE_2D, hi);
+    static const GLenum c0[1] = { GL_COLOR_ATTACHMENT0 };
+    glDrawBuffers(1, c0);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glViewport(0, 0, TW, TH);
+    glUseProgram(rd_prog);
+    glUniform1i(rd_u_s, gl_scale);
+    glUniform1i(rd_u_off, gl_off);
+    glBindVertexArray(rd_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tb);
+    glActiveTexture((GLenum)at);
+    glBindVertexArray((GLuint)va);
+    glUseProgram((GLuint)pr);
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    glColorMaski(0, cm[0], cm[1], cm[2], cm[3]);
+    if (sc)
+        glEnable(GL_SCISSOR_TEST);
+    if (bl)
+        glEnable(GL_BLEND);
+    if (dt)
+        glEnable(GL_DEPTH_TEST);
+}
+
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) {
     if (!gl_target()) {
         if (!gl_twin)
@@ -2155,11 +2257,12 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
         wrap_see(&wk, xh, xl, yh, yl, s0, dsdx);
     int wrap = back && cyc < 2 && dsdx > 0 && wrap_is(&wk);
     /* (the after-image: a rectangle over the frame after the world, its
-       texels a pixel each from a color image the GPU drew) */
+       texels a pixel each from a color image the GPU drew; scaled, at 4:3
+       too) */
     GLuint aft_hi = 0;
     int aft_row = 0, aft_col = -1;
     const GfxTile *tt = &gs.tile[tile];
-    if (gl_off && cyc < 2 && !flip && wide_scissor() && wb_world() && xh <= WIDE_EDGE * 4 &&
+    if (gl_scale > 1 && cyc < 2 && !flip && wide_scissor() && wb_world() && xh <= WIDE_EDGE * 4 &&
         xl >= (TW - WIDE_EDGE) * 4 && dsdx == 0x400 && dtdy == 0x400 && !tt->sl && !tt->tl && !tt->masks &&
         !tt->shifts && !tt->shiftt)
         aft_hi = gl_image_hi(gs.timg, &aft_row, &aft_col);
@@ -2171,7 +2274,8 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
         wide_band(xh >> 2, xl >> 2, yh >> 2, (yl >> 2) + 1);
     if (cyc < 2) {
         int st[6] = { s0, t0, flip ? 0 : dsdx, flip ? dtdy : 0, flip ? dsdx : 0, flip ? 0 : dtdy };
-        rect_tri((uint32_t)xl, (uint32_t)yl, (uint32_t)xh, (uint32_t)yh, tile, st);
+        if (!aft_hi || aft_col)
+            rect_tri((uint32_t)xl, (uint32_t)yl, (uint32_t)xh, (uint32_t)yh, tile, st);
         /* (a backdrop: what it draws in the frame's outer columns, as
            wide as a side, mirrored into the side beyond them, its s
            running back from the edge: the sky or the panorama continues
@@ -2183,10 +2287,8 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
             ov_tile[2][0] = (GW - 1) * 4;
             ov_tile[2][1] = (TH - 1) * 4;
             have_hash = 0;
-            for (int k = 0; k < 2; k++) {
-                int x = k ? xl : -gl_off * 4, x_end = k ? (TW + gl_off) * 4 : xh;
-                if (x >= x_end)
-                    continue;
+            {
+                int x = -gl_off * 4, x_end = (TW + gl_off) * 4;
                 int as[6] = { s0 + (x - xh) * 8 + gl_off * 32, t0 + aft_row * 32, dsdx, 0, 0, dtdy };
                 rect_tri((uint32_t)x_end, (uint32_t)yl, (uint32_t)x, (uint32_t)yh, tile, as);
             }

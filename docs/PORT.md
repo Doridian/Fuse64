@@ -2329,7 +2329,7 @@ same build-port32 build-port64`; "The matrix").
   a little-endian host, i386 too, that was the id's high half, 0, and
   the boss's intro suspended task 0, the camera's, instead of the
   player's); 6BBE0.c's `PORT_FIELD` of an Ent88 (func_802703B4's) as an
-  UnkStructA; 8A7A0.c's func_80273E2C adding to a bomb's unk5C as
+  UnkStructA; 8A7A0.c's func_80273E2C adding to a bomb's unk5C (now unk58.y) as
   `p[0x2E]` of an `s16 *`; ovl_15_01's func_8022F698 list (eight object
   pointers in 32 bytes); and stubs declared without a prototype that
   pass a pointer (gen_zerojump.py makes their parameters `int`:

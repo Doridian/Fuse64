@@ -269,15 +269,15 @@ don't include gbi.h; on the port both are two pointer-wide words
 (port/include/sdk/PR/gbi.h), so 426E0's and 7D840's declarations of
 func_8026437C agree there. Where a file had a field as an array and the
 merged type has scalars, or the other way round, the code may need the
-old form to keep its registers: 48600 and 5E3F0 read UnkStructA's
-unk4C/unk58 as `(&o->unk4C)[i]`, 48600's func_80231434 the parent's
-place as `(&...->unk10)[i]`. A word two kinds of object use differently
+old form to keep its registers: 48600's func_80231434 reads the parent's
+place as `(&...->unk10)[i]` (UnkStructA's unk4C and unk58, once read as
+`(&o->unk4C)[i]`, are Vec3fs, whose `.x`/`.y`/`.z` keep them). A word two kinds of object use differently
 keeps the majority's type, the others reach it through a cast
 (ovl_12_01-04's floats in UnkStructA's unk18/unk1C, 8A7A0's halfword
 of a player's unk1C). The overlays reach the pool object, the model
 object and its slots through structs.h's types (their own views, `Obj`,
 `Obj_0D02`, `Inner`, `Anim2` and the rest, are gone; a 0x18 slot pair's
-second half is `unk4[1]`, a view's `f32 unk58[3]` is `(&o->unk58)`).
+second half is `unk4[1]`, a view's `f32 unk58[3]` is the Vec3f `o->unk58`).
 Later merges: os.h's `OSMesgQueue` for the game's queues (412F0, 52270,
 53D70, 80580, 85A10; what func_80001480, ZeroJump 0x0119, returns;
 structs.h's `UnkStruct_802A5330` is left only for AD5B0's extern);

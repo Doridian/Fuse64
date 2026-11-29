@@ -466,11 +466,14 @@ static const char *up_fs_src =
     "uniform int u_z;\n"
     "uniform uint u_seq;\n"
     "uniform int u_off;\n"
+    /* (interpolation's twin: from a scaled image, as large as the target) */
+    "uniform int u_hi;\n"
     "layout(location = 0) out vec4 o_col;\n"
     "layout(location = 1) out uvec4 o_id;\n"
     "layout(location = 2) out vec4 o_cnt;\n"
     "void main() {\n"
-    "    vec4 t = texelFetch(u_src, ivec2(gl_FragCoord.xy) / SCALE - ivec2(u_off, 0), 0);\n"
+    "    vec4 t = u_hi != 0 ? texelFetch(u_src, ivec2(gl_FragCoord.xy), 0)\n"
+    "                       : texelFetch(u_src, ivec2(gl_FragCoord.xy) / SCALE - ivec2(u_off, 0), 0);\n"
     "    gl_FragDepth = u_z != 0 ? t.r : 0.0;\n"
     "    o_col = vec4(t.rgb, (floor(t.a * 7.0 + 0.5) + 1.0) / 8.0);\n"
     "    uint cv = uint(t.a * 7.0 + 0.5);\n"
@@ -478,7 +481,7 @@ static const char *up_fs_src =
     "    o_cnt = vec4(0.0);\n"
     "}\n";
 static GLuint up_prog, up_fbo, up_vao;
-static GLint up_u_z, up_u_seq, up_u_off;
+static GLint up_u_z, up_u_seq, up_u_off, up_u_hi;
 
 /* the multisampled color image resolved as the RDP would have left it: the
    primitives whose samples a pixel keeps, in the order they were drawn,
@@ -987,6 +990,7 @@ void glf_init(void) {
         up_u_z = glGetUniformLocation(up_prog, "u_z");
         up_u_seq = glGetUniformLocation(up_prog, "u_seq");
         up_u_off = glGetUniformLocation(up_prog, "u_off");
+        up_u_hi = glGetUniformLocation(up_prog, "u_hi");
         glGenFramebuffers(1, &up_fbo);
         glGenVertexArrays(1, &up_vao);
         const char *rf[2] = { sc, rs_fs_src };
@@ -1040,7 +1044,15 @@ void glf_wide(void) {
     }
 }
 
-void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) {
+static void ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z, int hi);
+
+void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) { ms_upload(tex, ms, ms_id, ms_cnt, z, 0); }
+
+/* (interpolation's twin) a color image's scaled resolve into its
+   multisampled copy, its whole width */
+void glf_ms_upload_hi(GLuint hi, GLuint ms, GLuint ms_id, GLuint ms_cnt) { ms_upload(hi, ms, ms_id, ms_cnt, 0, 1); }
+
+static void ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z, int hi) {
     glBindFramebuffer(GL_FRAMEBUFFER, up_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms_id, 0);
@@ -1050,7 +1062,7 @@ void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) {
                         none[1] = { GL_NONE };
     glDrawBuffers(z ? 1 : 3, z ? none : c012);
     /* (widescreen: the sides black, or far, and the image in the middle) */
-    if (gl_off) {
+    if (gl_off && !hi) {
         static const GLfloat black[4] = { 0, 0, 0, 1 }, far_[1] = { 1 };
         static const GLuint id0[4] = { 0, 0, 0, 0 };
         glEnable(GL_SCISSOR_TEST);
@@ -1067,8 +1079,12 @@ void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) {
         }
         glDisable(GL_SCISSOR_TEST);
     }
-    glViewport(gl_off * gl_scale, 0, TW * gl_scale, TH * gl_scale);
+    if (hi)
+        glViewport(0, 0, GW * gl_scale, TH * gl_scale);
+    else
+        glViewport(gl_off * gl_scale, 0, TW * gl_scale, TH * gl_scale);
     glUseProgram(up_prog);
+    glUniform1i(up_u_hi, hi);
     glUniform1i(up_u_z, z);
     glUniform1ui(up_u_seq, ++seq);
     glActiveTexture(GL_TEXTURE5);
@@ -1466,7 +1482,8 @@ static int grow_poly(double *px, double *py, int n, double d) {
    planes at the corners */
 void glf_tri(const uint32_t *w) {
     if (!gl_target()) {
-        gfx_soft.tri(w);
+        if (!gl_twin)
+            gfx_soft.tri(w);
         return;
     }
     int op = (w[0] >> 24) & 0x3F;
@@ -1787,7 +1804,8 @@ void glf_fill_rect(uint32_t w0, uint32_t w1) {
         return;
     }
     if (!gl_target()) {
-        gfx_soft.fill_rect(w0, w1);
+        if (!gl_twin)
+            gfx_soft.fill_rect(w0, w1);
         return;
     }
     if (cyc < 2) {
@@ -1829,7 +1847,8 @@ static void wide_band(int xh, int xr, int y0, int y1) {
 
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) {
     if (!gl_target()) {
-        gfx_soft.tex_rect(w0, w1, h1, h2, flip);
+        if (!gl_twin)
+            gfx_soft.tex_rect(w0, w1, h1, h2, flip);
         return;
     }
     int xl = (w0 >> 12) & 0xFFF, yl = w0 & 0xFFF;

@@ -76,7 +76,10 @@ one soft ("Which renderer"), `--scale N` (gl-fast's images at N times
 the N64's resolution, 1 to 8; 3 by default with a window: "The
 approximate path"), `--widescreen` (the 3D world to the window's shape,
 on by default with a window), `--aspect W:H|window` and `--no-widescreen`
-("Widescreen"), `--no-scale` and `--no-enhancements`, `--audio hle` (the audio microcode in C, the
+("Widescreen"), `--interpolation` (in-between images for a display
+faster than the game, on by default with a window), `--no-interpolation`
+and `--display-hz N|auto` ("Interpolation"), `--no-scale` and
+`--no-enhancements`, `--audio hle` (the audio microcode in C, the
 default) or `lle` (the game's audio microcode on the RSP interpreter,
 also `PORT_AUDIO_LLE=1`: "Audio"), `-v`. With a window the
 keyboard (arrows, Z, X, C, A, S, Enter) and SDL's game controllers are
@@ -2894,15 +2897,17 @@ with a window, gl-fast when any enhancement is on and the exact `gl`
 when they are all off; headless, `--deterministic` and `--replay` runs
 stay `soft`, 4:3, 1x, no interpolation. The enhancements are on by
 default, each with a `--no-` option; `--no-enhancements` turns them all
-off. Of them the scale and widescreen exist now: `--scale 3` by default
-with a window, `--no-scale` (or `--scale 1`) for the N64's resolution,
-and `--widescreen` (the window's shape, below), `--no-widescreen` for
-4:3, so a window run is `gl-fast --scale 3 --widescreen` and `--no-scale`
-makes it the exact `gl` (widescreen rides on the scaled path, so it is
-4:3 then too); `--no-enhancements` is both. Interpolation (below) will
-join with its own `--no-interpolation`. Headless, deterministic and
-replayed runs take widescreen only when asked (`--renderer gl-fast
---scale 3 --widescreen`).
+off. Of them the scale, widescreen and interpolation exist now:
+`--scale 3` by default with a window, `--no-scale` (or `--scale 1`) for
+the N64's resolution, `--widescreen` (the window's shape, below),
+`--no-widescreen` for 4:3, and `--interpolation` (in-between images on a
+display faster than the game, "Interpolation" below),
+`--no-interpolation`, so a window run is `gl-fast --scale 3 --widescreen
+--interpolation` and `--no-scale` makes it the exact `gl` (widescreen and
+interpolation ride on the scaled path, so they are off then too);
+`--no-enhancements` is all three. Headless, deterministic and replayed
+runs take widescreen and interpolation only when asked (`--renderer
+gl-fast --scale 3 --widescreen --interpolation`).
 
 **The window follows the scale.** Its first size is the picture's at the
 scale: N times 240 lines (at 1x, the exact `gl` and soft, twice: 640x480),
@@ -3195,12 +3200,130 @@ legal, battle and story (soft) and legal and battle with `--renderer
 gl-fast` give their references, and gl_cmp.py's legal and battle at 1x
 (widescreen off) are soft's pictures as before.
 
-**Interpolation** (later): the hooks are DozerEncore's display-list
-twins (the previous frame's matrices and vertices matched to this one's,
-an in-between pass drawn through the same front end); gl-fast's vertices
-are floats in the N64's pixels and the replay is per flush, so an
-in-between image is one more flush into a scaled image with nothing read
-back. The exact path's (DESIGN step 13) would hook the microcode's DMEM.
+**Interpolation.** `--interpolation` (on by default with a window,
+`--no-interpolation` off, `--no-enhancements` too; gl-fast scaled only,
+as widescreen) shows more images than the game draws, on a display faster
+than it: the game's logic and its frames are as ever, and the renderer
+makes the images between two frames, blended (DozerEncore's
+`--interpolate` is the model; gfx.c, "interpolation"; gfx_gl.c, the
+twin). Bomberman 64 draws a frame every retrace on the port ("Timing":
+no lag frames), so on a 60 Hz display there is nothing to add; it is for
+120 Hz, 144 Hz and faster displays (and eu's 50 frames a second on a
+60 Hz one). `--display-hz N|auto` is the rate: with a window, auto, the
+display's (SDL's display mode); headless 120. Where the display isn't
+faster than the retraces it is off (the log says so).
+
+- **The display clock** (main.c): a present every 1/N second, on its own
+  clock (the host's; the virtual one with `--deterministic`, so a run
+  with it stays the same run), and with interpolation on every present
+  is the clock's: the retraces then take the events and the screenshots
+  and present nothing themselves (video.c). A present at phase t of the
+  way from the last retrace to the next shows the in-between image at t
+  between the frame the VI shows and the next one, which the game has
+  drawn by then (its frame takes no time: it drew it right after the
+  retrace, and the VI takes it at the next). So the next frame is shown
+  a little before its retrace, never later than without interpolation:
+  no latency is added. The presents are only made when every thread
+  waits, and the swaps don't wait for the display (swap interval 0, the
+  clock is the loop's), so a present can tear, as DozerEncore's.
+- **Recording** (gfx.c, the real pass): each frame's tasks (the display
+  list, and the RDP's state, TMEM, the segments and the microcode's
+  pointers as each began) and every VTX's vertices, as the HLE front end
+  makes their clip coordinates (`gfx_hle_vtx_clip`, before the rest of
+  the vertex is made from them), with where they were loaded from. A
+  frame is the tasks drawn since the VI last moved to a new framebuffer
+  (`port_vi_swaps`, port/src/ultra.c).
+- **Pairing** a frame's loads with the frame before's, once a frame: a
+  load pairs with one from the same address and of as many vertices, the
+  nearest (its vertices' squared distances in clip space, summed), each
+  used once, nearest pairs first. The game draws most models from one
+  vertex list many times (the stage's blocks: the same six lists twelve
+  times each in the first battle stage), so the order of the loads would
+  pair a block with the next one whenever one is destroyed; the nearest
+  pairs each with itself. A pair one of whose vertices moved by more than
+  a quarter of its distance from the eye (w), or crossed it, isn't one
+  (DozerEncore's test: an object that appeared or was moved, a camera
+  cut); a load whose vertices all have w = 1 (an orthographic
+  projection, 2D) is never moved; and a frame where more of the loads
+  that had a candidate were refused than paired is a cut, and isn't
+  blended at all (the frame before is shown until the retrace).
+- **The in-between pass** (`host_gfx_between`): the next frame's tasks
+  run again from their recorded state, through the same front end and
+  back end, each paired vertex's clip coordinates at prev + (this - prev)
+  * t before the front end makes the rest of it, so the clip flags, the
+  screen position, 1/w, fog, the clipping, culling, CULLDL and the
+  triangles' setup are the moved vertex's (as moving the matrices would
+  give, for model data that stays put, and it follows vertices the CPU
+  writes too). It draws into the twin (gfx_gl.c): an image of its own as
+  large as the scaled images (multisampled color, primitives and depth,
+  resolved at the scale), started from the next frame's picture (which
+  its clear covers where it clears) and a far depth; the primitives to
+  any other image are dropped. Nothing of the game's is read back or
+  written: no RDRAM, no read-back for a texture load, the images the game
+  knows as the frame left them, and the RDP's state, TMEM, the segments
+  and the noise's task put back after. The twin is shown in the window
+  as the scaled image is.
+- **What isn't moved**: texture rectangles (the HUD, the text, the
+  menus' and dialogues' pictures) and anything else that isn't a VTX are
+  drawn where the next frame has them, and so are texture coordinates,
+  colors, texture animations and scrolls (the water), which change at
+  the game's rate. The cost is the frame drawn again for each
+  in-between image (about 1.1 ms of host time each at 3x widescreen,
+  radeonsi: battle's 6000 retraces headless at 144 Hz take 21.9 s against
+  5.8 s without).
+
+What doesn't interpolate well: an object whose vertex list is written to
+a new address every frame (a double-buffered list) has no candidate and
+moves at the game's rate (0.3% of the loads in battle had no candidate,
+these among them); objects that appear or vanish show where the next
+frame has them for the whole retrace (they pop in at its start instead
+of its end); the HUD and text step at 60 a second while the world glides
+(the dialogue's text scrolls in steps); a cut the test misses (a camera
+moved by less than a quarter of the distance, in a frame that isn't a
+cut by the count) is blended; two instances of a model close together
+that swap places in a frame (pairing by distance) pair crossed. A
+display not faster than 60 Hz gets nothing (the game already shows a
+frame every retrace), and the rate is the display's at the start (a
+window moved to another display keeps it). The exact path's
+interpolation (DESIGN step 13, hooking the microcode's DMEM) is still to
+come.
+
+Measured (2026-11-28, us, i386 build, radeonsi, headless):
+
+- **The game sees none of it**: battle's 6000 retraces (`--renderer
+  gl-fast --scale 3 --interpolation`, 120 Hz: 5998 in-between images),
+  menus' 3000 and story's 12000 (with `--widescreen --display-hz 144`:
+  4197 and 16792 images; and story's at 120 Hz) give soft's gameplay
+  digest, digest_pools, save and sound (test_refs.json's).
+- **Pairing**: of battle's 926,335 vertex loads 99.2% were moved, 0.5%
+  refused as too far, 0.3% had no candidate; story's 2,728,760: 99.7%
+  moved, 3 frames cuts (its scene changes). Nothing drawn is 2D by its
+  vertices: the HUD is texture rectangles.
+- **Exactness**: the in-between image at t = 1 is the next frame, pixel
+  for pixel (battle at retrace 3000; story at 4400, 6000, 8000, 9000, 11300
+  and 11400), but for a few hundred pixels where the game doesn't draw
+  over the whole image (the widescreen sides beside the story's stage, at
+  its retraces 11100 to 11550): the frame keeps there what the frame
+  before last drew, the twin what this one did. At t = 0 it is the frame
+  shown but for what isn't moved (in the stage, where the camera scrolls:
+  0.09% of the pixels against 10% between the two frames).
+- **Pacing** (`--realtime`, battle at 144 Hz, retraces 2700 to 3300,
+  `PORT_INTERP_LOG` and `port/tools/interp_pacing.py`): 144.1 presents
+  a second, every one an in-between image, 6.94 ms apart (sd 0.58 ms, at
+  most 9.3); the game time shown against the host's off a straight line
+  by 0.014 retraces rms (0.23 ms), 0.069 at most. The same presents
+  without the in-between images (each the frame) would be off by 0.28
+  rms and 0.52 at most, and 58% of them would show what the one before
+  did (the judder of 60 frames on 144 Hz). The same with a window
+  (`SDL_VIDEODRIVER=offscreen`, the policy's gl-fast, 3x, widescreen):
+  143.9 a second, off by 0.013 rms.
+
+Review pictures (scratch/interp/ in the main checkout): `PORT_INTERP_SHOT=N[,N...]:PREFIX`
+writes, at retrace N, the in-between images at t = 0, 1/4, 1/2, 3/4 and
+1 as PPMs (scaled, as `PORT_GL_HI_DUMP`): the stage's camera scrolling
+(story11550_strip.png, story11550_crop.png: the frame, the three
+in-between images, the next frame), battle's players and fire
+(battle3000_strip.png).
 
 The RDP's side is in integers, as the RDP computes it. A triangle is
 drawn from its command as the RDP walks it (`rdp_tri` in gfx_soft.c, after

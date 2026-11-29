@@ -309,7 +309,14 @@ static void usage(const char *argv0) {
             "  --no-widescreen     the enhancement off: 4:3\n"
             "  --aspect W:H|window widescreen's shape (16:9, 21:9, up to 32:9; window: the window's, as it is\n"
             "                      resized); implies --widescreen (4:3: off)\n"
-            "  --no-enhancements   every enhancement off (--no-scale --no-widescreen): with a window, the exact gl\n"
+            "  --interpolation     in-between images for a display faster than the game's 60 frames a second\n"
+            "                      (50 in eu): the game's frames as ever, the renderer's images between them\n"
+            "                      blended (gl-fast scaled; with a window and no --renderer, on)\n"
+            "  --no-interpolation  the enhancement off\n"
+            "  --display-hz N|auto the rate --interpolation presents at (with a window, auto: the display's;\n"
+            "                      headless 120)\n"
+            "  --no-enhancements   every enhancement off (--no-scale --no-widescreen --no-interpolation): with a\n"
+            "                      window, the exact gl\n"
             "  --renderer NAME     the renderer: soft (the game's microcode on the RSP, the RDP in software:\n"
             "                      exact), hle-sw (the microcode's commands in C, the same RDP),\n"
             "                      gl (hle-sw's commands drawn by OpenGL, exact: docs/PORT.md, \"The OpenGL renderer\"),\n"
@@ -397,6 +404,8 @@ int main(int argc, char **argv) {
     int save_dir_given = 0;
     int renderer_given = 0, scale_given = 0, no_scale = 0;
     int wide = -1;                      /* --widescreen 1, --no-widescreen 0, else -1 */
+    int interp = -1;                    /* --interpolation 1, --no-interpolation 0, else -1 */
+    int display_hz = -1;                /* --display-hz (-1: auto) */
     double aspect = -1;                 /* --aspect's (-1: the window's) */
 #ifdef PORT_AUDIO_RECORD
     /* (the libaudio oracle's recorder: the same addresses every run, the
@@ -439,7 +448,19 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--no-scale"))
             no_scale = 1;
         else if (!strcmp(a, "--no-enhancements"))
-            no_scale = 1, wide = 0;
+            no_scale = 1, wide = 0, interp = 0;
+        else if (!strcmp(a, "--interpolation"))
+            interp = 1;
+        else if (!strcmp(a, "--no-interpolation"))
+            interp = 0;
+        else if (!strcmp(a, "--display-hz") && i + 1 < argc) {
+            const char *v = argv[++i];
+            display_hz = !strcmp(v, "auto") ? -1 : atoi(v);
+            if (display_hz == 0 || display_hz > 1000) {
+                fprintf(stderr, "fuse64: --display-hz %s: from 1 to 1000, or auto\n", v);
+                exit(2);
+            }
+        }
         else if (!strcmp(a, "--widescreen"))
             wide = 1;
         else if (!strcmp(a, "--no-widescreen"))
@@ -505,8 +526,15 @@ int main(int argc, char **argv) {
            --no-scale leaves the exact gl at 4:3) */
         if (wide < 0)
             wide = 1;
+        /* (interpolation likewise: it rides on gl-fast's scale) */
+        if (interp < 0)
+            interp = 1;
         host_gfx_policy(host_gfx_scale > 1);
     }
+    /* (headless, deterministic and replayed runs, and an explicit
+       --renderer, only when asked: --renderer gl-fast --scale 3
+       --interpolation; host_gfx_init turns it off where the renderer can't) */
+    gfx_interp = interp > 0;
     /* (else only when asked: headless, deterministic and replayed runs, and
        an explicit --renderer, stay 4:3 unless --widescreen or --aspect) */
     host_gfx_aspect = wide > 0 && host_gfx_scale > 1 && host_gfx_fast() ? aspect : 0;
@@ -525,6 +553,28 @@ int main(int argc, char **argv) {
 
     const uint64_t vi_period = 1000000000ull / PORT_RETRACE_HZ;
     uint64_t next_vi = host_now_ns() + vi_period;
+    /* interpolation's display clock (docs/PORT.md, "Interpolation"): a
+       present every 1/display_hz s (the virtual clock's with
+       --deterministic, so the run stays the same), each the in-between
+       image at its phase between the retraces, which then present nothing
+       themselves.  Only for a display faster than the retraces: the game
+       draws a frame every retrace. */
+    uint64_t disp_period = 0, next_disp = 0, last_vi = next_vi - vi_period;
+    if (gfx_interp) {
+        if (display_hz < 0)
+            display_hz = host_headless ? 120 : host_video_display_hz();
+        if (display_hz > PORT_RETRACE_HZ) {
+            disp_period = 1000000000ull / (uint64_t)display_hz;
+            next_disp = host_now_ns() + disp_period;
+            host_video_interp();
+        }
+        if (disp_period)
+            host_log("interpolation: in-between images at %d Hz\n", display_hz);
+        else {
+            host_log("interpolation: off, the display isn't faster than the game (--display-hz N for one that is)\n");
+            gfx_interp = 0;
+        }
+    }
 
     reset_at = getenv("PORT_RESET");
     for (;;) {
@@ -537,6 +587,7 @@ int main(int argc, char **argv) {
             continue;
         }
         if (now >= next_vi) {
+            last_vi = next_vi;
             next_vi += vi_period;
             if (!deterministic && now > next_vi + 4 * vi_period)
                 next_vi = now + vi_period;      /* fell behind: don't catch up */
@@ -573,6 +624,19 @@ int main(int argc, char **argv) {
             continue;
         if (host_run_one())
             continue;
+        if (disp_period) {
+            /* (every thread waits: the game's frame is drawn) */
+            now = host_now_ns();
+            if (now >= next_disp) {
+                while (next_disp <= now)
+                    next_disp += disp_period;
+                double phase = (double)(now - last_vi) / (double)vi_period;
+                host_video_between(phase < 1 ? phase : 1);
+                continue;
+            }
+            if (next_disp < wake)
+                wake = next_disp;
+        }
         if (deterministic) {
             if (wake > virtual_ns)
                 virtual_ns = wake;
@@ -600,6 +664,7 @@ int main(int argc, char **argv) {
         host_log("%u retraces, %llu triangles\n", host_vi_count, (unsigned long long)host_gfx_tris());
         host_threads_dump();
     }
+    host_gfx_interp_report();
     host_audio_shutdown();
     host_video_shutdown();
     host_digest_close();

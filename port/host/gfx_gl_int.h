@@ -90,6 +90,7 @@ void glf_reset(void);
    framebuffer bound (its texture), the coverage as the RDP leaves it */
 void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z);
 void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z);
+void glf_ms_upload_hi(GLuint hi, GLuint ms, GLuint ms_id, GLuint ms_cnt);
 void glf_tri(const uint32_t *w);
 void glf_fill_rect(uint32_t w0, uint32_t w1);
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip);
@@ -97,5 +98,9 @@ void glf_wide(void);            /* (gl_off changed: the shaders told) */
 /* (widescreen) the color image drawn to has had its sides drawn in this
    retrace (else they are made black at the task's end: gfx_gl.c) */
 void gl_wide_sides(void);
+/* interpolation (gfx_gl.c; docs/PORT.md, "Interpolation"): an in-between
+   pass is drawing (the primitives to the frame's color image go to the
+   twin, the others are dropped) */
+extern int gl_twin;
 
 #endif

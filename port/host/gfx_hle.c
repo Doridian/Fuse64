@@ -33,6 +33,7 @@
 uint8_t gfx_hle_dmem[4096];
 void (*gfx_hle_out)(const uint32_t *w, int n);
 int gfx_hle_wide, gfx_hle_tri_flat_w;
+void (*gfx_hle_vtx_clip)(int32_t *c);
 
 #define D gfx_hle_dmem
 
@@ -531,6 +532,16 @@ static void do_vtx(uint32_t w0, const uint8_t *in) {
             st[v * 4] = (uint16_t)(p[8] << 8 | p[9]);
             st[v * 4 + 1] = (uint16_t)(p[10] << 8 | p[11]);
             rgba[v] = (uint32_t)p[12] << 24 | (uint32_t)p[13] << 16 | (uint32_t)p[14] << 8 | p[15];
+            /* (interpolation: the clip coordinates recorded, or moved
+               toward the previous frame's; gfx.c) */
+            if (gfx_hle_vtx_clip && (v == 0 || have2)) {
+                int32_t cc[4];
+                for (int j = 0; j < 4; j++)
+                    cc[j] = fx32(c[v][j]);
+                gfx_hle_vtx_clip(cc);
+                for (int j = 0; j < 4; j++)
+                    c[v][j] = (Fx){ (uint16_t)((uint32_t)cc[j] >> 16), (uint16_t)cc[j] };
+            }
         }
         if (geom_hi & 2) {              /* LIGHTING */
             if ((int32_t)r32(A_NUML) < 0)

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gfx.h"
 #include "host.h"
 
 #ifdef PORT_HAVE_SDL
@@ -237,7 +238,67 @@ static void keyboard(void) {
 }
 #endif
 
+/* PORT_INTERP_LOG=FILE: a line for each present, "NS VI KIND T": the
+   host's time (ns), the retrace, R a retrace's (the frame: without the
+   display clock), B an in-between image at T, F the display clock's with
+   none to make (the frame again); for port/tools/interp_pacing.py */
+static FILE *ilog;
+static void ilog_line(char kind, double t) {
+    static int init;
+    if (!init) {
+        init = 1;
+        const char *e = getenv("PORT_INTERP_LOG");
+        if (e && *e)
+            ilog = fopen(e, "w");
+    }
+    if (ilog)
+        fprintf(ilog, "%llu %u %c %.4f\n", (unsigned long long)host_now_ns(), host_vi_count, kind, t);
+}
+
+int host_video_display_hz(void) {
+#ifdef PORT_HAVE_SDL
+    SDL_DisplayMode m;
+    if (win && SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(win) < 0 ? 0 : SDL_GetWindowDisplayIndex(win), &m) == 0)
+        return m.refresh_rate;
+#endif
+    return 0;
+}
+
+/* (interpolation) the presents are the display clock's from now
+   (host_video_between, main.c), every one of them; a retrace only takes
+   the events and the screenshots.  The swaps don't wait for the display:
+   the clock is the loop's. */
+static int clocked;
+
+void host_video_interp(void) {
+    clocked = 1;
+#ifdef PORT_HAVE_SDL
+    if (glctx)
+        SDL_GL_SetSwapInterval(0);
+#endif
+}
+
+void host_video_between(double phase) {
+    int made = host_gfx_between(phase);
+    ilog_line(made ? 'B' : 'F', phase);
+#ifdef PORT_HAVE_SDL
+    if (glctx) {
+        int dw, dh;
+        SDL_GL_GetDrawableSize(win, &dw, &dh);
+#ifdef PORT_HAVE_GL
+        if (made)
+            gl_twin_present(dw, dh);
+        else
+#endif
+            host_vi_show(dw, dh);
+        SDL_GL_SwapWindow(win);
+    }
+#endif
+}
+
 void host_video_frame(void) {
+    if (!clocked)
+        ilog_line('R', 0);
     host_vi_frame();
     if (host_screenshot_prefix && host_screenshot_every && host_vi_count % host_screenshot_every == 0) {
         char path[1024];
@@ -269,8 +330,10 @@ void host_video_frame(void) {
         /* (--aspect window follows it: gfx_gl.c, at the next retrace) */
         host_gfx_win_w = dw;
         host_gfx_win_h = dh;
-        host_vi_show(dw, dh);
-        SDL_GL_SwapWindow(win);
+        if (!clocked) {
+            host_vi_show(dw, dh);
+            SDL_GL_SwapWindow(win);
+        }
         return;
     }
     /* the picture at 4:3, whatever its pixels */

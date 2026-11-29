@@ -410,8 +410,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       resource packs. Done: internal resolution (`--scale N`, gl-fast);
       widescreen (`--widescreen`, `--aspect`, gl-fast scaled: the world to
       the window's shape, the 2D in the middle; docs/PORT.md,
-      "Widescreen"). Interpolation is designed, not built (docs/PORT.md,
-      "The approximate path"); the HUD at the sides not done.
+      "Widescreen"); interpolation (`--interpolation`, `--display-hz`,
+      gl-fast scaled: in-between images on a display faster than the
+      game's 60 frames a second, the vertices blended between two frames;
+      docs/PORT.md, "Interpolation"). Not done: the HUD at the sides,
+      interpolation on the exact path (the microcode's DMEM).
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

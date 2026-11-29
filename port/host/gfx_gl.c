@@ -524,9 +524,22 @@ static void soft_turn(void) {
         imgs[i].checked = 0;
 }
 
+/* interpolation's in-between pass (gl_twin_begin, below): the primitives
+   drawn to the color image twin_fb go to the twin, every other image's
+   are dropped (no RDRAM read or written, no image of the game's touched) */
+int gl_twin;
+static uint8_t *twin_fb;
+static Img twin_c, twin_z;
+
 /* is the color image the GPU's? (else the software back end draws) */
 static int target(void) {
     uint8_t *img = gs.cimg;
+    if (gl_twin) {
+        if (!img || img != twin_fb || gs.cimg_siz != 2 || gs.cimg_fmt != 0 || gs.cimg_w != TW)
+            return 0;
+        attach(&twin_c, z_image() ? &twin_z : NULL);
+        return 1;
+    }
     if (!img || gs.cimg_siz != 2 || gs.cimg_fmt != 0 || gs.cimg_w != TW || img == gs.zimg ||
         port_image_room(img) < TW * TH * 2) {
         soft_turn();
@@ -545,6 +558,10 @@ static int z_target(void) {
     uint8_t *z = z_image();
     if (!z || gs.cimg != z || gs.cimg_siz != 2 || gs.cimg_w != TW)
         return 0;
+    if (gl_twin) {
+        attach(cur_c, &twin_z);
+        return 1;
+    }
     if (!cur_z || cur_z->addr != z) {
         Img *m = img_use(z, 1, NULL);
         attach(cur_c, m);
@@ -1834,6 +1851,75 @@ static void gl_sync(const uint8_t *p, size_t n) {
         }
 }
 
+/* ---- interpolation: the in-between images (docs/PORT.md, "Interpolation") -------------------- */
+
+/* The twin: an image of its own, as large as the scaled images (its
+   multisampled color, primitives and depth, its resolve twin_c.hi), which
+   an in-between pass of the frame's display lists (gfx.c,
+   host_gfx_between) draws instead of the frame's color image fb; the
+   images the game knows stay as the frame left them. */
+static GLuint new_tex(GLint ifmt, GLenum fmt, GLenum type);
+static int twin_w, twin_s;
+static GLuint twin_far;                 /* (a depth texture, all far: the twin's depth at the start) */
+static const Img *twin_last_hi;
+
+int gl_twin_ok(void) { return gl_fast && gl_samples && gl_scale > 1 && !gl_list; }
+
+void gl_twin_begin(uint8_t *fb) {
+    flush();
+    attach(NULL, NULL);
+    if (twin_w != GW || twin_s != gl_scale) {
+        if (!twin_c.tex) {
+            twin_c.tex = new_tex(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+            twin_z.tex = new_tex(GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT);
+            twin_z.z = 1;
+            static float far_[TW * TH];
+            for (int i = 0; i < TW * TH; i++)
+                far_[i] = 1.0f;
+            twin_far = new_tex(GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT);
+            glBindTexture(GL_TEXTURE_2D, twin_far);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TW, TH, GL_DEPTH_COMPONENT, GL_FLOAT, far_);
+        }
+        img_ms_alloc(&twin_c);
+        img_ms_alloc(&twin_z);
+        twin_w = GW;
+        twin_s = gl_scale;
+    }
+    /* (its start: the frame's picture, at its scale, where the frame
+       doesn't clear, which its clear covers where it does; the depth far) */
+    const Img *real = NULL;
+    for (int i = 0; i < NIMG; i++)
+        if (imgs[i].addr == fb && !imgs[i].z && imgs[i].valid && imgs[i].hi)
+            real = &imgs[i];
+    if (real)
+        glf_ms_upload_hi(real->hi, twin_c.ms, twin_c.ms_id, twin_c.ms_cnt);
+    else
+        glf_ms_upload(scratch_c, twin_c.ms, twin_c.ms_id, twin_c.ms_cnt, 0);
+    glf_ms_upload(twin_far, twin_z.ms, 0, 0, 1);
+    twin_last_hi = last_hi;
+    twin_fb = fb;
+    gl_twin = 1;
+}
+
+/* the pass's end: the twin resolved at its scale (twin_c.hi) */
+void gl_twin_end(void) {
+    flush();
+    attach(NULL, NULL);
+    raw_valid = 0;
+    gl_twin = 0;
+    twin_fb = NULL;
+    last_hi = twin_last_hi;
+}
+
+/* the twin in the window (as gfx_gl_vi_present shows the scaled image) */
+static void present_hi(GLuint hi, int dw, int dh);
+void gl_twin_present(int dw, int dh) { present_hi(twin_c.hi, dw, dh); }
+
+/* the twin as a PPM (PORT_INTERP_SHOT: gfx.c) */
+static void write_hi(GLuint hi, const char *name);
+void gl_twin_shot(const char *name) { write_hi(twin_c.hi, name); }
+
 /* PORT_GL_HI_DUMP=N[,N...]:FILE (scaled) writes the color image last
    resolved, at its scale (widescreen: its whole width), as a PPM at
    retrace N (several: FILE.N each; a debugging aid: what --scale and
@@ -1867,13 +1953,17 @@ static void hi_dump(void) {
         return;
     char name[1100];
     snprintf(name, sizeof name, many ? "%s.%u" : "%s", path, host_vi_count);
+    write_hi(last_hi->hi, name);
+}
+
+static void write_hi(GLuint hi, const char *name) {
     int w = GW * gl_scale, h = TH * gl_scale;
     uint8_t *px = malloc((size_t)w * (size_t)h * 4);
     FILE *f = fopen(name, "wb");
     if (px && f) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
-        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, last_hi->hi, 0);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, hi, 0);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
@@ -2605,6 +2695,27 @@ void gfx_gl_vi_present(int dw, int dh) {
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         glBlitFramebuffer(0, 0, vi_pic_w, vi_pic_h, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
+/* (interpolation) a scaled image in the window, as above */
+static void present_hi(GLuint hi, int dw, int dh) {
+    int w = dw, h = (int)((long long)dw * TH / GW);
+    if (h > dh) {
+        h = dh;
+        w = (int)((long long)dh * GW / TH);
+    }
+    int x = (dw - w) / 2, y = (dh - h) / 2;
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glViewport(0, 0, dw, dh);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, hi, 0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glBlitFramebuffer(0, 0, GW * gl_scale, TH * gl_scale, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 }
 

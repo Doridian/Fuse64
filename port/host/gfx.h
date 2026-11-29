@@ -170,6 +170,16 @@ int gfx_gl_vi_current(void);
 void gfx_gl_vi_read(uint32_t *out, int *w, int *h);
 void gfx_gl_vi_upload(const uint32_t *px, int w, int h);
 void gfx_gl_vi_present(int dw, int dh);
+/* interpolation's in-between images (docs/PORT.md, "Interpolation"):
+   whether the renderer can make them (gl-fast scaled); an in-between pass
+   begun (what is drawn to the color image fb goes to the twin, an image
+   of its own, the rest is dropped) and ended (the twin resolved); the
+   twin shown in the window's drawable, written as a PPM */
+int gl_twin_ok(void);
+void gl_twin_begin(uint8_t *fb);
+void gl_twin_end(void);
+void gl_twin_present(int dw, int dh);
+void gl_twin_shot(const char *name);
 #endif
 
 /* gfx_soft.c: a 16-bit color pixel's coverage (0..7: its low bit and
@@ -195,6 +205,11 @@ extern void (*gfx_hle_out)(const uint32_t *w, int n);
    same w at its three vertices (an orthographic projection's: the 2D) */
 extern int gfx_hle_wide;
 extern int gfx_hle_tri_flat_w;
+/* interpolation (gfx.c; docs/PORT.md, "Interpolation"): called with each
+   vertex's clip coordinates (s15.16: x y z w) as VTX makes them, in the
+   command's order, before the rest of the vertex is made from them; it
+   may change them (NULL: not called) */
+extern void (*gfx_hle_vtx_clip)(int32_t *c);
 /* a task's start: the microcode's data (as DMEM has it at the boot), the
    matrix stack's address and size (the task's) */
 void gfx_hle_begin(const uint8_t *data, uint32_t data_size, uint32_t dram_stack, uint32_t dram_stack_size);

@@ -28,6 +28,14 @@ extern unsigned host_vi_count;          /* retraces so far */
 /* video.c */
 void host_video_init(void);
 void host_video_frame(void);            /* at each retrace: present (and screenshot) */
+/* (interpolation) the presents the display clock's from now (each a
+   host_video_between; a retrace's host_video_frame then presents
+   nothing); a present `phase` of the way from the last retrace to the
+   next: the in-between image if one is made, else the frame; the
+   display's refresh rate (0: unknown, or no window) */
+void host_video_interp(void);
+void host_video_between(double phase);
+int host_video_display_hz(void);
 void host_video_shutdown(void);
 int host_quit_requested(void);
 uint32_t host_frame_hash(void);         /* FNV-1a of the shown picture */
@@ -72,6 +80,13 @@ void host_gfx_policy(int enhanced);
 extern double host_gfx_aspect;
 extern int host_gfx_win_w, host_gfx_win_h;
 int host_gfx_fast(void);                    /* the renderer is gl-fast */
+/* interpolation (gfx.c; docs/PORT.md, "Interpolation"): --interpolation
+   (main.c; host_gfx_init turns it off where the renderer can't); an
+   in-between image at t (0: the frame shown, 1: the next) made into the
+   twin, 0 if there is none to make; the counts, at the exit */
+extern int gfx_interp;
+int host_gfx_between(double t);
+void host_gfx_interp_report(void);
 void host_gfx_init(void);
 void host_gfx_retrace(void);                /* each retrace (main.c) */
 /* gfx_soft.c: RDRAM's hidden bits, a byte a halfword (HB_CLEAN: never

@@ -20,6 +20,7 @@
  * PORT_GFX_REF (a task for a reference renderer), PORT_GFX_CENSUS and
  * PORT_FB_WATCH.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +60,10 @@ static uint8_t *addr(uintptr_t w) {
 
 static uint32_t rdphalf1;               /* (RDPHALF_1: BRANCH_Z's list) */
 static int full_sync;
+/* (interpolation, below) 1: recording the frame, 2: an in-between pass;
+   an in-between pass is drawing; a VTX's load */
+static int i_mode, i_twin;
+static void i_vtx_load(const void *src, int n);
 static const GfxBackend *be = &gfx_soft;
 
 typedef struct {
@@ -738,7 +743,7 @@ static void rdp_op(uint32_t w0, uintptr_t w1) {
             host_census("scissor %d %d %d %d mode=%d", gs.sc_xh, gs.sc_yh, gs.sc_xl, gs.sc_yl, (int)(w1l >> 24) & 3);
         break;
     case 0xF0: case 0xF3: case 0xF4:
-        if (be->texture_source)
+        if (be->texture_source && !i_twin)
             be->texture_source(gs.timg);
         if (host_census_on) {
             if (op == 0xF0)
@@ -1256,6 +1261,8 @@ static void run(const Cmd *dl) {
         switch (op) {
         case 0x01: case 0x03: case 0x04: {
             static uint8_t in[0x200];
+            if (op == 0x04 && i_mode)
+                i_vtx_load(addr(w1), (w0 >> 10) & 0x3F);
             uint32_t n = uc_load(w0, w1, in);
             fe_cmd(w0, w1l, in, n);
             break;
@@ -1351,6 +1358,424 @@ static void run(const Cmd *dl) {
     host_log("gfx: a display list that doesn't end\n");
 }
 
+/* ---- interpolation: in-between images (docs/PORT.md, "Interpolation") ------------------------- */
+
+/* --interpolation (gl-fast scaled, the HLE front end): the game draws its
+   frames as ever; the renderer shows more, between the retraces, for a
+   display faster than the game (main.c's display clock, video.c), each an
+   in-between pass of the frame about to be shown, its vertices moved back
+   toward where the frame being shown had them.
+
+   - Recording.  Each frame's tasks (the display list, the RDP's state,
+     TMEM and the segments as each began) and every VTX's vertices, their
+     clip coordinates as the front end made them (gfx_hle_vtx_clip), in
+     order, with where they were loaded from.  A frame is the tasks drawn
+     since the VI last moved to a new framebuffer (port_vi_swaps).
+   - Pairing.  A load of this frame is paired with a load of the frame
+     before from the same address and of as many vertices, the nearest
+     (the sum of its vertices' squared distances in clip space), each used
+     once, nearest pairs first: so the instances of a model (the stage's
+     blocks, drawn from one vertex list) pair with themselves, however
+     many came before them in the list.  A pair whose vertex moved by more
+     than a quarter of its distance from the eye (w), or crossed it, isn't
+     one (an object that appeared or was moved, a camera cut); a load all
+     of whose vertices have w = 1 (an orthographic projection: the 2D) is
+     never moved; and a frame in which more of the loads that had a
+     candidate were refused than paired is a cut, shown as it is.
+   - The in-between pass, at t between the frame being shown (0) and the
+     next (1): the next frame's tasks run again from their recorded state
+     through the same front end and back end, each paired vertex at
+     prev + (this - prev) * t in clip space before the front end makes the
+     rest of it (the clip flags, the screen position, 1/w, fog), so
+     clipping, culling, CULLDL and the triangles' setup are the moved
+     vertices'.  It draws into the twin (gfx_gl.c), not the frame's color
+     image, and nothing else: no RDRAM read or written, no read-back, the
+     RDP's state, TMEM and the segments put back as the frame left them.
+     Texture rectangles (the HUD, text, menus) and every other primitive
+     are drawn where the frame has them. */
+int gfx_interp;
+
+typedef struct {
+    const void *src;            /* where the vertices were loaded from */
+    int n, first;               /* how many; the first's index in the record's vertices */
+    int match;                  /* the load of the frame before paired with it (-1: none) */
+    int flat;                   /* all w 1 (the 2D): never moved */
+} ILoad;
+
+#define ITASKS 4
+typedef struct {
+    const void *dl;
+    GfxRdpState gs;
+    uint8_t tmem[4096];
+    uintptr_t seg[16];
+    uint32_t rdphalf1;
+    const uint8_t *uc_boot, *uc_text, *uc_data;
+    uint32_t uc_boot_size, uc_text_size, uc_data_size, uc_stack_size;
+} ITask;
+
+typedef struct {
+    int used, ok, matched, cut;
+    unsigned swaps;             /* port_vi_swaps() as its first task began */
+    int32_t (*vtx)[4];
+    int nv, vcap;
+    ILoad *ld;
+    int nl, lcap;
+    ITask task[ITASKS];
+    int ntask;
+} IRec;
+
+static IRec irec[2];
+static int icur;                /* irec[icur]: the frame drawn last; the other, the one before */
+static double i_t;
+static int i_load, i_vert;      /* (the pass: the load it is in, -1 none; its vertex) */
+static unsigned long long is_passes, is_loads, is_paired, is_flat, is_refused, is_cuts, is_frames;
+
+static void i_vtx(int32_t *c) {
+    IRec *r = &irec[icur];
+    if (i_mode == 1) {
+        if (r->nv == r->vcap) {
+            r->vcap = r->vcap ? r->vcap * 2 : 4096;
+            r->vtx = realloc(r->vtx, (size_t)r->vcap * sizeof *r->vtx);
+            if (!r->vtx)
+                host_fatal("interpolation: out of memory");
+        }
+        memcpy(r->vtx[r->nv++], c, 4 * sizeof(int32_t));
+        return;
+    }
+    if (i_mode != 2 || i_load < 0)
+        return;
+    const ILoad *l = &r->ld[i_load];
+    int k = i_vert++;
+    if (l->match < 0 || k >= l->n)
+        return;
+    const IRec *p = &irec[icur ^ 1];
+    const int32_t *pv = p->vtx[p->ld[l->match].first + k];
+    for (int j = 0; j < 4; j++)
+        c[j] = (int32_t)floor((double)pv[j] + ((double)c[j] - pv[j]) * i_t + 0.5);
+}
+
+/* a VTX command's load (run): recorded, or found in the record */
+static void i_vtx_load(const void *src, int n) {
+    IRec *r = &irec[icur];
+    if (i_mode == 1) {
+        if (r->nl == r->lcap) {
+            r->lcap = r->lcap ? r->lcap * 2 : 1024;
+            r->ld = realloc(r->ld, (size_t)r->lcap * sizeof *r->ld);
+            if (!r->ld)
+                host_fatal("interpolation: out of memory");
+        }
+        r->ld[r->nl++] = (ILoad){ src, n, r->nv, -1, 0 };
+    } else if (i_mode == 2) {
+        /* (the pass's loads are the recording's, in order; past one that
+           isn't, nothing more is moved) */
+        if (i_load >= -1 && i_load + 1 < r->nl && r->ld[i_load + 1].src == src && r->ld[i_load + 1].n == n)
+            i_load++;
+        else
+            i_load = -2;
+        i_vert = 0;
+    }
+}
+
+/* is the pair a's vertices and b's the same vertices, moved? (and their
+   squared distance) */
+static int i_near(const int32_t (*a)[4], const int32_t (*b)[4], int n, double *d) {
+    double sum = 0;
+    for (int k = 0; k < n; k++) {
+        double dx = a[k][0] - (double)b[k][0], dy = a[k][1] - (double)b[k][1], dz = a[k][2] - (double)b[k][2];
+        double wa = a[k][3], wb = b[k][3];
+        double e = dx * dx + dy * dy + dz * dz, w = fabs(wa) > fabs(wb) ? fabs(wa) : fabs(wb);
+        if ((wa < 0) != (wb < 0) || e > w * w / 16)
+            return 0;
+        sum += e;
+    }
+    *d = sum;
+    return 1;
+}
+
+typedef struct {
+    double d;
+    int a, b;
+} IPair;
+
+static int i_pair_cmp(const void *x, const void *y) {
+    const IPair *p = x, *q = y;
+    return p->d < q->d ? -1 : p->d > q->d ? 1 : p->a != q->a ? p->a - q->a : p->b - q->b;
+}
+
+static const ILoad *i_sort_ld;
+static int i_key_cmp(const void *x, const void *y) {
+    const ILoad *p = &i_sort_ld[*(const int *)x], *q = &i_sort_ld[*(const int *)y];
+    if (p->src != q->src)
+        return (uintptr_t)p->src < (uintptr_t)q->src ? -1 : 1;
+    if (p->n != q->n)
+        return p->n - q->n;
+    return *(const int *)x - *(const int *)y;
+}
+
+/* the frame's loads paired with the frame before's (above) */
+static void i_match(IRec *c, const IRec *p) {
+    int *ci = malloc(((size_t)c->nl + 1) * sizeof *ci), *pi = malloc(((size_t)p->nl + 1) * sizeof *pi);
+    if (!ci || !pi)
+        host_fatal("interpolation: out of memory");
+    for (int i = 0; i < c->nl; i++)
+        ci[i] = i;
+    for (int i = 0; i < p->nl; i++)
+        pi[i] = i;
+    i_sort_ld = c->ld;
+    qsort(ci, (size_t)c->nl, sizeof *ci, i_key_cmp);
+    i_sort_ld = p->ld;
+    qsort(pi, (size_t)p->nl, sizeof *pi, i_key_cmp);
+    static IPair *pairs;
+    static size_t pcap;
+    static uint8_t *used;
+    static size_t ucap;
+    if (ucap < (size_t)p->nl + 1) {
+        ucap = (size_t)p->nl + 1;
+        used = realloc(used, ucap);
+    }
+    int paired = 0, refused = 0;
+    for (int i = 0; i < c->nl; i++) {
+        ILoad *l = &c->ld[i];
+        l->match = -1;
+        l->flat = 1;
+        for (int k = 0; k < l->n && l->flat; k++)
+            l->flat = c->vtx[l->first + k][3] == 0x10000;
+    }
+    int a0 = 0, b0 = 0;
+    while (a0 < c->nl && b0 < p->nl) {
+        const ILoad *la = &c->ld[ci[a0]], *lb = &p->ld[pi[b0]];
+        if (la->src != lb->src || la->n != lb->n) {
+            if ((uintptr_t)la->src < (uintptr_t)lb->src || (la->src == lb->src && la->n < lb->n))
+                a0++;
+            else
+                b0++;
+            continue;
+        }
+        int a1 = a0, b1 = b0;
+        while (a1 < c->nl && c->ld[ci[a1]].src == la->src && c->ld[ci[a1]].n == la->n)
+            a1++;
+        while (b1 < p->nl && p->ld[pi[b1]].src == lb->src && p->ld[pi[b1]].n == lb->n)
+            b1++;
+        /* (the group: every pair that is one, nearest first; a group too
+           large for that, in order) */
+        size_t na = (size_t)(a1 - a0), nb = (size_t)(b1 - b0), np = 0;
+        int big = na * nb > 262144;
+        if (!big && pcap < na * nb) {
+            pcap = na * nb;
+            pairs = realloc(pairs, pcap * sizeof *pairs);
+        }
+        for (size_t x = 0; x < na; x++)
+            for (size_t y = big ? x : 0; y < (big ? x + 1 : nb) && y < nb; y++) {
+                const ILoad *qa = &c->ld[ci[a0 + x]], *qb = &p->ld[pi[b0 + y]];
+                double d;
+                if (qa->flat || !i_near((const int32_t (*)[4])c->vtx + qa->first, (const int32_t (*)[4])p->vtx + qb->first,
+                                        qa->n, &d))
+                    continue;
+                if (big)
+                    c->ld[ci[a0 + x]].match = pi[b0 + y];
+                else
+                    pairs[np++] = (IPair){ d, ci[a0 + x], pi[b0 + y] };
+            }
+        if (!big) {
+            qsort(pairs, np, sizeof *pairs, i_pair_cmp);
+            for (size_t y = 0; y < nb; y++)
+                used[pi[b0 + y]] = 0;
+            for (size_t k = 0; k < np; k++)
+                if (c->ld[pairs[k].a].match < 0 && !used[pairs[k].b]) {
+                    c->ld[pairs[k].a].match = pairs[k].b;
+                    used[pairs[k].b] = 1;
+                }
+        }
+        for (int x = a0; x < a1; x++) {
+            if (c->ld[ci[x]].flat)
+                continue;
+            if (c->ld[ci[x]].match >= 0)
+                paired++;
+            else
+                refused++;
+        }
+        a0 = a1;
+        b0 = b1;
+    }
+    for (int i = 0; i < c->nl; i++)
+        is_flat += c->ld[i].flat;
+    is_loads += (unsigned long long)c->nl;
+    is_frames++;
+    /* (a cut: more refused than paired) */
+    c->cut = refused > paired;
+    if (c->cut) {
+        is_cuts++;
+        for (int i = 0; i < c->nl; i++)
+            c->ld[i].match = -1;
+    } else {
+        is_paired += (unsigned long long)paired;
+        is_refused += (unsigned long long)refused;
+    }
+    free(ci);
+    free(pi);
+}
+
+/* a task's start (host_gfx_task): the frame's record, its state */
+static void i_task(const void *dl) {
+    i_mode = 0;
+    gfx_hle_vtx_clip = NULL;
+    if (!gfx_interp || !fe_hle)
+        return;
+    unsigned sw = port_vi_swaps();
+    IRec *r = &irec[icur];
+    if (!r->used || r->swaps != sw) {
+        icur ^= 1;
+        r = &irec[icur];
+        r->used = r->ok = 1;
+        r->matched = r->cut = 0;
+        r->swaps = sw;
+        r->nv = r->nl = r->ntask = 0;
+    }
+    if (r->ntask == ITASKS) {
+        r->ok = 0;
+        return;
+    }
+    ITask *k = &r->task[r->ntask++];
+    k->dl = dl;
+    k->gs = gs;
+    memcpy(k->tmem, gfx_tmem, sizeof k->tmem);
+    memcpy(k->seg, seg, sizeof seg);
+    k->rdphalf1 = rdphalf1;
+    k->uc_boot = uc_boot, k->uc_text = uc_text, k->uc_data = uc_data;
+    k->uc_boot_size = uc_boot_size, k->uc_text_size = uc_text_size, k->uc_data_size = uc_data_size;
+    k->uc_stack_size = uc_stack_size;
+    r->matched = 0;
+    i_mode = 1;
+    gfx_hle_vtx_clip = i_vtx;
+}
+
+/* An in-between image at t (0: the frame shown, 1: the one the VI shows
+   next), into the twin (gfx_gl.c): 0 if there is none to make (no next
+   frame yet, either frame unrecorded, or a cut) */
+int host_gfx_between(double t) {
+#ifdef PORT_HAVE_GL
+    if (!gfx_interp || !fe_hle)
+        return 0;
+    uint8_t *fb = port_vi_pending();
+    unsigned sw = port_vi_swaps();
+    IRec *c = &irec[icur], *p = &irec[icur ^ 1];
+    if (!fb || !c->used || !c->ok || !c->ntask || c->swaps != sw || !p->used || !p->ok || p->swaps + 1 != sw)
+        return 0;
+    if (!c->matched) {
+        i_match(c, p);
+        c->matched = 1;
+    }
+    if (c->cut)
+        return 0;
+    /* (as the frame left them, put back after) */
+    static ITask end;
+    end.gs = gs;
+    memcpy(end.tmem, gfx_tmem, sizeof end.tmem);
+    memcpy(end.seg, seg, sizeof seg);
+    end.rdphalf1 = rdphalf1;
+    int dl_was = dl_on, cs_was = host_census_on, fbw_was = host_fbw_on, fs_was = full_sync;
+    FILE *xr_was = xr_cmds;
+    dl_on = host_census_on = host_fbw_on = 0;
+    xr_cmds = NULL;
+    const uint8_t *ub = uc_boot, *ut = uc_text, *ud = uc_data;
+    uint32_t ubs = uc_boot_size, uts = uc_text_size, uds = uc_data_size, uss = uc_stack_size;
+    gl_twin_begin(fb);
+    i_twin = 1;
+    i_mode = 2;
+    i_t = t;
+    i_load = -1;
+    gfx_hle_vtx_clip = i_vtx;
+    for (int i = 0; i < c->ntask; i++) {
+        const ITask *k = &c->task[i];
+        gs = k->gs;
+        memcpy(gfx_tmem, k->tmem, sizeof gfx_tmem);
+        gfx_tmem_gen++;
+        memcpy(seg, k->seg, sizeof seg);
+        rdphalf1 = k->rdphalf1;
+        uc_boot = k->uc_boot, uc_text = k->uc_text, uc_data = k->uc_data;
+        uc_boot_size = k->uc_boot_size, uc_text_size = k->uc_text_size, uc_data_size = k->uc_data_size;
+        uc_stack_size = k->uc_stack_size;
+        rdp_pos = 0;
+        uc_begin();
+        run((const Cmd *)k->dl);
+    }
+    gl_twin_end();
+    gfx_hle_vtx_clip = NULL;
+    i_mode = 0;
+    i_twin = 0;
+    gs = end.gs;
+    memcpy(gfx_tmem, end.tmem, sizeof gfx_tmem);
+    gfx_tmem_gen++;
+    memcpy(seg, end.seg, sizeof seg);
+    rdphalf1 = end.rdphalf1;
+    uc_boot = ub, uc_text = ut, uc_data = ud;
+    uc_boot_size = ubs, uc_text_size = uts, uc_data_size = uds, uc_stack_size = uss;
+    rdp_pos = 0;
+    dl_on = dl_was;
+    host_census_on = cs_was;
+    host_fbw_on = fbw_was;
+    full_sync = fs_was;
+    xr_cmds = xr_was;
+    is_passes++;
+    return 1;
+#else
+    (void)t;
+    return 0;
+#endif
+}
+
+void host_gfx_interp_report(void) {
+    if (!gfx_interp)
+        return;
+    host_log("interpolation: %llu in-between images; %llu frames paired (%llu cuts), %llu vertex loads: "
+             "%llu moved, %llu 2D, %llu too far, %llu with no candidate (or in a cut)\n",
+             is_passes, is_frames, is_cuts, is_loads, is_paired, is_flat, is_refused,
+             is_loads - is_paired - is_flat - is_refused);
+}
+
+/* PORT_INTERP_SHOT=N[,N...]:PREFIX: at retrace N (before the VI moves to
+   the next frame), PREFIX_N_0.ppm the frame shown, _1.ppm the next, and
+   _25, _50, _75 the in-between images at t = 1/4, 1/2, 3/4 (scaled, as
+   PORT_GL_HI_DUMP; for review, headless) */
+static void i_shot(void) {
+#ifdef PORT_HAVE_GL
+    static int init;
+    static const char *list, *path;
+    if (!init) {
+        init = 1;
+        const char *e = getenv("PORT_INTERP_SHOT");
+        if (e && strchr(e, ':')) {
+            list = e;
+            path = strchr(e, ':') + 1;
+        }
+    }
+    if (!list || !gfx_interp)
+        return;
+    int hit = 0;
+    for (const char *q = list; q < path;) {
+        char *end;
+        unsigned long n = strtoul(q, &end, 10);
+        if (end == q)
+            break;
+        hit |= n == host_vi_count;
+        if (*end != ',')
+            break;
+        q = end + 1;
+    }
+    if (!hit)
+        return;
+    char name[1100];
+    static const int ts[5] = { 0, 25, 50, 75, 100 };
+    for (int k = 0; k < 5; k++) {
+        snprintf(name, sizeof name, "%s_%u_%d.ppm", path, host_vi_count, ts[k]);
+        if (host_gfx_between(ts[k] / 100.0))
+            gl_twin_shot(name);
+        else
+            host_log("PORT_INTERP_SHOT: no in-between image at retrace %u\n", host_vi_count);
+    }
+#endif
+}
+
 /* ---- the task and the renderer ------------------------------------------------------------------ */
 
 /* --renderer: a front end (the microcode, or "hle-") and a back end;
@@ -1423,6 +1848,15 @@ void host_gfx_init(void) {
     if (hle_check)
         atexit(hc_report);
     be->init();
+    /* (interpolation: gl-fast scaled's, docs/PORT.md "Interpolation") */
+#ifdef PORT_HAVE_GL
+    if (gfx_interp && !(be == &gfx_gl_fast && gl_twin_ok())) {
+        host_log("interpolation: off (it is gl-fast's, scaled: --renderer gl-fast --scale 2 or more)\n");
+        gfx_interp = 0;
+    }
+#else
+    gfx_interp = 0;
+#endif
     host_census_init();
     host_fbw_init();
 }
@@ -1438,6 +1872,7 @@ void host_gfx_sync_range(const void *p, size_t n) {
 }
 
 void host_gfx_retrace(void) {
+    i_shot();
     if (be->retrace)
         be->retrace();
 }
@@ -1463,8 +1898,11 @@ int host_gfx_task(const void *dl, uint32_t size) {
     }
     xr_begin(dl);
     rdp_pos = 0;
+    i_task(dl);
     uc_begin();
     run((const Cmd *)dl);
+    i_mode = 0;
+    gfx_hle_vtx_clip = NULL;
     if (be->task_end)
         be->task_end();
     gs.noise_task++;
@@ -1500,4 +1938,5 @@ void host_gfx_reset(uint32_t clean) {
     dl_depth = 0;
     cur_cmd = NULL;
     rsp_reset();
+    irec[0].used = irec[1].used = 0;
 }

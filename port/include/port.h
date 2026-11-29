@@ -171,6 +171,11 @@ void host_threads_dump(void);
 
 /* "interrupts" the host's loop raises (port/src/ultra.c) */
 void port_irq_vi(void);
+/* (interpolation: host gfx.c) the framebuffer the VI moves to at the next
+   retrace, as a host pointer (NULL: none new); how many times it has moved
+   to a new one */
+void *port_vi_pending(void);
+unsigned port_vi_swaps(void);
 unsigned long long port_irq_timers(unsigned long long now);
 void port_irq_event(int event);
 void host_raise(int event);                 /* an event for the loop to deliver */

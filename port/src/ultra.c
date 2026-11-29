@@ -539,8 +539,18 @@ static void vi_regs(void) {
     host_vi_set_regs(r, vi_black || r[PORT_VI_CONTROL] == 0 ? NULL : fb);
 }
 
+static unsigned vi_swaps;
+
+void *port_vi_pending(void) {
+    return vi_next_fb != NULL && vi_next_fb != vi_cur_fb ? port_addr((uintptr_t)vi_next_fb) : NULL;
+}
+
+unsigned port_vi_swaps(void) { return vi_swaps; }
+
 void port_irq_vi(void) {
     host_interrupt();
+    if (vi_next_fb != NULL && vi_next_fb != vi_cur_fb)
+        vi_swaps++;
     if (vi_next_fb != NULL)
         vi_cur_fb = vi_next_fb;
     vi_regs();

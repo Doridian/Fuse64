@@ -537,6 +537,9 @@ static Img twin_c, twin_z;
    frame is being recorded): an in-between pass starts its twins from them,
    so the pass at t = 1 draws exactly what the frame drew */
 int gl_rec = -1;
+/* (the exact path's twin: gl's, and gl-fast's at 1x with the fragment
+   lists, whose images are the exact path's) */
+#define TWIN_EXACT (!gl_fast || gl_list)
 #define NSNAP 4
 typedef struct {
     uint8_t *addr;
@@ -597,7 +600,7 @@ static void clear_tex(GLuint t, int z) {
 /* the image as the frame being recorded found it, at its first use in
    the frame (img_use made it RDRAM's, what the CPU wrote included) */
 static void snap_keep(Img *m) {
-    if (gl_rec < 0 || gl_fast || !m)
+    if (gl_rec < 0 || !TWIN_EXACT || !m)
         return;
     Snap *s = snaps[gl_rec];
     int *n = &nsnaps[gl_rec];
@@ -1994,7 +1997,8 @@ static int twin_w, twin_s;
 static GLuint twin_far;                 /* (a depth texture, all far: the twin's depth at the start) */
 static const Img *twin_last_hi;
 
-int gl_twin_ok(void) { return !gl_fast || (gl_samples && gl_scale > 1 && !gl_list); }
+int gl_twin_ok(void) { return TWIN_EXACT || (gl_samples && gl_scale > 1); }
+int gl_twin_exact(void) { return TWIN_EXACT; }
 
 /* (the exact path) the twin's picture, as the VI makes the frame's
    (gfx_gl_vi_twin), its size */
@@ -2028,7 +2032,7 @@ void gl_twin_begin(uint8_t *fb, int rec) {
     flush();
     attach(NULL, NULL);
     raw_valid = 0;
-    if (!gl_fast) {
+    if (TWIN_EXACT) {
         twin_begin_exact(fb, rec);
         return;
     }
@@ -2061,6 +2065,12 @@ void gl_twin_begin(uint8_t *fb, int rec) {
     else
         glf_ms_upload(scratch_c, twin_c.ms, twin_c.ms_id, twin_c.ms_cnt, 0);
     glf_ms_upload(twin_far, twin_z.ms, 0, 0, 1);
+    /* (widescreen: its sides black, as the frame's were made at its start,
+       target; what the frame drew there over them, a full-screen
+       picture's translucent bars, is drawn again over black, not over the
+       frame's own) */
+    if (gl_off)
+        glf_ms_black_sides(twin_c.ms, twin_c.ms_id, twin_c.ms_cnt);
     twin_last_hi = last_hi;
     twin_fb = fb;
     gl_twin = 1;
@@ -2089,7 +2099,7 @@ void gl_twin_task(void) {
 static void present_hi(GLuint hi, int dw, int dh);
 static void present_pic(GLuint pic_fbo, int pw, int ph, int dw, int dh);
 void gl_twin_present(int dw, int dh) {
-    if (gl_fast)
+    if (!TWIN_EXACT)
         present_hi(twin_c.hi, dw, dh);
     else
         present_pic(vi_twin_fbo, vi_twin_w, vi_twin_h, dw, dh);
@@ -2100,7 +2110,7 @@ void gl_twin_present(int dw, int dh) {
 static void write_hi(GLuint hi, const char *name);
 static void write_tex(GLuint tex, int w, int h, const char *name);
 void gl_twin_shot(const char *name) {
-    if (gl_fast)
+    if (!TWIN_EXACT)
         write_hi(twin_c.hi, name);
     else
         write_tex(vi_twin_tex, vi_twin_w, vi_twin_h, name);

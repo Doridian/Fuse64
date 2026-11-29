@@ -64,8 +64,10 @@ static int full_sync;
    an in-between pass is drawing; a VTX's load */
 static int i_mode, i_twin;
 static void i_vtx_load(const void *src, int n);
-static void i_in_keep(uint32_t w0, const uint8_t *in, uint32_t n);
-static uint32_t i_in_load(uint32_t w0, uint8_t *in);
+static void i_in_keep(uint32_t w0, uintptr_t w1, const uint8_t *in, uint32_t n);
+static uint32_t i_in_load(uint32_t w0, uintptr_t w1, uint8_t *in);
+static void i_tex_begin(uint32_t w0, uint32_t w1);
+static void i_tex_end(void);
 static const GfxBackend *be = &gfx_soft;
 
 typedef struct {
@@ -757,7 +759,11 @@ static void rdp_op(uint32_t w0, uintptr_t w1) {
                 cs_load("tile",
                         (size_t)gs.timg_w * (((w1l & 0xFFF) >> 2) + 1) * (gs.timg_siz ? cs_bytes(gs.timg_siz) : 1));
         }
+        if (i_mode)
+            i_tex_begin(w0, w1l);
         gfx_rdp_set(w0, w1l, NULL);
+        if (i_mode)
+            i_tex_end();
         if (dl_on)
             fprintf(dl_out, "%*s  tmem %08X\n", dl_depth * 2, "", dl_crc(gfx_tmem, sizeof gfx_tmem));
         break;
@@ -1266,12 +1272,12 @@ static void run(const Cmd *dl) {
             if (op == 0x04 && i_mode)
                 i_vtx_load(addr(w1), (w0 >> 10) & 0x3F);
             uint32_t n;
-            if (i_mode == 2 && (n = i_in_load(w0, in)) != ~0u)
+            if (i_mode == 2 && (n = i_in_load(w0, w1, in)) != ~0u)
                 ;
             else {
                 n = uc_load(w0, w1, in);
                 if (i_mode == 1)
-                    i_in_keep(w0, in, n);
+                    i_in_keep(w0, w1, in, n);
             }
             fe_cmd(w0, w1l, in, n);
             break;
@@ -1369,8 +1375,9 @@ static void run(const Cmd *dl) {
 
 /* ---- interpolation: in-between images (docs/PORT.md, "Interpolation") ------------------------- */
 
-/* --interpolation (gl-fast scaled and the exact gl, the HLE front end): the game draws its
-   frames as ever; the renderer shows more, between the retraces, for a
+/* --interpolation (gl-fast scaled or with the fragment lists, and the exact gl: the HLE
+   front end): the game draws its frames as ever; the renderer shows more,
+   between the retraces, for a
    display faster than the game (main.c's display clock, video.c), each an
    in-between pass of the frame about to be shown, its vertices moved back
    toward where the frame being shown had them.
@@ -1378,8 +1385,10 @@ static void run(const Cmd *dl) {
    - Recording.  Each frame's tasks (the display list, the RDP's state,
      TMEM and the segments as each began) and every VTX's vertices, their
      clip coordinates as the front end made them (gfx_hle_vtx_clip), in
-     order, with where they were loaded from.  A frame is the tasks drawn
-     since the VI last moved to a new framebuffer (port_vi_swaps).
+     order, with where they were loaded from, and the bytes every matrix,
+     movemem and VTX command and every TMEM load (from the texture image)
+     read.  A frame is the tasks drawn since the VI last moved to a new
+     framebuffer (port_vi_swaps).
    - Pairing.  A load of this frame is paired with a load of the frame
      before from the same address and of as many vertices, the nearest
      (the sum of its vertices' squared distances in clip space), each used
@@ -1397,8 +1406,10 @@ static void run(const Cmd *dl) {
      prev + (this - prev) * t in clip space before the front end makes the
      rest of it (the clip flags, the screen position, 1/w, fog), so
      clipping, culling, CULLDL and the triangles' setup are the moved
-     vertices'.  It draws into the twin (gfx_gl.c), not the frame's color
-     image, and nothing else: no RDRAM read or written, no read-back, the
+     vertices'.  Its loads read the recorded bytes (ISeq), not RDRAM, which
+     the game may have changed for its next frame by then.  It draws into
+     the twin (gfx_gl.c), not the frame's color image, and nothing else:
+     no RDRAM written, no read-back, the
      RDP's state, TMEM and the segments put back as the frame left them.
      Texture rectangles (the HUD, text, menus) and every other primitive
      are drawn where the frame has them.  On the exact path the twins (a
@@ -1414,6 +1425,20 @@ typedef struct {
     int match;                  /* the load of the frame before paired with it (-1: none) */
     int flat;                   /* all w 1 (the 2D): never moved */
 } ILoad;
+
+typedef struct {
+    uint32_t w0, n;             /* a matrix's, movemem's or VTX's command and size */
+    uintptr_t w1;               /* (its address) */
+    size_t off;                 /* its bytes in IRec's in */
+} IInLoad;
+
+typedef struct {
+    uint32_t w0, w1;            /* the load (LOADBLOCK, LOADTILE, LOADTLUT) */
+    const uint8_t *timg;        /* the texture image it read (SETTIMG's) */
+    uint32_t form;              /* (its size and width) */
+    uint32_t n;                 /* the bytes it read, IRec's tx from off */
+    size_t off;
+} ITexLoad;
 
 #define ITASKS 4
 typedef struct {
@@ -1441,17 +1466,70 @@ typedef struct {
        fading walls' alpha) */
     uint8_t *in;
     size_t nin, incap;
-    uint32_t *inw;              /* (each load's command word and size) */
+    IInLoad *inw;
     int ninw, inwcap;
+    /* (and what each TMEM load read from the texture image, likewise: a
+       texture the game rewrites for its next frame, an image it drew) */
+    uint8_t *tx;
+    size_t ntx, txcap;
+    ITexLoad *txl;
+    int ntxl, txlcap;
 } IRec;
 
 static IRec irec[2];
 static int i_shooting;          /* (PORT_INTERP_SHOT's passes, at a retrace) */
 static int icur;                /* irec[icur]: the frame drawn last; the other, the one before */
 static double i_t;
-static int i_load, i_vert;      /* (the pass: the load it is in, -1 none; its vertex) */
-static int i_in;                /* (the pass: the next recorded load, -1 past one that differed) */
-static size_t i_in_off;
+static int i_load, i_vert;      /* (the pass: the load it is in, -1 none, -2 to be found; its vertex) */
+static const void *i_ld_src;    /* (the pass: the VTX command's, its load to be found) */
+static int i_ld_n;
+static size_t i_tx_off, i_tx_left;
+
+/* The pass's loads found in the recording: its loads of the same command
+   from the same place, in order, a few on from the last found at most
+   (each found once; the first not yet found where the search begins).
+   The pass's moved vertices may take another branch at a CULLDL or a
+   BRANCH_Z than the frame did, and so skip loads the frame made or make
+   ones it didn't: those find nothing and read RDRAM, as before the
+   recording, and the loads after them are found again. */
+typedef struct {
+    uint8_t *used;
+    int cap, n, first, last;
+} ISeq;
+static ISeq iq_in, iq_ld, iq_tx;
+#define ISEQ_LOOK 256
+
+static void iseq_start(ISeq *q, int n) {
+    if (q->cap < n) {
+        q->cap = n * 2;
+        q->used = realloc(q->used, (size_t)q->cap);
+        if (!q->used)
+            host_fatal("interpolation: out of memory");
+    }
+    if (n)
+        memset(q->used, 0, (size_t)n);
+    q->n = n;
+    q->first = 0;
+    q->last = -1;
+}
+
+static int iseq_end(const ISeq *q) {
+    int e = q->last + 1 + ISEQ_LOOK;
+    return e < q->n ? e : q->n;
+}
+
+static void iseq_take(ISeq *q, int j) {
+    q->used[j] = 1;
+    q->last = j;
+    while (q->first < q->n && q->used[q->first])
+        q->first++;
+    if (q->first < q->last - ISEQ_LOOK)
+        q->first = q->last - ISEQ_LOOK;
+}
+
+static unsigned long long is_vtx_missed, is_in_missed;
+static unsigned long long is_tex_loads, is_tex_bytes, is_tex_played, is_tex_missed;
+static size_t is_tex_max;
 static unsigned long long is_passes, is_loads, is_paired, is_flat, is_refused, is_cuts, is_frames;
 
 static void i_vtx(int32_t *c) {
@@ -1466,11 +1544,30 @@ static void i_vtx(int32_t *c) {
         memcpy(r->vtx[r->nv++], c, 4 * sizeof(int32_t));
         return;
     }
-    if (i_mode != 2 || i_load < 0)
+    if (i_mode != 2)
+        return;
+    int k = i_vert++;
+    if (i_load == -2) {
+        /* (the VTX command's load: the recording's whose first vertex the
+           frame made as the pass makes it, its matrices and vertices the
+           same, so that a list drawn many times, the stage's blocks, finds
+           the same block's) */
+        i_load = -1;
+        for (int j = iq_ld.first, e = iseq_end(&iq_ld); j < e; j++) {
+            const ILoad *q = &r->ld[j];
+            if (!iq_ld.used[j] && q->src == i_ld_src && q->n == i_ld_n &&
+                !memcmp(r->vtx[q->first], c, 4 * sizeof(int32_t))) {
+                iseq_take(&iq_ld, j);
+                i_load = j;
+                break;
+            }
+        }
+        is_vtx_missed += i_load < 0;
+    }
+    if (i_load < 0)
         return;
     const ILoad *l = &r->ld[i_load];
-    int k = i_vert++;
-    if (l->match < 0 || k >= l->n)
+    if (l->match < 0 || k >= l->n || memcmp(r->vtx[l->first + k], c, 4 * sizeof(int32_t)))
         return;
     const IRec *p = &irec[icur ^ 1];
     const int32_t *pv = p->vtx[p->ld[l->match].first + k];
@@ -1479,37 +1576,96 @@ static void i_vtx(int32_t *c) {
 }
 
 /* a load's bytes (run: a matrix, a movemem, a VTX) kept in the record */
-static void i_in_keep(uint32_t w0, const uint8_t *in, uint32_t n) {
+static void i_in_keep(uint32_t w0, uintptr_t w1, const uint8_t *in, uint32_t n) {
     IRec *r = &irec[icur];
     if (r->nin + n > r->incap) {
         r->incap = (r->nin + n) * 2 + 65536;
         r->in = realloc(r->in, r->incap);
     }
-    if (r->ninw + 2 > r->inwcap) {
+    if (r->ninw == r->inwcap) {
         r->inwcap = r->inwcap ? r->inwcap * 2 : 4096;
         r->inw = realloc(r->inw, (size_t)r->inwcap * sizeof *r->inw);
     }
     if (!r->in || !r->inw)
         host_fatal("interpolation: out of memory");
     memcpy(r->in + r->nin, in, n);
+    r->inw[r->ninw++] = (IInLoad){ w0, n, w1, r->nin };
     r->nin += n;
-    r->inw[r->ninw++] = w0;
-    r->inw[r->ninw++] = n;
 }
 
-/* the pass's load: the recording's bytes (~0u if it has none for it: a
-   command not the recording's, and every load after it, read RDRAM) */
-static uint32_t i_in_load(uint32_t w0, uint8_t *in) {
+/* the pass's load: the recording's bytes (ISeq, above; ~0u if it has none
+   for it, which reads RDRAM) */
+static uint32_t i_in_load(uint32_t w0, uintptr_t w1, uint8_t *in) {
     const IRec *r = &irec[icur];
-    if (i_in < 0 || i_in + 2 > r->ninw || r->inw[i_in] != w0) {
-        i_in = -1;
-        return ~0u;
+    for (int j = iq_in.first, e = iseq_end(&iq_in); j < e; j++) {
+        const IInLoad *l = &r->inw[j];
+        if (!iq_in.used[j] && l->w0 == w0 && l->w1 == w1) {
+            iseq_take(&iq_in, j);
+            memcpy(in, r->in + l->off, l->n);
+            return l->n;
+        }
     }
-    uint32_t n = r->inw[i_in + 1];
-    memcpy(in, r->in + i_in_off, n);
-    i_in += 2;
-    i_in_off += n;
-    return n;
+    is_in_missed++;
+    return ~0u;
+}
+
+/* a TMEM load's run of bytes from the texture image (gfx_tex_bytes): kept
+   in the record, or, in the pass, the record's */
+static const uint8_t *i_tex_keep(const uint8_t *src, size_t n) {
+    IRec *r = &irec[icur];
+    if (r->ntx + n > r->txcap) {
+        r->txcap = (r->ntx + n) * 2 + 65536;
+        r->tx = realloc(r->tx, r->txcap);
+        if (!r->tx)
+            host_fatal("interpolation: out of memory");
+    }
+    memcpy(r->tx + r->ntx, src, n);
+    r->ntx += n;
+    r->txl[r->ntxl - 1].n += (uint32_t)n;
+    return src;
+}
+
+static const uint8_t *i_tex_play(const uint8_t *src, size_t n) {
+    if (n > i_tx_left)
+        return src;
+    const uint8_t *p = irec[icur].tx + i_tx_off;
+    i_tx_off += n;
+    i_tx_left -= n;
+    return p;
+}
+
+/* a TMEM load about to be done (rdp_op): recorded, or in the pass the
+   recording's (ISeq, above; one it hasn't reads RDRAM) */
+static void i_tex_begin(uint32_t w0, uint32_t w1) {
+    IRec *r = &irec[icur];
+    uint32_t form = (uint32_t)gs.timg_siz << 16 | (uint32_t)gs.timg_w;
+    if (i_mode == 1) {
+        if (r->ntxl == r->txlcap) {
+            r->txlcap = r->txlcap ? r->txlcap * 2 : 1024;
+            r->txl = realloc(r->txl, (size_t)r->txlcap * sizeof *r->txl);
+            if (!r->txl)
+                host_fatal("interpolation: out of memory");
+        }
+        r->txl[r->ntxl++] = (ITexLoad){ w0, w1, gs.timg, form, 0, r->ntx };
+        gfx_tex_bytes = i_tex_keep;
+        return;
+    }
+    for (int j = iq_tx.first, e = iseq_end(&iq_tx); j < e; j++) {
+        const ITexLoad *l = &r->txl[j];
+        if (!iq_tx.used[j] && l->w0 == w0 && l->w1 == w1 && l->timg == gs.timg && l->form == form) {
+            iseq_take(&iq_tx, j);
+            i_tx_off = l->off;
+            i_tx_left = l->n;
+            gfx_tex_bytes = i_tex_play;
+            is_tex_played++;
+            return;
+        }
+    }
+    is_tex_missed++;
+}
+
+static void i_tex_end(void) {
+    gfx_tex_bytes = NULL;
 }
 
 /* a VTX command's load (run): recorded, or found in the record */
@@ -1524,12 +1680,11 @@ static void i_vtx_load(const void *src, int n) {
         }
         r->ld[r->nl++] = (ILoad){ src, n, r->nv, -1, 0 };
     } else if (i_mode == 2) {
-        /* (the pass's loads are the recording's, in order; past one that
-           isn't, nothing more is moved) */
-        if (i_load >= -1 && i_load + 1 < r->nl && r->ld[i_load + 1].src == src && r->ld[i_load + 1].n == n)
-            i_load++;
-        else
-            i_load = -2;
+        /* (found in the recording at its first vertex, i_vtx: one it
+           hasn't, a list the frame culled, isn't moved) */
+        i_load = -2;
+        i_ld_src = src;
+        i_ld_n = n;
         i_vert = 0;
     }
 }
@@ -1693,6 +1848,8 @@ static void i_task(const void *dl) {
         r->nv = r->nl = r->ntask = 0;
         r->nin = 0;
         r->ninw = 0;
+        r->ntx = 0;
+        r->ntxl = 0;
 #ifdef PORT_HAVE_GL
         gl_twin_rec_start(icur);
 #endif
@@ -1733,6 +1890,10 @@ int host_gfx_between(double t) {
     if (!c->matched) {
         i_match(c, p);
         c->matched = 1;
+        is_tex_loads += (unsigned long long)c->ntxl;
+        is_tex_bytes += c->ntx;
+        if (c->ntx > is_tex_max)
+            is_tex_max = c->ntx;
     }
     if (c->cut)
         return 0;
@@ -1753,8 +1914,9 @@ int host_gfx_between(double t) {
     i_mode = 2;
     i_t = t;
     i_load = -1;
-    i_in = 0;
-    i_in_off = 0;
+    iseq_start(&iq_in, c->ninw);
+    iseq_start(&iq_ld, c->nl);
+    iseq_start(&iq_tx, c->ntxl);
     gfx_hle_vtx_clip = i_vtx;
     for (int i = 0; i < c->ntask; i++) {
         const ITask *k = &c->task[i];
@@ -1792,7 +1954,7 @@ int host_gfx_between(double t) {
        dither's noise of the retrace that will show the frame: the next
        one in PORT_INTERP_SHOT, before the VI moves to it; the one after,
        between the retraces) */
-    if (be == &gfx_gl && !host_vi_twin(host_vi_count + (i_shooting ? 1 : 2)))
+    if (gl_twin_exact() && !host_vi_twin(host_vi_count + (i_shooting ? 1 : 2)))
         return 0;
     is_passes++;
     return 1;
@@ -1809,6 +1971,13 @@ void host_gfx_interp_report(void) {
              "%llu moved, %llu 2D, %llu too far, %llu with no candidate (or in a cut)\n",
              is_passes, is_frames, is_cuts, is_loads, is_paired, is_flat, is_refused,
              is_loads - is_paired - is_flat - is_refused);
+    host_log("interpolation: in the passes, %llu VTX commands not the recording's (not moved), %llu matrix, movemem "
+             "and VTX loads from RDRAM (not the recording's)\n", is_vtx_missed, is_in_missed);
+    if (is_frames)
+        host_log("interpolation: TMEM loads kept: %llu (%.1f a frame), %.1f KiB a frame (at most %.1f; with the "
+                 "buffers, %.1f KiB); in the passes %llu from the record, %llu from RDRAM\n",
+                 is_tex_loads, (double)is_tex_loads / is_frames, is_tex_bytes / 1024.0 / is_frames,
+                 is_tex_max / 1024.0, (irec[0].txcap + irec[1].txcap) / 1024.0, is_tex_played, is_tex_missed);
 }
 
 /* PORT_INTERP_SHOT=N[,N...]:PREFIX: at retrace N (before the VI moves to
@@ -1929,10 +2098,10 @@ void host_gfx_init(void) {
     if (hle_check)
         atexit(hc_report);
     be->init();
-    /* (interpolation: gl-fast scaled's, docs/PORT.md "Interpolation") */
+    /* (interpolation: gl's and gl-fast's, scaled or with the fragment lists; docs/PORT.md "Interpolation") */
 #ifdef PORT_HAVE_GL
     if (gfx_interp && !((be == &gfx_gl_fast || be == &gfx_gl) && gl_twin_ok())) {
-        host_log("interpolation: off (it is gl's and gl-fast's scaled: --renderer gl, or gl-fast --scale 2 or more)\n");
+        host_log("interpolation: off (it is gl's and gl-fast's, scaled or with the fragment lists)\n");
         gfx_interp = 0;
     }
 #else

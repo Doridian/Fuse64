@@ -377,7 +377,7 @@ void func_ovl17_09_800448A0(UnkStructA *obj) {
             }
         }
         obj->unk40->unk14 = -700.0f;
-        obj->unk5C = -700.0f;
+        obj->unk58.y = -700.0f;
     }
 }
 

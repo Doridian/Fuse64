@@ -812,9 +812,9 @@ static void func_80285A94(UnkStruct_80288040 *a_, Vec3f *p, s32 mk) {
         m->unk40->unk14 = p->y - grid.f[1];
         m->unk40->unk18 = p->z - grid.f[2];
         o = m->unk40;
-        m->unk58 = o->unk10;
-        m->unk5C = o->unk14;
-        m->unk60 = o->unk18;
+        m->unk58.x = o->unk10;
+        m->unk58.y = o->unk14;
+        m->unk58.z = o->unk18;
         m->unk34 = a->unk70 * 10.0f;
         m->unk38 = a->unk74 * 10.0f;
         a->unk0 = m;
@@ -1525,9 +1525,9 @@ static void func_80283FCC(UnkStruct_80288040 *arg0) {
     p = func_8022F550(arg0->unk0, 0x11);
     PORT_ONLY(if (port_e884_calls != e884) { *port_range1(arg0) = 0x48; }) /* (f24, 50.0f: sRange1) */
     if ((p != NULL) && (p->unk68 <= p->unk6C)) {
-        arg0->unk0->unk40->unk10 = arg0->unk0->unk58;
-        arg0->unk0->unk40->unk14 = arg0->unk0->unk5C;
-        arg0->unk0->unk40->unk18 = arg0->unk0->unk60;
+        arg0->unk0->unk40->unk10 = arg0->unk0->unk58.x;
+        arg0->unk0->unk40->unk14 = arg0->unk0->unk58.y;
+        arg0->unk0->unk40->unk18 = arg0->unk0->unk58.z;
         if (((u8) (arg0->unk7A & 0xF0)) == 0 && ((arg0->unk0->unk68 != 0.0f) || (arg0->unk0->unk6C != 0.0f))) {
             if (((u8) (arg0->unk7A & 0xF)) == 2) {
                 if (arg0->unk48 != 0) {

@@ -856,11 +856,11 @@ void func_ovl14_01_8004A914(void) {
     D_ovl14_01_8004D5E8->unk38 = 900.0f;
     D_ovl14_01_8004D5E8->unkC = 0x2002;
     D_ovl14_01_8004D5E8->unk40->unk10 = D_ovl14_01_8004D690.x;
-    D_ovl14_01_8004D5E8->unk58 = D_ovl14_01_8004D5E8->unk40->unk10;
+    D_ovl14_01_8004D5E8->unk58.x = D_ovl14_01_8004D5E8->unk40->unk10;
     D_ovl14_01_8004D5E8->unk40->unk14 = D_ovl14_01_8004D690.y;
-    D_ovl14_01_8004D5E8->unk5C = D_ovl14_01_8004D5E8->unk40->unk14;
+    D_ovl14_01_8004D5E8->unk58.y = D_ovl14_01_8004D5E8->unk40->unk14;
     D_ovl14_01_8004D5E8->unk40->unk18 = D_ovl14_01_8004D690.z;
-    D_ovl14_01_8004D5E8->unk60 = D_ovl14_01_8004D5E8->unk40->unk18;
+    D_ovl14_01_8004D5E8->unk58.z = D_ovl14_01_8004D5E8->unk40->unk18;
     D_ovl14_01_8004D5DC = func_ovl14_01_8004C8F0(0x1CA, 0x01400000, D_ovl14_01_8004D5E8);
     D_ovl14_01_8004D5E0 = func_ovl14_01_8004C8F0(-1, 0x400000, D_ovl14_01_8004D5E8);
     D_ovl14_01_8004D5E0->unk50 = 800.0f;
@@ -3121,7 +3121,7 @@ void func_ovl14_01_80043F10(void) {
     D_ovl14_01_8004D540 += 1;
     temp_s0 = func_ovl14_01_8004CA10();
     temp_s1 = func_ovl14_01_8004C8C0(0x1CC, 0x11280000, 0xD0, D_ovl14_01_8004D5E8);
-    func_ovl14_01_8004C828((Vec3f *) &D_ovl14_01_8004D5E8->unk58, &D_ovl14_01_8004D690, &sp70);
+    func_ovl14_01_8004C828(&D_ovl14_01_8004D5E8->unk58, &D_ovl14_01_8004D690, &sp70);
     var_fs0 = 0.0f;
     var_fs1 = 500.0f;
     var_fs2 = 0.1f;
@@ -3188,13 +3188,13 @@ void func_ovl14_01_80043B20(void) {
     for (;;) {
         n++;
         if (D_ovl14_01_8004D540 < 12) {
-            if ((D_ovl14_01_8004D5E8->unk40->unk10 != D_ovl14_01_8004D5E8->unk58 || D_ovl14_01_8004D5E8->unk40->unk18 != D_ovl14_01_8004D5E8->unk60) && func_ovl14_01_8004BEC0() < D_ovl14_01_8004D690.y + 1100.0f) {
+            if ((D_ovl14_01_8004D5E8->unk40->unk10 != D_ovl14_01_8004D5E8->unk58.x || D_ovl14_01_8004D5E8->unk40->unk18 != D_ovl14_01_8004D5E8->unk58.z) && func_ovl14_01_8004BEC0() < D_ovl14_01_8004D690.y + 1100.0f) {
                 if (n >= 7) {
                     func_ovl14_01_8004C9E8(func_ovl14_01_80043F10, (void *) arg, 0, 0, 0x150);
                     arg ^= 1;
                     n = 0;
                 }
-            } else if (D_ovl14_01_8004D5E8->unk40->unk14 != D_ovl14_01_8004D5E8->unk5C && n >= 5) {
+            } else if (D_ovl14_01_8004D5E8->unk40->unk14 != D_ovl14_01_8004D5E8->unk58.y && n >= 5) {
                 func_ovl14_01_8004C9E8(func_ovl14_01_80043D98, NULL, 0, 0, 0x150);
                 n = 0;
             }

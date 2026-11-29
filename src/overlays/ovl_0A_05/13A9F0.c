@@ -1218,13 +1218,13 @@ void func_ovl0A_05_80044984(void) {
 
     b = 0.0f;
     a = 0.0f;
-    while (D_ovl0A_05_80049964->unk40->unk10 != D_ovl0A_05_80049964->unk58
-           || D_ovl0A_05_80049964->unk40->unk14 != D_ovl0A_05_80049964->unk5C) {
-        d = D_ovl0A_05_80049964->unk40->unk10 - D_ovl0A_05_80049964->unk58;
+    while (D_ovl0A_05_80049964->unk40->unk10 != D_ovl0A_05_80049964->unk58.x
+           || D_ovl0A_05_80049964->unk40->unk14 != D_ovl0A_05_80049964->unk58.y) {
+        d = D_ovl0A_05_80049964->unk40->unk10 - D_ovl0A_05_80049964->unk58.x;
         if (a < d) {
             a = d;
         }
-        d = D_ovl0A_05_80049964->unk40->unk14 - D_ovl0A_05_80049964->unk5C;
+        d = D_ovl0A_05_80049964->unk40->unk14 - D_ovl0A_05_80049964->unk58.y;
         if (d < b) {
             b = d;
         }
@@ -1232,8 +1232,8 @@ void func_ovl0A_05_80044984(void) {
         D_ovl0A_05_80049928->unk1C = b * 0.05f;
         func_ovl0A_05_80048E10();
     }
-    while (D_ovl0A_05_80049964->unk40->unk10 == D_ovl0A_05_80049964->unk58
-           && D_ovl0A_05_80049964->unk40->unk14 == D_ovl0A_05_80049964->unk5C) {
+    while (D_ovl0A_05_80049964->unk40->unk10 == D_ovl0A_05_80049964->unk58.x
+           && D_ovl0A_05_80049964->unk40->unk14 == D_ovl0A_05_80049964->unk58.y) {
         func_ovl0A_05_80048E10();
     }
     a = D_ovl0A_05_80049928->unk18;

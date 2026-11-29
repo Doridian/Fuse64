@@ -1834,7 +1834,7 @@ loop_148:
                             }
                             var_s5 = func_8022F4AC(var_fp->unk18, 0x10, D_800AEDF0[var_fp->unkC].unk4C);
                             if (var_s5 != 0) {
-                                func_80232BA0(&var_fp->unk18->unk58, var_fp->unk18);
+                                func_80232BA0(&var_fp->unk18->unk58.x, var_fp->unk18);
                                 break;
                             }
                             func_80239094();
@@ -2844,7 +2844,7 @@ loop_658:
                                 func_80230914(var_fp->unk18);
                                 func_802909FC(var_fp->unk18, func_8025D504);
                                 if ((var_s5 = func_8022F550(var_fp->unk18, 0x10)) != 0) {
-                                    func_80232BA0(&var_fp->unk18->unk58, var_fp->unk18);
+                                    func_80232BA0(&var_fp->unk18->unk58.x, var_fp->unk18);
                                 } else {
                                     if (!(var_s2 & 3)) {
                                         func_80238A10(func_8025CC5C, var_fp, 0, 0, 0x130);
@@ -4709,7 +4709,7 @@ static s32 func_8025156C(UnkStructA *arg0) {
     UnkStructA_40 *temp_v0;
 
     temp_v0 = arg0->unk40;
-    if ((temp_v0->unk10 == arg0->unk58) && (temp_v0->unk14 == arg0->unk5C) && (temp_v0->unk18 == arg0->unk60)) {
+    if ((temp_v0->unk10 == arg0->unk58.x) && (temp_v0->unk14 == arg0->unk58.y) && (temp_v0->unk18 == arg0->unk58.z)) {
         return 0;
     }
     return 1;

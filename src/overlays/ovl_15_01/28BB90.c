@@ -828,10 +828,10 @@ void func_ovl15_01_8004B5FC(void) {
 
 void func_ovl15_01_8004B5AC(UnkStructA *arg0) {
     UnkStructA_40 *v = arg0->unk40;
-    f32 dx = v->unk10 - arg0->unk58;
-    f32 dz = v->unk18 - arg0->unk60;
-    v->unk10 = arg0->unk58 + dx * D_ovl15_01_8004E0C4;
-    arg0->unk40->unk18 = arg0->unk60 + dz * D_ovl15_01_8004E0C4;
+    f32 dx = v->unk10 - arg0->unk58.x;
+    f32 dz = v->unk18 - arg0->unk58.z;
+    v->unk10 = arg0->unk58.x + dx * D_ovl15_01_8004E0C4;
+    arg0->unk40->unk18 = arg0->unk58.z + dz * D_ovl15_01_8004E0C4;
 }
 
 void func_ovl15_01_8004B31C(UnkStructA *arg0) {
@@ -1432,7 +1432,7 @@ void func_ovl15_01_80049714(void) {
     max = func_ovl15_01_8004D6E0() * 15.0 + 15.0;
     t = func_ovl15_01_8004D6E0() * 6.0 + 6.0;
     func_ovl15_01_8004D4A8(obj, &pos.x);
-    func_ovl15_01_8004D4A8(obj, &obj->unk58);
+    func_ovl15_01_8004D4A8(obj, &obj->unk58.x);
     a = obj->unk40->unk20;
     if (a >= 360.0f) {
         r = a - 360.0f;
@@ -1893,7 +1893,7 @@ void func_ovl15_01_80047D8C(void) {
         func_ovl15_01_8004D3B0(D_ovl15_01_8004E010);
         func_ovl15_01_8004D3F0(obj);
         D_ovl15_01_8004DFCC = 0.5f;
-        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58, &D_ovl15_01_8004E050.x);
+        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58.x, &D_ovl15_01_8004E050.x);
         n = 0;
         while (y < D_ovl15_01_8004E010->unk40->unk14) {
             func_ovl15_01_8004D458(D_ovl15_01_8004E010);
@@ -1902,7 +1902,7 @@ void func_ovl15_01_80047D8C(void) {
         func_ovl15_01_8004D4B0(&D_ovl15_01_8004E050, D_ovl15_01_8004E010);
         n -= 2;
         D_ovl15_01_8004E010->unk6C = 0.0f;
-        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58, &D_ovl15_01_8004E050.x);
+        D_ovl15_01_8004E010->unk6C = func_ovl15_01_8004D380(&D_ovl15_01_8004E010->unk58.x, &D_ovl15_01_8004E050.x);
         flag = 0;
         if (D_ovl15_01_8004E008 != 0 && D_ovl15_01_8004E00C != 0) {
             flag = 1;
@@ -3409,7 +3409,7 @@ void func_ovl15_01_800431B0(Vec3f *arg0, Vec3f *arg1, f32 *arg2, f32 *arg3) {
 void func_ovl15_01_80043104(UnkStructA *obj, Vec3f *to) {
     Vec3f ang;
 
-    func_ovl15_01_8004D368((Vec3f *) &obj->unk58, to, &ang);
+    func_ovl15_01_8004D368(&obj->unk58, to, &ang);
     ang.y = ((ang.y - 90.0f) >= 360.0f ? (ang.y - 90.0f) - 360.0f
               : (ang.y - 90.0f) < 0.0f ? (ang.y - 90.0f) + 360.0f : (ang.y - 90.0f)) * -1.0f;
     obj->unk40->unk20 = ang.x;

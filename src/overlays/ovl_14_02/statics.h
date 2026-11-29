@@ -28,8 +28,8 @@ void func_ovl14_02_8004D640(UnkStructA *obj) {
 
     func_ovl14_02_8004D630();
     func_ovl14_02_8004D628();
-    dx = obj->unk40->unk10 - obj->unk58;
-    dz = obj->unk40->unk18 - obj->unk60;
+    dx = obj->unk40->unk10 - obj->unk58.x;
+    dz = obj->unk40->unk18 - obj->unk58.z;
     if (obj->unk8 & 1) {
         D_ovl14_02_8004FF0C = 1;
         D_ovl14_02_8004FF10 = obj;
@@ -46,7 +46,7 @@ void func_ovl14_02_8004D640(UnkStructA *obj) {
         pos.z = obj->unk40->unk18;
         func_ovl14_02_8004D638(obj->unk64 >> 16, obj->unk64 & 0xFFFF, &vel);
         if ((s32) dx != (s32) vel.x) {
-            obj->unk40->unk10 = obj->unk58;
+            obj->unk40->unk10 = obj->unk58.x;
             if ((s32) dx < (s32) vel.x) {
                 vel.x -= (dz != 0.0f ? 0.707f : 1.0f) * (dx != 0.0f ? D_ovl14_02_8004FF04 : D_ovl14_02_8004FF00);
                 if (vel.x < dx) {
@@ -63,7 +63,7 @@ void func_ovl14_02_8004D640(UnkStructA *obj) {
             obj->unk40->unk10 += vel.x;
         }
         if ((s32) dz != (s32) vel.z) {
-            obj->unk40->unk18 = obj->unk60;
+            obj->unk40->unk18 = obj->unk58.z;
             if ((s32) dz < (s32) vel.z) {
                 vel.z -= (dx != 0.0f ? 0.707f : 1.0f) * (dz != 0.0f ? D_ovl14_02_8004FF04 : D_ovl14_02_8004FF00);
                 if (vel.z < dz) {

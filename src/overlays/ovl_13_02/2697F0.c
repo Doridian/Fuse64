@@ -2075,7 +2075,7 @@ void func_ovl13_02_80046E10(s32 arg0) {
                 }
                 break;
             }
-            D_ovl13_02_8004DE50[6]->unk5C = 0.0f;
+            D_ovl13_02_8004DE50[6]->unk58.y = 0.0f;
             for (j = 0; j < 20; j++) {
                 if (((o = D_ovl13_02_8004DE50[6]->unk40)->unk14 <= (D_ovl13_02_8004DD10.y + 50.0f)) && ((func_ovl13_02_8004C268((s32) (o->unk10 * 0.01f), 1, (s32) (o->unk18 * 0.01f)) & 0xF) == 1)) {
                     func_ovl13_02_8004CB20(10.0f, 10.0f, 10.0f);
@@ -2083,7 +2083,7 @@ void func_ovl13_02_80046E10(s32 arg0) {
                     func_ovl13_02_80043098(0xDF, D_ovl13_02_8004DE50[6]);
                     break;
                 }
-                D_ovl13_02_8004DE50[6]->unk5C = D_ovl13_02_8004DE50[6]->unk40->unk14;
+                D_ovl13_02_8004DE50[6]->unk58.y = D_ovl13_02_8004DE50[6]->unk40->unk14;
                 func_ovl13_02_8004CD90();
             }
             if (func_ovl13_02_8004CFD0(0x418) != 0) {

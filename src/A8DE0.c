@@ -160,9 +160,9 @@ s32 func_8028E6CC(s32 kind, f32 *pos, s32 dir) {
     o->unk4->unk40->unk10 = pos[0];
     o->unk4->unk40->unk14 = pos[1];
     o->unk4->unk40->unk18 = pos[2];
-    o->unk4->unk58 = pos[0];
-    o->unk4->unk5C = pos[1];
-    o->unk4->unk60 = pos[2];
+    o->unk4->unk58.x = pos[0];
+    o->unk4->unk58.y = pos[1];
+    o->unk4->unk58.z = pos[2];
     return id;
 }
 
@@ -210,9 +210,9 @@ static s32 func_8028EAD8(UnkStructA *m, s32 dir, f32 speed, s32 (*cb)(s32)) {
     s32 ret;
 
     ret = func_8029217C(m, dir, speed, cb);
-    m->unk58 = m->unk40->unk10;
-    m->unk5C = m->unk40->unk14;
-    m->unk60 = m->unk40->unk18;
+    m->unk58.x = m->unk40->unk10;
+    m->unk58.y = m->unk40->unk14;
+    m->unk58.z = m->unk40->unk18;
     func_80232DB4(m);
     return ret;
 }
@@ -228,7 +228,7 @@ static s32 func_8028EB70(UnkStruct_800BC770 *o, s32 limit, f32 speed) {
     f32 y;
 
     y = o->unk4->unk40->unk14;
-    if (func_8028EB28(o, speed) || o->unk4->unk5C < o->unk4->unk40->unk14) {
+    if (func_8028EB28(o, speed) || o->unk4->unk58.y < o->unk4->unk40->unk14) {
         return 1;
     }
     o->unk4->unk40->unk14 = y;
@@ -413,7 +413,7 @@ static void func_8028F67C(UnkStruct_800BC770 *o, s32 kind, s32 arg2, s32 arg3, f
     o->unk8->unk40->unk10 = pos[0];
     o->unk8->unk40->unk14 = pos[1];
     o->unk8->unk40->unk18 = pos[2];
-    o->unk8->unk5C = pos[1];
+    o->unk8->unk58.y = pos[1];
 }
 
 static f32 func_8028F710(UnkStruct_800BC770 *o) {

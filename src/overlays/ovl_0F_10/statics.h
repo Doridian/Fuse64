@@ -197,12 +197,12 @@ void func_ovl0F_10_80044074(UnkStructA *arg0) {
             }
         }
         if (flags == 0x30000000) {
-            if (arg0->unk40->unk10 <= arg0->unk58) {
+            if (arg0->unk40->unk10 <= arg0->unk58.x) {
                 func_ovl0F_10_8004405C(&speed, (dist < 50.0f) ? 0.1f : 0.16f);
-                func_ovl0F_10_8004405C(&speed, (arg0->unk58 - arg0->unk40->unk10) * 0.01f);
+                func_ovl0F_10_8004405C(&speed, (arg0->unk58.x - arg0->unk40->unk10) * 0.01f);
             } else {
-                arg0->unk40->unk14 -= (arg0->unk40->unk14 - arg0->unk5C) * 0.8f;
-                arg0->unk40->unk10 -= (arg0->unk40->unk10 - arg0->unk58) * 0.8f;
+                arg0->unk40->unk14 -= (arg0->unk40->unk14 - arg0->unk58.y) * 0.8f;
+                arg0->unk40->unk10 -= (arg0->unk40->unk10 - arg0->unk58.x) * 0.8f;
                 func_ovl0F_10_8004405C(&speed, (dist < 50.0f) ? 0.1f : 0.16f);
             }
             if (D_ovl0F_10_800466C8 == 1 && D_ovl0F_10_800466CC == 0) {
@@ -221,12 +221,12 @@ void func_ovl0F_10_80044074(UnkStructA *arg0) {
             }
         }
         if (flags == 0x40000000) {
-            if (arg0->unk58 <= arg0->unk40->unk10) {
+            if (arg0->unk58.x <= arg0->unk40->unk10) {
                 func_ovl0F_10_8004405C(&speed, (dist < 50.0f) ? 0.1f : 0.16f);
-                func_ovl0F_10_8004405C(&speed, (arg0->unk40->unk10 - arg0->unk58) * 0.01f);
+                func_ovl0F_10_8004405C(&speed, (arg0->unk40->unk10 - arg0->unk58.x) * 0.01f);
             } else {
-                arg0->unk40->unk14 -= (arg0->unk40->unk14 - arg0->unk5C) * 0.8f;
-                arg0->unk40->unk10 -= (arg0->unk40->unk10 - arg0->unk58) * 0.8f;
+                arg0->unk40->unk14 -= (arg0->unk40->unk14 - arg0->unk58.y) * 0.8f;
+                arg0->unk40->unk10 -= (arg0->unk40->unk10 - arg0->unk58.x) * 0.8f;
                 func_ovl0F_10_8004405C(&speed, (dist < 50.0f) ? 0.1f : 0.16f);
             }
             if (D_ovl0F_10_800466C8 == 1 && D_ovl0F_10_800466CC == 0) {

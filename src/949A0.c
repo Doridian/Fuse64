@@ -583,12 +583,12 @@ UnkStruct_800BB4A8 *func_8027AA74(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s32 ar
     node->unk1C = 0;
     node->unk1E = 0;
     node->unk20 = arg0;
-    obj->unk58 = arg1;
-    node->unk10->unk10 = node->unk24 = node->unk14->unk58;
-    node->unk14->unk5C = arg2;
-    node->unk10->unk14 = node->unk28 = node->unk14->unk5C;
-    node->unk14->unk60 = arg3;
-    node->unk10->unk18 = node->unk2C = node->unk14->unk60;
+    obj->unk58.x = arg1;
+    node->unk10->unk10 = node->unk24 = node->unk14->unk58.x;
+    node->unk14->unk58.y = arg2;
+    node->unk10->unk14 = node->unk28 = node->unk14->unk58.y;
+    node->unk14->unk58.z = arg3;
+    node->unk10->unk18 = node->unk2C = node->unk14->unk58.z;
     node->unk14->unk6C = 1.0f;
     node->unk38 = 0.0f;
     node->unk3C = 0.0f;

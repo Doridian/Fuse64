@@ -286,12 +286,12 @@ s32 func_80273AD4(s16 arg0, f32 arg1, f32 arg2, f32 arg3) {
     if (cnt <= 0) {
         return 0;
     }
-    D_802AFDD8->unk58 = arg1;
-    D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58;
-    D_802AFDD8->unk5C = arg2;
-    D_802AFDD8->unk40->unk14 = D_802AFDD8->unk5C;
-    D_802AFDD8->unk60 = arg3;
-    D_802AFDD8->unk40->unk18 = D_802AFDD8->unk60;
+    D_802AFDD8->unk58.x = arg1;
+    D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58.x;
+    D_802AFDD8->unk58.y = arg2;
+    D_802AFDD8->unk40->unk14 = D_802AFDD8->unk58.y;
+    D_802AFDD8->unk58.z = arg3;
+    D_802AFDD8->unk40->unk18 = D_802AFDD8->unk58.z;
     D_802AFDD8->unk40->unk30 = 1.0f;
     D_802AFDD8->unk40->unk28 = D_802AFDD8->unk40->unk2C = D_802AFDD8->unk40->unk30;
     D_802AFDD8->unk30 = 1;
@@ -402,11 +402,11 @@ Ent88 *func_8027361C(s16 arg0, f32 arg1, f32 arg2, f32 arg3, s16 arg4) {
         e->unk24[idx] = NULL;
     }
     e->xf->unk10 = arg1;
-    e->x = e->obj->unk58 = e->xf->unk10;
+    e->x = e->obj->unk58.x = e->xf->unk10;
     e->xf->unk14 = arg2;
-    e->y = e->obj->unk5C = e->xf->unk14;
+    e->y = e->obj->unk58.y = e->xf->unk14;
     e->xf->unk18 = arg3;
-    e->z = e->obj->unk60 = e->xf->unk18;
+    e->z = e->obj->unk58.z = e->xf->unk18;
     e->obj->unk6C = 1.0; /* a double: 1.0f would share the else branch's 1.0f */
     e->unk4C = 0.0f;
     e->unk50 = 0.0f;
@@ -963,8 +963,8 @@ s32 func_8027655C(Ent88 *arg0) {
     }
     fl = arg0->unk64 & 0x10;
     if (!fl && !func_802712A8(&arg0->unk64, 0x200)) {
-        if (func_802909FC(arg0->obj, func_80277378) && func_8023369C(arg0->xf->unk10, arg0->obj->unk58, 1.0f)
-            && func_8023369C(arg0->xf->unk18, arg0->obj->unk60, 1.0f) && func_802712A8(&arg0->unk64, 4)) {
+        if (func_802909FC(arg0->obj, func_80277378) && func_8023369C(arg0->xf->unk10, arg0->obj->unk58.x, 1.0f)
+            && func_8023369C(arg0->xf->unk18, arg0->obj->unk58.z, 1.0f) && func_802712A8(&arg0->unk64, 4)) {
             func_802712C4(arg0);
         }
     } else if (fl) {
@@ -978,9 +978,9 @@ s32 func_8027655C(Ent88 *arg0) {
     f8 = func_802712A8(&arg0->unk64, 8);
     if (func_802712A8(&arg0->unk64, 4) || f8) {
         func_802714C4();
-        D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58 = arg0->x;
-        D_802AFDD8->unk40->unk14 = D_802AFDD8->unk5C = arg0->y;
-        D_802AFDD8->unk40->unk18 = D_802AFDD8->unk60 = arg0->z;
+        D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58.x = arg0->x;
+        D_802AFDD8->unk40->unk14 = D_802AFDD8->unk58.y = arg0->y;
+        D_802AFDD8->unk40->unk18 = D_802AFDD8->unk58.z = arg0->z;
         D_802AFDD8->unk40->unk30 = 1.0f;
         D_802AFDD8->unk40->unk28 = D_802AFDD8->unk40->unk2C = D_802AFDD8->unk40->unk30;
         D_802AFDD8->unk30 = 1;
@@ -995,9 +995,9 @@ s32 func_8027655C(Ent88 *arg0) {
             sp154 = func_8022F4AC(arg0->obj, 0x16, func_802443F4(arg0->unkE));
         }
         if (sp154 != NULL) {
-            arg0->x = arg0->xf->unk10 = arg0->obj->unk58;
-            arg0->y = arg0->xf->unk14 = arg0->obj->unk5C;
-            arg0->z = arg0->xf->unk18 = arg0->obj->unk60;
+            arg0->x = arg0->xf->unk10 = arg0->obj->unk58.x;
+            arg0->y = arg0->xf->unk14 = arg0->obj->unk58.y;
+            arg0->z = arg0->xf->unk18 = arg0->obj->unk58.z;
             func_80276184(arg0, sp154);
             func_802712C4(arg0);
             if (func_802712A8(&arg0->unk64, 8)) {
@@ -1006,9 +1006,9 @@ s32 func_8027655C(Ent88 *arg0) {
                 arg0->unk38 = r;
                 func_8027036C(&arg0->unk64, 8);
             }
-            D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58 = arg0->x;
-            D_802AFDD8->unk40->unk14 = D_802AFDD8->unk5C = arg0->y;
-            D_802AFDD8->unk40->unk18 = D_802AFDD8->unk60 = arg0->z;
+            D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58.x = arg0->x;
+            D_802AFDD8->unk40->unk14 = D_802AFDD8->unk58.y = arg0->y;
+            D_802AFDD8->unk40->unk18 = D_802AFDD8->unk58.z = arg0->z;
             if (func_802712A8(&arg0->unk64, 0x400) && func_80232D18(D_802AFDD8, 1)) {
                 func_8027036C(&arg0->unk64, 0x400);
             }
@@ -2055,9 +2055,9 @@ void func_802731A4(UnkStructA *arg0, s16 arg1) {
     }
     if (arg0->unk8 & 0x10) {
         if (func_80232D18(arg0, 0x10) != 0) {
-            arg0->unk40->unk10 = arg0->unk58;
-            arg0->unk40->unk14 = arg0->unk5C;
-            arg0->unk40->unk18 = arg0->unk60;
+            arg0->unk40->unk10 = arg0->unk58.x;
+            arg0->unk40->unk14 = arg0->unk58.y;
+            arg0->unk40->unk18 = arg0->unk58.z;
             done = 1;
         }
         if (done == 1) {
@@ -2134,7 +2134,7 @@ void func_802727D8(Ctl87 *arg0) {
     func_80230914(obj);
     blocked = func_802909FC(obj, func_80277378);
     if (blocked != 0) {
-        if (obj->unk40->unk10 == obj->unk58 && obj->unk40->unk18 == obj->unk60 && !(obj->unk8 & 1)) {
+        if (obj->unk40->unk10 == obj->unk58.x && obj->unk40->unk18 == obj->unk58.z && !(obj->unk8 & 1)) {
             arg0->unk1C = 0.0f;
         }
     }
@@ -2157,9 +2157,9 @@ void func_802727D8(Ctl87 *arg0) {
             hit = func_802308B8(obj, 0x8016);
         }
         if (hit != NULL) {
-            obj->unk40->unk10 = obj->unk58;
-            obj->unk40->unk14 = obj->unk5C;
-            obj->unk40->unk18 = obj->unk60;
+            obj->unk40->unk10 = obj->unk58.x;
+            obj->unk40->unk14 = obj->unk58.y;
+            obj->unk40->unk18 = obj->unk58.z;
             if (hit != NULL && (hit->unk8 & 0x8000) && hit != arg0->unk8) {
                 arg0->unk8 = hit;
                 arg0->unk14 = func_8027241C(arg0->unk14);
@@ -2228,12 +2228,12 @@ void func_802727D8(Ctl87 *arg0) {
                     p = func_80270714(i);
                     func_80231434(p);
                     if (func_802308B8(p, 0x8016) != NULL) {
-                        obj->unk40->unk10 = obj->unk58;
-                        obj->unk40->unk14 = obj->unk5C;
-                        obj->unk40->unk18 = obj->unk60;
-                        p->unk40->unk10 = p->unk58;
-                        p->unk40->unk14 = p->unk5C;
-                        p->unk40->unk18 = p->unk60;
+                        obj->unk40->unk10 = obj->unk58.x;
+                        obj->unk40->unk14 = obj->unk58.y;
+                        obj->unk40->unk18 = obj->unk58.z;
+                        p->unk40->unk10 = p->unk58.x;
+                        p->unk40->unk14 = p->unk58.y;
+                        p->unk40->unk18 = p->unk58.z;
                         func_80244C30(i, 0);
                     }
                 }
@@ -2342,9 +2342,9 @@ s16 func_8027241C(s16 arg0) {
 
 s32 func_802721D4(UnkStructA *arg0, UnkStructA *arg1, Ctl87 *arg2) {
     func_802714C4();
-    D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58 = arg0->unk58;
-    D_802AFDD8->unk40->unk14 = D_802AFDD8->unk5C = arg0->unk5C;
-    D_802AFDD8->unk40->unk18 = D_802AFDD8->unk60 = arg0->unk60;
+    D_802AFDD8->unk40->unk10 = D_802AFDD8->unk58.x = arg0->unk58.x;
+    D_802AFDD8->unk40->unk14 = D_802AFDD8->unk58.y = arg0->unk58.y;
+    D_802AFDD8->unk40->unk18 = D_802AFDD8->unk58.z = arg0->unk58.z;
     D_802AFDD8->unk40->unk28 = arg0->unk40->unk28;
     D_802AFDD8->unk40->unk2C = arg0->unk40->unk2C;
     D_802AFDD8->unk40->unk30 = arg0->unk40->unk30;
@@ -2386,9 +2386,9 @@ void func_802720C8(UnkStructA *arg0) {
     Unk8026DCAC info;
 
     o = arg0;
-    z = o->unk60;
-    y = o->unk5C;
-    func_8026DCAC(o->unk58, y, z, &info, 2);
+    z = o->unk58.z;
+    y = o->unk58.y;
+    func_8026DCAC(o->unk58.x, y, z, &info, 2);
     p[2] = info.i[0];
     p[1] = info.i[1];
     p[0] = info.i[2];

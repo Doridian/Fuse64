@@ -1194,7 +1194,7 @@ void func_ovl14_02_8004CCA8(UnkStructA *obj) {
     Vec3f to;
 
     func_ovl14_02_8004F6D8(obj, &to);
-    func_ovl14_02_8004F598((Vec3f *) &obj->unk58, &to, &ang);
+    func_ovl14_02_8004F598(&obj->unk58, &to, &ang);
     ang.y = ((ang.y - 90.0f) >= 360.0f ? (ang.y - 90.0f) - 360.0f
               : (ang.y - 90.0f) < 0.0f ? (ang.y - 90.0f) + 360.0f : (ang.y - 90.0f)) * -1.0f;
     obj->unk40->unk20 = ang.x;
@@ -3433,7 +3433,7 @@ void func_ovl14_02_80046374(void) {
     D_ovl14_02_800503C0->unk68 = 15.0f;
     D_ovl14_02_800503C0->unk70 = 1.6333334f;
     n = func_ovl14_02_800443D4();
-    func_ovl14_02_8004F598(&D_ovl14_02_800503E0, (Vec3f *) &D_ovl14_02_800503C0->unk58, &rot2);
+    func_ovl14_02_8004F598(&D_ovl14_02_800503E0, &D_ovl14_02_800503C0->unk58, &rot2);
     fn = n;
     d = rot2.y - 90.0f;
     rot2.y = (rot2.y - 90.0f >= 360.0f) ? rot2.y - 90.0f - 360.0f : (rot2.y < 90.0f ? rot2.y - 90.0f + 360.0f : rot2.y - 90.0f);
@@ -3751,8 +3751,8 @@ loop:
         func_ovl14_02_8004F6E0(&pos, obj);
         func_ovl14_02_8004F688(obj);
         if ((func_ovl14_02_8004F5B8(obj, 0x50) & 0x10) && obj->unk6C == 0.0f) {
-            obj->unk40->unk10 = obj->unk58;
-            obj->unk40->unk18 = obj->unk60;
+            obj->unk40->unk10 = obj->unk58.x;
+            obj->unk40->unk18 = obj->unk58.z;
         }
         func_ovl14_02_8004F6D8(obj, &pos);
         func_ovl14_02_8004F7A0();
@@ -3890,7 +3890,7 @@ void func_ovl14_02_80044C60(void) {
         D_ovl14_02_800503E0.z = D_ovl14_02_800502EC->z + step.z;
         func_ovl14_02_8004F598(&D_ovl14_02_800503E0, D_ovl14_02_800502EC, &r2);
         D_ovl14_02_800503F0 = r2.x;
-        func_ovl14_02_8004F598((Vec3f *) &D_ovl14_02_800503C0->unk58, &D_ovl14_02_800503E0, &dir);
+        func_ovl14_02_8004F598(&D_ovl14_02_800503C0->unk58, &D_ovl14_02_800503E0, &dir);
         j++;
         D_ovl14_02_800503C0->unk40->unk48->unk4[0].unk4 += dir.z * scale;
         func_ovl14_02_8004F7A0();

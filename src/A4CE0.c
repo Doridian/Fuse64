@@ -287,9 +287,9 @@ static void func_8028A9D4(UnkStructA **out, s32 kind, UnkStruct_800BC528 *e, s32
         (*out)->unk50 = e->unk14;
         (*out)->unk54 = e->unk18;
     }
-    (*out)->unk58 = e->unk10;
-    (*out)->unk5C = e->unk14;
-    (*out)->unk60 = e->unk18;
+    (*out)->unk58.x = e->unk10;
+    (*out)->unk58.y = e->unk14;
+    (*out)->unk58.z = e->unk18;
     e->unk20 = *out;
 }
 

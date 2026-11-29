@@ -57,6 +57,9 @@ typedef struct {
 } GfxRdpState;
 
 extern GfxRdpState gs;
+/* the SetColorImage commands seen since the start (gfx_rdp.c; widescreen's
+   HUD at the sides tells the frame's overlay by them) */
+extern unsigned gfx_rdp_cimg_sets;
 
 /* The noise (the combiner's NOISE input, the dither's noise, the alpha
    compare's random threshold): the N64's sequence is unknown, so it is a

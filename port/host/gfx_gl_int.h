@@ -100,6 +100,7 @@ void glf_ms_black_sides(GLuint ms, GLuint ms_id, GLuint ms_cnt);     /* (widescr
 /* (widescreen) the color image drawn to has had its sides drawn in this
    retrace (else they are made black at the task's end: gfx_gl.c) */
 void gl_wide_sides(void);
+GLuint gl_image_hi(const uint8_t *p, int *row, int *col);  /* (widescreen: the after-image's sides) */
 /* interpolation (gfx_gl.c; docs/PORT.md, "Interpolation"): an in-between
    pass is drawing (the primitives to the frame's color image go to the
    twin, the others are dropped) */

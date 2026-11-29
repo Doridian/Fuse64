@@ -125,34 +125,118 @@ static int wide_scissor(void) { return gs.sc_xh <= WIDE_EDGE << 2 && gs.sc_xl >=
    and panoramas are texture rectangles drawn before the world, as the
    full-screen pictures are.  A frame drew the world when the front end
    loaded vertices through a perspective projection (a w not 1; even if
-   none of their triangles is on the screen): wb_now in the retrace wb_vi,
-   wb_prev the frame drawn before; the in-between pass (interpolation's
-   twin) redraws the last frame, so it keeps wb_prev and its own wb_tnow.
-   A texture rectangle with the frame's scissor in a frame that hasn't
-   drawn the world yet, after one that did, is a backdrop: mirrored into
-   the sides (glf_tex_rect) instead of pillarboxed.  One over the frame after the world (the last
-   boss's after-image: the frame before blended over this one, a texture
-   rectangle a row pair) is neither: the sides keep the world. */
+   none of their triangles is on the screen): wb_now in the retrace wb_vi;
+   the in-between pass (interpolation's twin) redraws the last frame, so it
+   keeps what the frame before it left (wb_back*) and its own wb_tnow.
+   The texture images of the rectangles with the frame's scissor a frame
+   draws before the world are kept (wb_cand); a frame that then drew the
+   world was a backdrop frame, and in the frame after it a texture
+   rectangle with the frame's scissor, before the world, from one of those
+   images, is a backdrop: continued into the sides (glf_tex_rect) instead
+   of pillarboxed.  (A full-screen picture right after a stage draws from
+   its own images: pillarboxed from its first frame.)  One over the frame
+   after the world (the last boss's after-image: the frame before blended
+   over this one, a texture rectangle a row pair) is neither: the sides
+   keep the world (and the after-image's, glf_tex_rect). */
+#define WB_IMGS 8
 static unsigned wb_vi = ~0u;
-static int wb_now, wb_prev, wb_tnow;
+static int wb_now, wb_tnow, wb_ncand, wb_nback;
+static const uint8_t *wb_cand[WB_IMGS], *wb_back[WB_IMGS];
+static unsigned wb_cimg, wb_tcimg;      /* (gfx_rdp_cimg_sets at the world's first vertices: the HUD's) */
+static void hud_frame(void);
 static void wb_frame(void) {
     if (gl_twin || wb_vi == host_vi_count)
         return;
-    wb_prev = wb_now;
-    wb_now = 0;
+    wb_nback = wb_now ? wb_ncand : 0;
+    memcpy(wb_back, wb_cand, sizeof wb_back);
+    wb_now = wb_ncand = 0;
     wb_vi = host_vi_count;
+    hud_frame();
 }
 static int wb_world(void) {
     wb_frame();
     return gl_twin ? wb_tnow : wb_now;
 }
-static int wb_backdrop(void) { return gl_off && wide_scissor() && wb_prev && !wb_world(); }
+static int wb_backdrop(void) {
+    if (!gl_off || !wide_scissor() || wb_world())
+        return 0;
+    if (!gl_twin && wb_ncand < WB_IMGS) {
+        int k = 0;
+        while (k < wb_ncand && wb_cand[k] != gs.timg)
+            k++;
+        if (k == wb_ncand)
+            wb_cand[wb_ncand++] = gs.timg;
+    }
+    for (int k = 0; k < wb_nback; k++)
+        if (wb_back[k] == gs.timg)
+            return 1;
+    return 0;
+}
 void glf_wide_twin(void) { wb_tnow = 0; }
 static void wb_persp(void) {
     if (!gl_off)
         return;
     wb_frame();
-    *(gl_twin ? &wb_tnow : &wb_now) = 1;
+    int *now = gl_twin ? &wb_tnow : &wb_now;
+    if (!*now)
+        *(gl_twin ? &wb_tcimg : &wb_cimg) = gfx_rdp_cimg_sets;
+    *now = 1;
+}
+
+/* widescreen's HUD at the sides (docs/PORT.md, "Widescreen"; --no-hud-sides
+   off): the game draws its HUD (the battle's clock and scores, the story's
+   score, gems and hearts) as small texture rectangles after the world and
+   before it sets the color image again for the frame's overlay (the
+   dialogue boxes, the banners, the continue screen, the after-image, the
+   pause screen), in the upper half.  Such a rectangle (at most HUD_MAX
+   pixels each way, its bottom above row HUD_ROWS) moves towards the side
+   it is on by its group's share of gl_off: a group is the rectangles of
+   this frame and the one before (hud_cur, hud_prev) that touch it, HUD_GAP
+   pixels apart or less, in its rows (an icon and its digits), and its
+   share is its middle's distance from x = 160 over HUD_RAMP, at most 1:
+   the clock and the score go left, the gems and hearts right, the
+   battle's four scores spread between them evenly-ish. */
+#define HUD_MAX 32
+#define HUD_ROWS 120
+#define HUD_GAP 6
+#define HUD_RAMP 80
+#define HUD_N 64
+typedef struct { int16_t x0, x1, y0, y1; } HudBox;
+static HudBox hud_cur[HUD_N], hud_prev[HUD_N];
+static int hud_ncur, hud_nprev;
+static void hud_frame(void) {
+    memcpy(hud_prev, hud_cur, sizeof hud_prev);
+    hud_nprev = hud_ncur;
+    hud_ncur = 0;
+}
+/* the columns a texture rectangle (10.2) of the HUD moves by, 0 if it isn't */
+static int hud_shift(int xh, int yh, int xl, int yl, int flip) {
+    if (!gl_off || !host_gfx_hud_sides || flip || !wide_scissor() || !wb_world() ||
+        gfx_rdp_cimg_sets != (gl_twin ? wb_tcimg : wb_cimg))
+        return 0;
+    HudBox b = { (int16_t)(xh >> 2), (int16_t)((xl + 3) >> 2), (int16_t)(yh >> 2), (int16_t)((yl + 3) >> 2) };
+    if (b.x1 - b.x0 > HUD_MAX || b.y1 - b.y0 > HUD_MAX || b.y1 > HUD_ROWS)
+        return 0;
+    if (!gl_twin && hud_ncur < HUD_N)
+        hud_cur[hud_ncur++] = b;
+    /* (its group: grown by the boxes that touch it until none does) */
+    HudBox g = b;
+    for (int more = 1; more;) {
+        more = 0;
+        for (int i = 0; i < hud_ncur + hud_nprev; i++) {
+            const HudBox *o = i < hud_ncur ? &hud_cur[i] : &hud_prev[i - hud_ncur];
+            if (o->y0 >= g.y1 || o->y1 <= g.y0 || o->x0 > g.x1 + HUD_GAP || o->x1 < g.x0 - HUD_GAP)
+                continue;
+            if (o->x0 < g.x0 || o->x1 > g.x1) {
+                g.x0 = o->x0 < g.x0 ? o->x0 : g.x0;
+                g.x1 = o->x1 > g.x1 ? o->x1 : g.x1;
+                more = 1;
+            }
+        }
+    }
+    double t = ((g.x0 + g.x1) / 2.0 - TW / 2.0) / HUD_RAMP;
+    t = t < -1 ? -1 : t > 1 ? 1 : t;
+    return (int)lround(t * gl_off);
 }
 
 static const char *vs_src =
@@ -1364,6 +1448,11 @@ void glf_flush(void) {
 
 /* the draw state for a primitive of this kind with gs's now, and room for
    n vertices in its run */
+/* (widescreen) the texture and tile the after-image's sides sample
+   instead of the tile's (glf_tex_rect) */
+static GLuint ov_tex;
+static int32_t ov_tile[3][4];
+
 static FVtx *begin(int kind, int tile, int n, int area) {
     /* (the fragment lists: the flush made first where the records could
        pass the room) */
@@ -1377,6 +1466,11 @@ static FVtx *begin(int kind, int tile, int n, int area) {
         memcpy(f.st, d->st, sizeof f.st);
         f.tex[0] = d->tex[0];
         f.tex[1] = d->tex[1];
+        /* (widescreen: the after-image's sides, from the wide picture) */
+        if (ov_tex) {
+            f.tex[0] = ov_tex;
+            memcpy(f.st[S_TILE0], ov_tile, sizeof ov_tile);
+        }
         uint32_t l = gs.om_l;
         int cyc = (int)((gs.om_h >> 20) & 3), last = cyc == 1 ? 0 : 2;
         int pm = (int)(l >> (28 + last)) & 3, mm = (int)(l >> (20 + last)) & 3;
@@ -1898,6 +1992,142 @@ static void wide_band(int xh, int xr, int y0, int y1) {
     gs.fill = fill;
 }
 
+/* widescreen: the backdrops' panoramas that wrap.  A panorama that
+   scrolls with the camera is drawn as two pieces of one tile side by side,
+   the left one ending at the tile's last texel and the right one starting
+   at its first: the game's own evidence that the texture wraps there
+   (wrap_see, from the frame's rectangles before the world, wrap_rects).
+   Those tiles (their image and columns: wrap_known) are continued into
+   the sides by wrapping, the panorama as the game would show it, instead
+   of mirrored. */
+typedef struct {
+    const uint8_t *timg;
+    int sl, sh;
+} WrapKey;
+typedef struct {
+    WrapKey k;
+    int xh, xl, yh, yl, s_first, s_end;
+} WrapRect;
+#define WRAP_N 32
+static WrapKey wrap_known[16];
+static int wrap_nknown, wrap_next;
+static WrapRect wrap_rects[WRAP_N];
+static int wrap_nrects;
+static unsigned wrap_vi = ~0u;
+static int wrap_is(const WrapKey *k) {
+    for (int i = 0; i < wrap_nknown; i++)
+        if (!memcmp(&wrap_known[i], k, sizeof *k))
+            return 1;
+    return 0;
+}
+static void wrap_see(const WrapKey *k, int xh, int xl, int yh, int yl, int s0, int dsdx) {
+    if (wrap_vi != host_vi_count) {
+        wrap_vi = host_vi_count;
+        wrap_nrects = 0;
+    }
+    WrapRect r = { *k, xh, xl, yh, yl, s0, s0 + dsdx * (xl - xh) / 128 };
+    int first = k->sl * 8, end = (k->sh + 4) * 8;
+    for (int i = 0; i < wrap_nrects; i++) {
+        const WrapRect *o = &wrap_rects[i];
+        if (memcmp(&o->k, k, sizeof *k) || o->yh != yh || o->yl != yl)
+            continue;
+        const WrapRect *a = o->xl == xh ? o : xl == o->xh ? &r : NULL, *b = a == o ? &r : o;
+        if (a && abs(a->s_end - end) <= 32 && abs(b->s_first - first) <= 32 && !wrap_is(k)) {
+            if (host_verbose)
+                host_log("gl: widescreen: a backdrop's panorama wraps (%d texels; retrace %u)\n",
+                         (k->sh - k->sl) / 4 + 1, host_vi_count);
+            wrap_known[wrap_next] = *k;
+            wrap_next = (wrap_next + 1) % 16;
+            wrap_nknown += wrap_nknown < 16;
+        }
+    }
+    if (wrap_nrects < WRAP_N)
+        wrap_rects[wrap_nrects++] = r;
+}
+
+/* widescreen: the last bosses' after-image (136 to 141) is the frame
+   before blended over this one, after the world, in texture rectangles of
+   two rows over the frame, each loaded from that frame's color image.
+   TMEM holds only its 320 columns, so the sides take theirs from its wide
+   picture (gl_image_hi): reduced to the N64's pixels (a sample a pixel, as
+   the 4:3 reduction; the texels' five bits a channel) into a texture
+   GW x 240 (aft_wide, once a retrace), which the rectangle's sides sample
+   as the tile, through the same combiner and blender. */
+static GLuint aft_prog, aft_fbo, aft_vao, aft_tex, aft_src;
+static GLint aft_u_s;
+static int aft_w, aft_twin;
+static unsigned aft_vi = ~0u;
+static GLuint aft_wide(GLuint hi) {
+    if (hi == aft_src && aft_vi == host_vi_count && aft_w == GW && aft_twin == gl_twin)
+        return aft_tex;
+    if (!aft_prog) {
+        static const char *fs =
+            "uniform sampler2D u_hi;\n"
+            "uniform int u_s;\n"
+            "layout(location = 0) out uvec4 o;\n"
+            "void main() {\n"
+            "    uvec3 c = uvec3(texelFetch(u_hi, ivec2(gl_FragCoord.xy) * u_s + u_s / 2, 0).rgb * 255.0 + 0.5);\n"
+            "    c &= 0xF8u;\n"
+            "    o = uvec4(c | (c >> 5u), 255u);\n"
+            "}\n";
+        const char *uv[1] = { up_vs_src }, *uf[1] = { fs };
+        aft_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 1, uf));
+        glUseProgram(aft_prog);
+        glUniform1i(glGetUniformLocation(aft_prog, "u_hi"), 5);
+        aft_u_s = glGetUniformLocation(aft_prog, "u_s");
+        glGenFramebuffers(1, &aft_fbo);
+        glGenVertexArrays(1, &aft_vao);
+        glGenTextures(1, &aft_tex);
+    }
+    GLint fb, rfb, vp[4], pr, va, at, tb;
+    GLboolean sc = glIsEnabled(GL_SCISSOR_TEST), bl = glIsEnabled(GL_BLEND), dt = glIsEnabled(GL_DEPTH_TEST);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
+    glGetIntegerv(GL_VIEWPORT, vp);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &pr);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &va);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
+    glActiveTexture(GL_TEXTURE5);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tb);
+    if (aft_w != GW) {
+        glBindTexture(GL_TEXTURE_2D, aft_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, GW, TH, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        aft_w = GW;
+    }
+    glBindTexture(GL_TEXTURE_2D, hi);
+    glBindFramebuffer(GL_FRAMEBUFFER, aft_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, aft_tex, 0);
+    static const GLenum c0[1] = { GL_COLOR_ATTACHMENT0 };
+    glDrawBuffers(1, c0);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glViewport(0, 0, GW, TH);
+    glUseProgram(aft_prog);
+    glUniform1i(aft_u_s, gl_scale);
+    glBindVertexArray(aft_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tb);
+    glActiveTexture((GLenum)at);
+    glBindVertexArray((GLuint)va);
+    glUseProgram((GLuint)pr);
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)fb);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)rfb);
+    if (sc)
+        glEnable(GL_SCISSOR_TEST);
+    if (bl)
+        glEnable(GL_BLEND);
+    if (dt)
+        glEnable(GL_DEPTH_TEST);
+    aft_src = hi;
+    aft_vi = host_vi_count;
+    aft_twin = gl_twin;
+    return aft_tex;
+}
+
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) {
     if (!gl_target()) {
         if (!gl_twin)
@@ -1910,7 +2140,29 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
     int s0 = (int16_t)(h1 >> 16), t0 = (int16_t)(h1 & 0xFFFF);
     int dsdx = (int16_t)(h2 >> 16), dtdy = (int16_t)(h2 & 0xFFFF);
     int cyc = (gs.om_h >> 20) & 3;
+    /* (widescreen: the HUD moved to its side) */
+    if (cyc < 2) {
+        int d = hud_shift(xh, yh, xl, yl, flip);
+        if (d) {
+            xh += d * 4;
+            xl += d * 4;
+            gl_wide_sides();
+        }
+    }
     int back = !flip && cyc <= 2 && wb_backdrop();
+    WrapKey wk = { gs.timg, gs.tile[tile].sl, gs.tile[tile].sh };
+    if (gl_off && !flip && cyc < 2 && wide_scissor() && !wb_world() && dsdx > 0)
+        wrap_see(&wk, xh, xl, yh, yl, s0, dsdx);
+    int wrap = back && cyc < 2 && dsdx > 0 && wrap_is(&wk);
+    /* (the after-image: a rectangle over the frame after the world, its
+       texels a pixel each from a color image the GPU drew) */
+    GLuint aft_hi = 0;
+    int aft_row = 0, aft_col = -1;
+    const GfxTile *tt = &gs.tile[tile];
+    if (gl_off && cyc < 2 && !flip && wide_scissor() && wb_world() && xh <= WIDE_EDGE * 4 &&
+        xl >= (TW - WIDE_EDGE) * 4 && dsdx == 0x400 && dtdy == 0x400 && !tt->sl && !tt->tl && !tt->masks &&
+        !tt->shifts && !tt->shiftt)
+        aft_hi = gl_image_hi(gs.timg, &aft_row, &aft_col);
     if (back || (gl_off && wb_world()))
         ;
     else if (cyc < 2)
@@ -1924,7 +2176,43 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
            wide as a side, mirrored into the side beyond them, its s
            running back from the edge: the sky or the panorama continues
            without a seam, from the texels the rectangle loaded) */
-        for (int k = 0; back && k < 2; k++) {
+        if (aft_hi && !aft_col) {
+            ov_tex = aft_wide(aft_hi);
+            memset(ov_tile, 0, sizeof ov_tile);
+            ov_tile[1][0] = ov_tile[1][1] = 2;
+            ov_tile[2][0] = (GW - 1) * 4;
+            ov_tile[2][1] = (TH - 1) * 4;
+            have_hash = 0;
+            for (int k = 0; k < 2; k++) {
+                int x = k ? xl : -gl_off * 4, x_end = k ? (TW + gl_off) * 4 : xh;
+                if (x >= x_end)
+                    continue;
+                int as[6] = { s0 + (x - xh) * 8 + gl_off * 32, t0 + aft_row * 32, dsdx, 0, 0, dtdy };
+                rect_tri((uint32_t)x_end, (uint32_t)yl, (uint32_t)x, (uint32_t)yh, tile, as);
+            }
+            ov_tex = 0;
+            have_hash = 0;
+            gl_wide_sides();
+        }
+        /* (a panorama that wraps: continued past the frame's edge it
+           reaches, a piece a turn of the tile) */
+        for (int k = 0; wrap && k < 2; k++) {
+            if (k ? xl < (TW - WIDE_EDGE) * 4 : xh > WIDE_EDGE * 4)
+                continue;
+            int x = k ? xl : -gl_off * 4, x_end = k ? (TW + gl_off) * 4 : xh;
+            int first = gs.tile[tile].sl * 8, period = (gs.tile[tile].sh - gs.tile[tile].sl + 4) * 8;
+            while (x < x_end) {
+                int sx = s0 + (int)floor((double)dsdx * (x - xh) / 128.0);
+                sx = first + ((sx - first) % period + period) % period;
+                int nx = x + (int)ceil((double)(first + period - sx) * 128.0 / dsdx);
+                nx = nx <= x ? x + 1 : nx > x_end ? x_end : nx;
+                int ws[6] = { sx, t0, dsdx, 0, 0, dtdy };
+                rect_tri((uint32_t)nx, (uint32_t)yl, (uint32_t)x, (uint32_t)yh, tile, ws);
+                x = nx;
+            }
+            gl_wide_sides();
+        }
+        for (int k = 0; back && !wrap && k < 2; k++) {
             int e = gl_off * 4, lo = k ? TW * 4 - e : 0, hi = k ? TW * 4 : e;
             int a = xh > lo ? xh : lo, c = xl < hi ? xl : hi;
             if (a >= c)

@@ -83,6 +83,9 @@ void host_gfx_policy(int enhanced);
    (video.c, each retrace: what --aspect window follows) */
 extern double host_gfx_aspect;
 extern int host_gfx_win_w, host_gfx_win_h;
+/* (widescreen) the HUD moved to the picture's sides (--no-hud-sides: 0;
+   docs/PORT.md, "Widescreen") */
+extern int host_gfx_hud_sides;
 int host_gfx_fast(void);                    /* the renderer is gl-fast */
 /* interpolation (gfx.c; docs/PORT.md, "Interpolation"): --interpolation
    (main.c; host_gfx_init turns it off where the renderer can't); an

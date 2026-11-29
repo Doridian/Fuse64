@@ -75,8 +75,8 @@ renderer"); without it, a window's run is gl-fast with an enhancement on
 one soft ("Which renderer"), `--scale N` (gl-fast's images at N times
 the N64's resolution, 1 to 8; 3 by default with a window: "The
 approximate path"), `--widescreen` (the 3D world to the window's shape,
-on by default with a window), `--aspect W:H|window` and `--no-widescreen`
-("Widescreen"), `--interpolation` (in-between images for a display
+on by default with a window), `--aspect W:H|window`, `--no-widescreen`
+and `--no-hud-sides` (the HUD left in the middle: "Widescreen"), `--interpolation` (in-between images for a display
 faster than the game, on by default with a window), `--no-interpolation`
 and `--display-hz N|auto` ("Interpolation"), `--no-scale` and
 `--no-enhancements`, `--audio hle` (the audio microcode in C, the
@@ -3118,8 +3118,9 @@ filters at the scale.
 `--no-widescreen` off, `--no-enhancements` too) draws the 3D world wider
 than 4:3, to the window's shape (`--aspect window`, the default: 16:9
 until the window is resized) or `--aspect W:H` (from 4:3, which is off,
-to 32:9), with the 2D where the game puts it in the middle
-(DozerEncore's "Widescreen" is the model). It is gl-fast's, scaled
+to 32:9), with the 2D where the game puts it in the middle but for the
+HUD, which moves out to the sides (DozerEncore's "Widescreen" and "The
+HUD at the sides" are the model). It is gl-fast's, scaled
 (`--scale` 2 or more): the exact `gl`, soft and 1x stay 4:3, pixel for
 pixel as before, and so do headless, deterministic and replayed runs
 unless they ask (`--renderer gl-fast --scale 3 --widescreen`, the
@@ -3161,20 +3162,64 @@ renderer:
   frame's scissor, to within a pixel, is widened to the wide image's
   edges, its attributes continuing as their planes have them (the
   corners' are evaluated where they are moved to). Other 2D, text and
-  every texture rectangle stay where the game puts them: the HUD (the
-  battle's timer and scores, the story's clock and gems), the menus and
-  the dialogue boxes are in the middle, at their 4:3 places. (Moving the
-  HUD out to the sides, DozerEncore's "The HUD at the sides", isn't done.)
+  every texture rectangle but the HUD's (below) stay where the game puts
+  them: the menus, the dialogue boxes, the banners ("STAGE n START",
+  "READY", "Game Over"), the continue screen and the world map's labels
+  are in the middle, at their 4:3 places.
+- **The HUD at the sides** (gfx_glfast.c, `hud_shift`; on with
+  widescreen, `--no-hud-sides` off): the battle's clock and four scores,
+  the story's score, gem counter and hearts move out towards the side
+  they are on, keeping their distance from the picture's edges as on a
+  4:3 screen. The game draws its HUD as small texture rectangles
+  (16x16 icons, 10x18 digits) after the world, and then sets the color
+  image again (the same image) before what it draws over everything: the
+  dialogue boxes, the banners, the continue screen, the pause screen,
+  the last bosses' after-image (`PORT_DUMP_DL` of 40, 45, 136, 140, the
+  world map and battle). So a texture rectangle is the HUD's when the
+  frame has drawn the world (`gfx_hle_vtx_persp`), no SetColorImage has
+  come since the world's first vertices (gfx_rdp.c's
+  `gfx_rdp_cimg_sets`), the scissor is the frame's, it isn't flipped, it
+  is at most 32 pixels each way and its bottom is above row 120. Those
+  last two keep the rest of what comes in that stretch where it is: the
+  world map's "Stage Select" label (90x40) and its arrows (at the
+  bottom), and the banner's icon beside its "02" (row 151). An element
+  moves as a group: the rectangles of this frame and the one before that
+  touch it in its rows, 6 pixels apart or less (an icon and its digits;
+  the frame before's, so that a digit drawn before its icon goes the same
+  way); the group moves by `off` times its middle's distance from x = 160
+  over 80, at most `off`. So the clock and the score (their middles at 58
+  and 78) go left by `off`, the gems and the hearts (271, 291) right by
+  `off`, and the battle's four scores (129, 177, 225, 273) by -0.39, 0.21,
+  0.81 and 1 times `off`: spread out between the clock and the edge,
+  each icon with its digit. The in-between pass (interpolation) moves the
+  same rectangles (its own count of the world and SetColorImage).
 - **Backdrops**: the stages' skies and panoramas (the bosses' clouds,
   White Glacier's mountains, Black Fortress's stars, Rainbow Palace's
   clouds and space, the battle stages' intro skies) are texture
   rectangles drawn before the world, often two pieces side by side
   where the panorama scrolls with the camera. A texture rectangle with
-  the frame's scissor in a frame that hasn't drawn the world yet, after
-  one that did, is taken as one (gfx_glfast.c, `wb_backdrop`; a frame
-  drew the world when the front end loaded vertices through a
+  the frame's scissor in a frame that hasn't drawn the world yet, from a
+  texture image that the frame before drew such rectangles from before
+  it drew the world, is taken as one (gfx_glfast.c, `wb_backdrop`; a
+  frame drew the world when the front end loaded vertices through a
   perspective projection, a w not 1, whether or not any of their
-  triangles is on the screen: gfx_hle.c's `gfx_hle_vtx_persp`). What it
+  triangles is on the screen: gfx_hle.c's `gfx_hle_vtx_persp`). (It used
+  to be any such rectangle after a frame that drew the world, so the
+  first frame of a full-screen picture right after a stage, the title
+  after 45's game over say, was mirrored for one frame; the picture's
+  strips come from images of their own, so it is pillarboxed from its
+  first frame now.) A panorama that wraps is continued into the sides by
+  wrapping: the game's own two pieces, one ending at its tile's last
+  texel and the next, beside it in the same rows, starting at the
+  first, are the evidence (`wrap_see`; the tiles are clamped, mask 0,
+  so the RDP's own modes don't say), and from then on that image's tile
+  (its address and columns, `wrap_known`) is drawn past the frame's edge
+  it reaches a turn of the tile after another, as the game would show
+  it when the camera turns. Seen wrapping (160 texels each): 49's and
+  136's clouds, 98's mountains, 104's stars, 120's cloud sea; until
+  the evidence comes (the panorama not split yet) and for the others
+  (94's mountains, 126's space, the other last bosses' and the battle
+  intros' skies, single rectangles over the frame), what it
   draws in the frame's outer columns, as wide as a side, is mirrored
   into the side beyond them: drawn again with its s running back from
   the edge (the pixel left of the edge takes the texel right of it, as
@@ -3195,7 +3240,19 @@ renderer:
   bosses (136 to 141) draw their after-image as the frame before
   blended over this one, in two-row texture rectangles over the whole
   frame, which blacked out the sides of every frame there; the sides
-  keep the world now (without the after-image's blur).
+  keep the world.
+- **The after-image** (136 to 141): each of its rectangles loads two
+  rows of the frame before's color image into TMEM, which holds only
+  their 320 columns, so its sides are taken from that image's wide
+  picture instead (gfx_gl.c's `gl_image_hi`, gfx_glfast.c's
+  `aft_wide`): reduced to the N64's pixels (a sample a pixel, as the
+  middle's 4:3 reduction; five bits a channel, as RDRAM's texels) into a
+  texture as wide as the wide image, which the rectangle's sides, drawn
+  past the frame's two edges, sample as their tile, through the same
+  combiner and blender (texel color, 75% prim alpha over the memory).
+  The blur now covers the whole picture, the sides' trail as the
+  middle's. (Only a rectangle over the frame after the world, 1:1, from
+  a color image the GPU drew, at the tile's first texel.)
 - **The sides at a frame's start**: a retrace's first task to draw to a
   color image makes its multisampled sides black (gfx_gl.c's `target`,
   gfx_glfast.c's `glf_ms_black_sides`), so that where nothing draws in
@@ -3259,12 +3316,28 @@ now; the last bosses' rooms, where the sides were empty, were the
 after-image's bands, above, their triangles reaching x = -245). What is left at the sides: the black
 beyond the edge of a stage's mesh (the world's own edge: 139's walls,
 the battle stages' ground at 32:9, 40's sea at 32:9 showing the clear
-color), a mirrored backdrop's symmetry (a panorama's feature near an
-edge appears twice), the last bosses' after-image only in the middle,
-and the HUD in the middle (DozerEncore's "HUD at the sides" isn't
-done). The first frame of a picture screen after a stage (the frame
-before drew the world) would mirror instead of pillarbox: a single
-frame.
+color), and a mirrored backdrop's symmetry where a backdrop isn't seen
+to wrap (a feature near an edge appears twice: the battle intros' skies,
+94's mountains). A picture screen right after a stage with a sky drawn
+from the same image as the picture would still mirror for a frame
+(none seen).
+
+The HUD and the rest (2026-11-28, us, radeonsi, headless; scratch/ws-hud/
+in the main checkout: `sheets/` before and after, each target's pictures
+from the build before these changes over the build after): battle
+(144, 145, 147, 150 from 2400 to 5900), stages of every world (40, 49,
+56, 72, 86, 94, 104, 120, 123) and the six last bosses (136 to 141) at
+1400, 2000 and 2800, four of them at 32:9 (`aspect32x9.png`), 144 and
+40 with `--no-hud-sides` (`nohud.jpg`), and 45's last frames into the
+title (`transition45_2894-2897_before_after.png`). In every stage and
+boss the score and its icon sit at the left edge, the gems and hearts at
+the right; Pommy's dialogue, the STAGE n START banners (with their icon),
+READY, Game Over and the continue screen stay in the middle; the battle
+row's clock goes left and its scores spread out (at 32:9 widely: the
+middle two at a third of the way in). 136's after-image (1400) now blurs
+the sides too, with no seam at the 4:3 edges; 136's, 120's and 104's
+panoramas continue without the mirror's repeat. 45's first title frame
+(2895) is pillarboxed, as the frames after it.
 
 Checked (2026-11-28, us, radeonsi, headless): battle's 6000 retraces with
 `--renderer gl-fast --scale 3 --widescreen` give soft's gameplay digest
@@ -3278,7 +3351,15 @@ references, gl_cmp.py's legal and battle with `--gl gl-fast --exact`
 (1x) are soft's pictures (126 of 126 the same, the digest and RDRAM
 the same), and battle's, story's and menus' runs with `--renderer
 gl-fast --scale 3 --widescreen --interpolation --display-hz 144` give
-soft's digest, digest_pools, sound and save.
+soft's digest, digest_pools, sound and save. After the HUD at the
+sides, the after-image's sides, the backdrops' new rule and the wrap
+(the same day): test.py's legal, battle and story (soft) and legal and
+battle with `--renderer gl-fast` and with `--renderer gl` give their
+references, gl_cmp.py's legal and battle with `--gl gl-fast --exact`
+(1x) are soft's pictures (126 of 126 the same, the digest and RDRAM the
+same), and battle's and story's runs with `--renderer gl-fast --scale 3
+--widescreen --interpolation --display-hz 144` give soft's digest,
+digest_pools, sound and save (only the pictures differ).
 
 **Interpolation.** `--interpolation` (on by default with a window,
 `--no-interpolation` off, `--no-enhancements` too; gl-fast scaled and the

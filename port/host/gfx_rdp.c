@@ -259,6 +259,8 @@ static void set_tile_size(uint32_t w0, uint32_t w1) {
 
 /* ---- the state commands ------------------------------------------------------------------------- */
 
+unsigned gfx_rdp_cimg_sets;
+
 void gfx_rdp_set(uint32_t w0, uint32_t w1, uint8_t *img) {
     uint8_t op = (w0 >> 24) | 0xC0;
     switch (op) {
@@ -320,6 +322,7 @@ void gfx_rdp_set(uint32_t w0, uint32_t w1, uint8_t *img) {
         gs.zimg = img;
         break;
     case 0xFF:
+        gfx_rdp_cimg_sets++;
         gs.cimg = img;
         gs.cimg_fmt = (w0 >> 21) & 7;
         gs.cimg_siz = (w0 >> 19) & 3;

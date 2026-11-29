@@ -409,16 +409,19 @@ docs/PORT.md), for accuracy and fidelity alike:
       unchanged: interpolation and higher frame rates, widescreen,
       resource packs. Done: internal resolution (`--scale N`, gl-fast);
       widescreen (`--widescreen`, `--aspect`, gl-fast scaled: the world to
-      the window's shape, the 2D in the middle, the stages' backdrops
-      mirrored into the sides; every world, boss, battle stage and the
-      cutscenes swept, 2026-11-28; docs/PORT.md, "Widescreen");
+      the window's shape, the 2D in the middle, the HUD at the sides
+      (`--no-hud-sides`), the stages' backdrops continued into the sides
+      (wrapped where the game shows the panorama wrapping, else
+      mirrored), the last bosses' after-image over the whole picture;
+      every world, boss, battle stage and the cutscenes swept,
+      2026-11-28; docs/PORT.md, "Widescreen");
       interpolation (`--interpolation`, `--display-hz`,
       gl-fast scaled and the exact `gl`: in-between images on a display
       faster than the game's 60 frames a second, the vertices blended
       between two frames; on the exact path drawn by the exact shader
       from the images as the frame found them, t = 1 the next picture
-      exactly; docs/PORT.md, "Interpolation"). Not done: the HUD at the
-      sides.
+      exactly; docs/PORT.md, "Interpolation"). Not done: resource
+      packs.
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

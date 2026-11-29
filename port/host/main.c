@@ -50,6 +50,7 @@ void port_spin_wait(void);
 int host_verbose;
 int host_headless;
 int host_max_frames;
+int host_gfx_hud_sides = 1;          /* (widescreen) the HUD at the sides: --no-hud-sides 0 */
 const char *host_screenshot_prefix;
 int host_screenshot_every;
 const char *host_save_dir = ".";
@@ -307,6 +308,8 @@ static void usage(const char *argv0) {
             "  --widescreen        the 3D world wider than 4:3, the 2D in the middle (gl-fast scaled; with a\n"
             "                      window and no --renderer, on: the window's shape, 16:9 at first)\n"
             "  --no-widescreen     the enhancement off: 4:3\n"
+            "  --no-hud-sides      with widescreen, the HUD where the game puts it in the middle (by default it\n"
+            "                      moves out to the picture's sides; --hud-sides)\n"
             "  --aspect W:H|window widescreen's shape (16:9, 21:9, up to 32:9; window: the window's, as it is\n"
             "                      resized); implies --widescreen (4:3: off)\n"
             "  --interpolation     in-between images for a display faster than the game's 60 frames a second\n"
@@ -465,6 +468,10 @@ int main(int argc, char **argv) {
             wide = 1;
         else if (!strcmp(a, "--no-widescreen"))
             wide = 0;
+        else if (!strcmp(a, "--hud-sides"))
+            host_gfx_hud_sides = 1;
+        else if (!strcmp(a, "--no-hud-sides"))
+            host_gfx_hud_sides = 0;
         else if (!strcmp(a, "--aspect") && i + 1 < argc) {
             const char *v = argv[++i];
             int aw, ah;

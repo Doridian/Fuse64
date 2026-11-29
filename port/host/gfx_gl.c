@@ -1951,6 +1951,22 @@ static void gl_texture_source(const uint8_t *timg) {
     }
 }
 
+/* (widescreen) the scaled, wide picture (its resolve) of the color image
+   p is in, and p's row and column in it; 0 if none (the after-image's
+   sides: gfx_glfast.c) */
+GLuint gl_image_hi(const uint8_t *p, int *row, int *col) {
+    for (int i = 0; i < NIMG; i++) {
+        const Img *m = &imgs[i];
+        if (m->addr && !m->z && m->hi && m->valid && p >= m->addr && p < m->addr + TW * TH * 2) {
+            size_t o = (size_t)(p - m->addr);
+            *row = (int)(o / (TW * 2));
+            *col = (int)(o % (TW * 2)) / 2;
+            return m->hi;
+        }
+    }
+    return 0;
+}
+
 /* what reads RDRAM outside the tasks (host_gfx_sync): the images in n
    bytes at p (p NULL: every image) */
 static void gl_sync(const uint8_t *p, size_t n) {

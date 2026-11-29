@@ -251,7 +251,7 @@ s32 func_80234DD4(f32, f32, f32, UnkStructA_40 *);
 s32 func_80238A10(void *, PORT_UP(u32), PORT_RET(s32, void *), s32, s32);
 s32 func_8023903C(s32);
 PORT_RET(s32, void) func_80239094(void);
-PORT_IP(s32) func_802391F0(void);
+void *func_802391F0(void);
 UnkStructA *func_802443F4(s32);
 f32 func_8026E938(UnkStructA_40 *);
 PORT_RET(s32, s32) func_80270770(s16, s16);
@@ -1212,7 +1212,7 @@ void func_80242FB4() {
     UnkStructA *p;
 
     lives = 5;
-    i = func_802391F0();
+    i = (PORT_IP(s32)) func_802391F0(); /* (a number: the task's argument) */
     id = i - 1;
     func_80287008(id, 0x19, i + 0x1D);
     for (i = 0; i < lives; i++) {
@@ -1620,7 +1620,7 @@ void func_80241590(s32 arg0, Gfx **gdl) {
 void func_80241550() {
     PORT_IP(s32) sp1C;
 
-    sp1C = func_802391F0();
+    sp1C = (PORT_IP(s32)) func_802391F0(); /* (a number: the task's argument) */
     func_8023903C(0x78);
     func_8026C93C(sp1C);
     func_80239430();
@@ -2103,7 +2103,7 @@ void func_8023FAA0() {
     s32 sp44[PORT_HOST(3, 6)]; /* (func_8026DCAC writes three floats after the three ints) */
     s32 pad; /* fake: an unused local the frame needs */
 
-    temp_v0 = (UnkStructA *) func_802391F0();
+    temp_v0 = func_802391F0();
     temp_v0->unk70 = 1.6333334f;
     temp_v0->unk6C = 16.333334f;
 loop_1:
@@ -2135,7 +2135,7 @@ void func_8023F26C() {
     s32 h;
     s32 k;
     s32 id;
-    PORT_IP(s32) idp;
+    s32 *idp;
     u32 mode;
     s32 entry;
     UnkStructA *model;
@@ -2148,7 +2148,7 @@ void func_8023F26C() {
 
     D_802A0B94 = 1;
     idp = func_802391F0();
-    id = *(s32 *) idp;
+    id = *idp;
     func_80247C50(id);
     if ((D_802AC5D0 & 4) || ((D_802AC5D0 & 8) && (id != 0))) {
         mode = AC858(id);

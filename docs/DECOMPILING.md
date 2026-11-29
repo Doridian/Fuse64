@@ -194,8 +194,9 @@ and an unsigned read of unk4 twice as `*(u32 *) &p->unk4` (a cast on an
 The pointer casts that stand in for a type are counted the same way:
 `(u8 *)`, `(s8 *)`, `(s16 *)`, `(u16 *)`, `(s32 *)`, `(u32 *)`, `(f32 *)`
 and `(void *)` with an operand after them (a prototype's `(void *)`
-parameter doesn't count), `#define` and comment lines aside, per file;
-`--check` fails above `CAST_BASELINE` (229 on 2026-11-28) and says to
+parameter doesn't count, nor a `sizeof(void *)]`), `#define` and comment
+lines (and comments within a line) aside, per file;
+`--check` fails above `CAST_BASELINE` (207 on 2026-11-28, from 435) and says to
 lower it below. A cast
 goes by typing what it stands for: the variable, parameter, static or
 field that holds the object, a variant's fields as a union where one
@@ -203,7 +204,13 @@ kind holds a pointer and another a number there (model.h's `UnkChan`
 and `UnkTrack`: a key list's arrays, or a curve's key set and its
 `UnkCurve`), a function's position as a `Vec3f *` where
 its callers' are `Vec3f`s (an `f32 x[3]` local as a `Vec3f`, `x[1]` as
-`x.y`), a ZeroJump view of the type the callers pass (an overlay's own
+`x.y`; 6BBE0's position helpers func_80251994, func_80251C48,
+func_80251EE0, func_80251BDC, func_80252658, func_80252598,
+func_802526A0 and func_80255224 take `Vec3f *`, with their callers'
+`f32 [3]` locals and the tables D_802A0FC0 and D_802A1008 as `Vec3f`s:
+some 150 casts), a `Vec3f` handed to an `f32 *` parameter as `&v.x`
+(func_8022FF58, func_80233C80, func_8022F808), no cast where the
+parameter is a `void *` (func_80238A10's task argument), a ZeroJump view of the type the callers pass (an overlay's own
 declaration where its callers differ from the header's, as for 0x182C,
 `f32 *` in the header and `Vec3f *` in 15_02, 15_01 and 14_02), and an
 integer kept as an integer (15_02's 80046064 id, 14_01's 80048D48).
@@ -217,6 +224,35 @@ sentinel, and byte buffers (AD5B0's EEPROM blocks, func_8022616C's
 reads: as a `void *` its copy moves the prologue). An
 `f32 x[3]` local can't always become a `Vec3f`: uopt may order a sum's
 operands differently (15_01's 80044C1C keeps its nine arrays, marked).
+
+Casts from one struct pointer type to another are counted too, per file,
+the same way: a cast to any capitalised type name's pointer (`(Ent88 *)
+p`, `(struct X *) q`, `(Vec3f *) pos`) with an operand after it, but not
+to the SDK's display-list and message types (`Gfx`, its word view
+`Gfx_80225840`, `Acmd`, `Mtx`, `Vtx`, `OSMesg`: a display list built in
+a buffer, a message's word), not a constant (`(T *) -1`), and not a
+function pointer's parameter list (`(*f[])(T *) = {`); `--check` fails
+above `STRUCT_CAST_BASELINE` (168 on 2026-11-28) and says to
+lower it below. Such a cast mostly means a variable has the wrong type,
+and goes the same ways: a function that returns the object returns its
+type (func_802391F0, the task's argument, is `void *` in the files that
+read it as an object: 6BBE0, 48300, 48600, 54E40, 8A7A0; those that
+read a number convert it), a table its callers copy whole is defined as
+that type (5E3F0's `Tbl4_5E3F0` id lists), a buffer of object pointers
+is an array of them (6BBE0's func_80254DC8), a struct's three floats a
+`Vec3f` where it is passed as one (86680's D_800BD778), and an extern
+the type its owner defines (6BBE0's D_802AC760 and D_802AC820,
+54E40's `s32 [2]` and `UnkStruct_80288040 *[2]`). 80580's sound files are libaudio.h's
+`ALBankFile`, `ALBank`, `ALInstrument`, `ALSound` and `ALWaveTable`, the
+'T2' relocation a `SND_PATCH` macro like the library's own (bnkf.c's
+`PATCH`), and the port's reading of the records `SndSoundFile` and
+`SndWaveFile`. What's left: a local the original keeps for several
+objects (6BBE0's func_8025DC60, func_802553D4, func_802530A8, 10_13's
+8004574C: each declaration says `/* fake: */`), the task's argument
+dereferenced at the call, an end-of-array symbol compared against (the
+N64's next name), an address in a loaded file, word tables a function
+reads as halves (97610), the function pointers handed to func_8022A328
+as its model, and fakes that match only so.
 
 The overlays' shared structures are in `src/overlays/common/types.h`,
 each under the name the first overlay that has it gave it (its address

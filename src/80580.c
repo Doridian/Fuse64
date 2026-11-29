@@ -58,34 +58,6 @@
 #include "85A10.h"
 
 
-/* libultra's ALBankFile/ALBank/ALInstrument (libaudio.h), as the code reads them. */
-typedef struct SndInst {
-    /* 0x00 */ u8 volume;
-    /* 0x01 */ u8 pan;
-    /* 0x02 */ u8 priority;
-    /* 0x03 */ u8 flags;
-    /* 0x04 */ u8 trem[4];
-    /* 0x08 */ u8 vib[4];
-    /* 0x0C */ s16 bendRange;
-    /* 0x0E */ s16 soundCount;
-    /* 0x10 */ void *soundArray[1];
-} SndInst;
-
-typedef struct SndBank {
-    /* 0x00 */ s16 instCount;
-    /* 0x02 */ u8 flags;
-    /* 0x03 */ u8 pad;
-    /* 0x04 */ s32 sampleRate;
-    /* 0x08 */ SndInst *percussion;
-    /* 0x0C */ SndInst *instArray[1];
-} SndBank;
-
-typedef struct SndBankFile {
-    /* 0x00 */ s16 revision;
-    /* 0x02 */ s16 bankCount;
-    /* 0x04 */ SndBank *bankArray[1];
-} SndBankFile;
-
 /* One entry of the sound table D_802AD650 points to. */
 typedef struct SndEntry {
     /* 0x00 */ s8 unk0;
@@ -173,7 +145,7 @@ extern VoiceScript *D_802AD65C;
 struct SndpConfig80580 {
     s32 maxSounds;
     s32 count;
-    u8 *heap;
+    ALHeap *heap;
 };
 extern struct SndpConfig80580 D_802A12BC_cfg;
 #define D_802A12BC (D_802A12BC_cfg.maxSounds)
@@ -260,30 +232,46 @@ typedef struct SndHeader {
     /* 0x1A */ s16 scriptLen;
 } SndHeader;
 
-/* 'T2': the sounds (ALSound), relocated in place. */
-typedef struct SndWave {
+#ifdef TARGET_PC
+/* 'T2''s records as the file has them (an offset from the file's start
+ * where ALSound and ALWaveTable have a pointer), which the port reads into
+ * its own ALSounds (func_80269A84) */
+typedef struct {
+    /* 0x00 */ u32 envelope;
+    /* 0x04 */ u32 keyMap;
+    /* 0x08 */ u32 wavetable;
+    /* 0x0C */ u8 samplePan;
+    /* 0x0D */ u8 sampleVolume;
+    /* 0x0E */ u8 flags;
+} SndSoundFile; /* size 0x10 */
+
+typedef struct {
     /* 0x00 */ s32 base;
     /* 0x04 */ s32 len;
     /* 0x08 */ u8 type;
     /* 0x09 */ u8 flags;
-    /* 0x0C */ void *loop;
-    /* 0x10 */ void *book;
-} SndWave;
+    /* 0x0C */ u32 loop;
+    /* 0x10 */ u32 book;
+} SndWaveFile; /* size 0x14 */
 
-typedef struct SndSound {
-    /* 0x00 */ void *envelope;
-    /* 0x04 */ void *keyMap;
-    /* 0x08 */ SndWave *wavetable;
-    /* 0x0C */ u8 samplePan;
-    /* 0x0D */ u8 sampleVolume;
-    /* 0x0E */ u8 flags;
-} SndSound;
+/* the file's byte at an offset */
+static void *port_snd_at(SndSoundFile *file, u32 off) {
+    return (u8 *) file + off;
+}
+#endif
 
-/* D_802AD648: the bank file (func_802699C8) or the sounds (func_80269A84). */
+/* D_802AD648: the bank file (func_802699C8, libaudio.h's ALBankFile) or
+ * 'T2''s sounds (func_80269A84: ALSounds and their ALWaveTables, relocated
+ * in place as alBnkfNew does a bank's: SND_PATCH). */
 typedef union {
-    SndBankFile *bank;
-    SndSound *sounds;
+    ALBankFile *bank;
+    ALSound *sounds;
+#ifdef TARGET_PC
+    SndSoundFile *file; /* (as it was read, before func_80269A84) */
+#endif
 } SndData;
+
+#define SND_PATCH(src, type) src = (type *) ((u8 *) (src) + (PORT_UP(u32)) D_802AD648.sounds)
 
 extern SndData D_802AD648;
 
@@ -317,7 +305,7 @@ typedef struct SndConfig {
 
 extern SeqFile *D_802AD22C;
 extern SeqInfo *D_802AD230;
-extern SndBankFile *D_802AD21C;
+extern ALBankFile *D_802AD21C;
 extern u16 **D_802AD658;
 extern ChlState D_802AD340[16];
 extern ALCSPlayer *D_802AD220;
@@ -405,7 +393,7 @@ OSMesgQueue D_802AD1F8;
 u8 *D_802AD210; /* the heap's base */
 s32 D_802AD214;
 u8 D_802AD218;
-SndBankFile *D_802AD21C;
+ALBankFile *D_802AD21C;
 ALCSPlayer *D_802AD220;
 void *D_802AD224; /* the sequence */
 ALCSeq *D_802AD228;
@@ -520,7 +508,7 @@ ALSeqpConfig D_802A1298 = { 0x10, 0x80, 0x10, 0, &D_802AD120, func_8026A8B4, fun
 s32 D_802A12B4 = 2;
 s32 D_802A12B8 = 6;
 #ifdef TARGET_PC
-struct SndpConfig80580 D_802A12BC_cfg = { 8, 0x100, (u8 *) &D_802AD120 };
+struct SndpConfig80580 D_802A12BC_cfg = { 8, 0x100, &D_802AD120 };
 #else
 s32 D_802A12BC = 8;
 s32 D_802A12C0[] = { 0x100, (s32) &D_802AD120 };
@@ -920,8 +908,8 @@ static s16 func_80269AFC() {
     s32 size;
     s32 rom;
     SndHeader *hdr;
-    SndSound *snd;
-    SndWave *wave;
+    ALSound *snd;
+    ALWaveTable *wave;
 
     D_802AD658 = NULL;
     D_802A12BC = D_802A12B4 + D_802A12B8;
@@ -1026,8 +1014,8 @@ static s32 func_80269A8C(s32 size) {
 static s32 func_80269A84(SndHeader *hdr) {
     s32 size;
     s32 k;
-    SndSound *snd;
-    SndWave *wave;
+    ALSound *snd;
+    ALWaveTable *wave;
 
     hdr->rom = (u32) D_802A1344 + hdr->rom;
     hdr->table = (u32) D_802A1344 + hdr->table;
@@ -1050,27 +1038,27 @@ static s32 func_80269A84(SndHeader *hdr) {
        16-byte record has no room for them): the file stays as it came,
        for the envelopes, books and loops its records point into */
     {
-        u8 *raw = (u8 *) D_802AD648.sounds;
-        SndSound *nat = port_alloc(hdr->count * sizeof(SndSound));
-        SndWave **waves = port_alloc((size / 4 + 1) * sizeof(SndWave *));
+        SndSoundFile *recs = D_802AD648.file;
+        ALSound *nat = port_alloc(hdr->count * sizeof(ALSound));
+        ALWaveTable **waves = port_alloc((size / 4 + 1) * sizeof(ALWaveTable *));
         for (k = 0; k < hdr->count; k++) {
-            u8 *r = raw + k * 16;
-            u32 woff = *(u32 *) (r + 8);
+            SndSoundFile *r = &recs[k];
+            u32 woff = r->wavetable;
             snd = &nat[k];
-            snd->envelope = raw + *(u32 *) r;
-            snd->keyMap = raw + *(u32 *) (r + 4);
-            snd->samplePan = r[0xC];
-            snd->sampleVolume = r[0xD];
+            snd->envelope = port_snd_at(recs, r->envelope);
+            snd->keyMap = port_snd_at(recs, r->keyMap);
+            snd->samplePan = r->samplePan;
+            snd->sampleVolume = r->sampleVolume;
             snd->flags = 1;
             if (waves[woff / 4] == NULL) {
-                u8 *w = raw + woff;
-                wave = waves[woff / 4] = port_alloc(sizeof(SndWave));
-                wave->base = *(s32 *) w + hdr->table;
-                wave->len = *(s32 *) (w + 4);
-                wave->type = w[8];
+                SndWaveFile *w = port_snd_at(recs, woff);
+                wave = waves[woff / 4] = port_alloc(sizeof(ALWaveTable));
+                wave->base = w->base + hdr->table;
+                wave->len = w->len;
+                wave->type = w->type;
                 wave->flags = 1;
-                wave->book = raw + *(u32 *) (w + 0x10);
-                wave->loop = *(u32 *) (w + 0xC) != 0 ? raw + *(u32 *) (w + 0xC) : NULL;
+                wave->waveInfo.adpcmWave.book = port_snd_at(recs, w->book);
+                wave->waveInfo.adpcmWave.loop = w->loop != 0 ? port_snd_at(recs, w->loop) : NULL;
             }
             snd->wavetable = waves[woff / 4];
         }
@@ -1081,21 +1069,21 @@ static s32 func_80269A84(SndHeader *hdr) {
 #endif
     for (k = 0; k < hdr->count; k++) {
         /* fake: a byte step (`&D_802AD648.sounds[k]` or `+ k` shifts k each time round, where this steps a byte offset by 16) */
-        snd = (SndSound *) ((u8 *) D_802AD648.sounds + k * sizeof(SndSound));
+        snd = (ALSound *) ((u8 *) D_802AD648.sounds + k * sizeof(ALSound));
         if (snd->flags != 0) {
             continue;
         }
         snd->flags = 1;
-        snd->envelope = (u8 *) snd->envelope + (PORT_UP(u32)) D_802AD648.sounds;
-        wave = snd->wavetable = (SndWave *) ((u8 *) snd->wavetable + (PORT_UP(u32)) D_802AD648.sounds);
+        SND_PATCH(snd->envelope, ALEnvelope);
+        wave = SND_PATCH(snd->wavetable, ALWaveTable);
         if (wave->flags != 0) {
             continue;
         }
         wave->flags = 1;
         wave->base += hdr->table;
-        wave->book = (u8 *) wave->book + (PORT_UP(u32)) D_802AD648.sounds;
-        if (wave->loop != NULL) {
-            wave->loop = (u8 *) wave->loop + (PORT_UP(u32)) D_802AD648.sounds;
+        SND_PATCH(wave->waveInfo.adpcmWave.book, ALADPCMBook);
+        if (wave->waveInfo.adpcmWave.loop != NULL) {
+            SND_PATCH(wave->waveInfo.adpcmWave.loop, ALADPCMloop);
         }
     }
     return 0;
@@ -1141,9 +1129,9 @@ static s16 func_802699C0() {
     s16 total;
     s16 bi;
     s16 ii;
-    SndBankFile *f;
-    SndBank *bank;
-    SndInst *inst;
+    ALBankFile *f;
+    ALBank *bank;
+    ALInstrument *inst;
 
     total = 0;
     f = D_802AD648.bank;
@@ -1158,7 +1146,7 @@ static s16 func_802699C0() {
 }
 
 static s32 func_802699C8() {
-    SndBankFile *p;
+    ALBankFile *p;
     s32 size;
 
     size = D_802A134C - D_802A1348;
@@ -1274,26 +1262,26 @@ void func_80269704(u8 arg0) {
 }
 
 s16 *func_80269680(u32 arg0) {
-    u8 *sp4;                                      /* compiler-managed */
+    void *sp4;                                     /* compiler-managed */
 
     switch (arg0) {
     case 0:
-        sp4 = (u8 *) D_802AD220;
+        sp4 = D_802AD220;
         break;
     case 1:
-        sp4 = (u8 *) D_802AD64C;
+        sp4 = D_802AD64C;
         break;
     case 2:
-        sp4 = (u8 *) D_802AD21C;
+        sp4 = D_802AD21C;
         break;
     case 3:
-        sp4 = (u8 *) D_802AD654;
+        sp4 = D_802AD654;
         break;
     case 4:
-        sp4 = (u8 *) D_802AD65C;
+        sp4 = D_802AD65C;
         break;
     }
-    return (s16 *) sp4;
+    return sp4;
 }
 
 void func_802691A8() {
@@ -1669,8 +1657,8 @@ static void func_80268430(s16 idx, s16 script, s8 type) {
 }
 
 static void *func_80268438(s16 num) {
-    SndBank *bank;
-    SndInst *inst;
+    ALBank *bank;
+    ALInstrument *inst;
     s16 n;
     s16 i;
     s16 j;
@@ -2177,9 +2165,9 @@ s16 func_8026724C(s16 num) {
 
 static void func_8026706C(s16 num, SndDef *def) {
     SndEntry *e;
-    SndBankFile *f;
-    SndBank *bank;
-    SndInst *inst;
+    ALBankFile *f;
+    ALBank *bank;
+    ALInstrument *inst;
     u8 b;
     u8 i;
     u8 k;
@@ -2223,7 +2211,7 @@ static void func_8026706C(s16 num, SndDef *def) {
             break;
         case 0x5432:
             /* fake: a byte offset (`&D_802AD648.sounds[i]` or `+ i` adds base and offset the other way round) */
-            def->sound = (u8 *) D_802AD648.sounds + (e->unk4 & 0x7FFF) * sizeof(SndSound);
+            def->sound = (u8 *) D_802AD648.sounds + (e->unk4 & 0x7FFF) * sizeof(ALSound);
             if (e->unk4 < 0) {
                 def->unkF = 1;
             }

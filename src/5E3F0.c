@@ -422,15 +422,15 @@ void func_802513CC(void);
 f32 D_802A0D60[10] = {
     6.0f, 12.0f, 18.0f, 24.0f, 30.0f, -8.0f, -16.0f, -24.0f, -32.0f, -40.0f,
 };
-s32 D_802A0D88[3] = { 0x1A2, 0x1A3, -1 };
-s32 D_802A0D94[4] = { 0x190, 0x191, 0x192, -1 };
-s32 D_802A0DA4[4] = { 0x18D, 0x18E, 0x18F, -1 };
-s32 D_802A0DB4[5] = { 0x193, 0x194, 0x195, 0x1F, -1 };
-s32 D_802A0DC8[8] = { 0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0 };
-f32 D_802A0DE8[8] = { 180.0f, 135.0f, 90.0f, 45.0f, 0.0f, 315.0f, 270.0f, 225.0f };
-s32 D_802A0E08[4] = { 0, 0x200, 0x400, 0x800 };
-s32 D_802A0E18[8] = { 0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0 };
-f32 D_802A0E38[8] = { 180.0f, 135.0f, 90.0f, 45.0f, 0.0f, 315.0f, 270.0f, 225.0f };
+Tbl3_5E3F0 D_802A0D88 = { { 0x1A2, 0x1A3, -1 } };
+Tbl4_5E3F0 D_802A0D94 = { { 0x190, 0x191, 0x192, -1 } };
+Tbl4_5E3F0 D_802A0DA4 = { { 0x18D, 0x18E, 0x18F, -1 } };
+Tbl5_5E3F0 D_802A0DB4 = { { 0x193, 0x194, 0x195, 0x1F, -1 } };
+Tbl8i_5E3F0 D_802A0DC8 = { { 0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0 } };
+Tbl8f_5E3F0 D_802A0DE8 = { { 180.0f, 135.0f, 90.0f, 45.0f, 0.0f, 315.0f, 270.0f, 225.0f } };
+Tbl4_5E3F0 D_802A0E08 = { { 0, 0x200, 0x400, 0x800 } };
+Tbl8i_5E3F0 D_802A0E18 = { { 0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0 } };
+Tbl8f_5E3F0 D_802A0E38 = { { 180.0f, 135.0f, 90.0f, 45.0f, 0.0f, 315.0f, 270.0f, 225.0f } };
 void *D_802A0E58[] = {
     func_80245CDC, func_802512C0, func_8024557C, func_802457D8, func_802456FC,
     func_802455A8, func_80243DDC, func_80250338, func_802452E8, func_80245F74,
@@ -876,7 +876,7 @@ void func_802500D4() {
     s32 r;
     UnkStructA *obj;
 
-    tbl = *(Tbl4_5E3F0 *)D_802A0E08;
+    tbl = D_802A0E08;
     for (i = 0; i < 4; i++) {
         objs[i] = NULL;
         if (D_800AEDF0[i].unk14 != 0 && D_800AEDF0[i].unk24 != 0) {
@@ -1473,7 +1473,7 @@ void func_8024E088(s32 arg0) {
                 }
                 sp118 = func_8022F4AC(obj, 0x1E00, D_800AEDF0[arg0].unk4C);
                 if (sp118 != NULL) {
-                    func_80249648(arg0, (UnkStructA *)sp118, sp118->unk8);
+                    func_80249648(arg0, sp118, sp118->unk8);
                 }
                 func_8024891C(arg0);
                 sp74 = func_8022F4AC(obj, 0x10, D_800AEDF0[arg0].unk4C);
@@ -1877,8 +1877,8 @@ s32 func_8024D41C(f32 key) {
     s32 i;
     s32 r;
 
-    vals = *(Tbl8i_5E3F0 *)D_802A0DC8;
-    keys = *(Tbl8f_5E3F0 *)D_802A0DE8;
+    vals = D_802A0DC8;
+    keys = D_802A0DE8;
     r = -1;
     i = 0;
     while (i < 8 && r == -1) {
@@ -2028,7 +2028,7 @@ void func_8024CC58(s32 arg0) {
             r = func_80271540((s16)arg0);
             if (r != 0) {
                 func_80271BB8((s16)arg0);
-                D_800AEDF0[arg0].unk2C = (UnkStructA *) r;
+                D_800AEDF0[arg0].unk2C = r;
             } else {
                 func_80244354(arg0, 0xA0, 0);
                 func_802444B8(arg0, 0);
@@ -2036,7 +2036,7 @@ void func_8024CC58(s32 arg0) {
             }
         } else {
             func_802741D8((s16)arg0);
-            D_800AEDF0[arg0].unk2C = (UnkStructA *) func_80270714((s16)arg0);
+            D_800AEDF0[arg0].unk2C = func_80270714((s16)arg0);
             if (D_800AEDF0[arg0].unk2C == 0) {
                 func_80244354(arg0, 0xA0, 0);
                 func_802444B8(arg0, 0);
@@ -2062,7 +2062,7 @@ void func_8024C884(s32 arg0, f32 arg1, s32 arg2) {
     s32 t2;
     f32 vec[3];
 
-    tbl = *(Tbl4_5E3F0 *)D_802A0D94;
+    tbl = D_802A0D94;
     if (arg2 & 0x4000) {
         D_800AEDF0[arg0].unkAC++;
     }
@@ -2140,7 +2140,7 @@ void func_8024C53C(s32 arg0, f32 *arg1) {
     UnkStructA *r;
     f32 pos[3];
 
-    tbl = *(Tbl5_5E3F0 *)D_802A0DB4;
+    tbl = D_802A0DB4;
     obj = func_802443F4(arg0);
     if (obj->unk40->unk48->unk4[0].unk4 == 11.0f && !(D_800AEDF0[arg0].unk38 & 0x100)) {
         func_8022F808(obj, pos);
@@ -2854,7 +2854,7 @@ void func_8024A0DC(s32 arg0) {
         sid = id;
         t2 = func_80270714(sid);
         if (!t2) {
-            D_800AEDF0[id].unk2C = (UnkStructA *) func_80271540(sid);
+            D_800AEDF0[id].unk2C = func_80271540(sid);
             if (D_800AEDF0[id].unk2C != 0) {
                 func_80249FD4(id, 0);
                 func_80244354(id, 0x90000, 1);
@@ -2945,7 +2945,7 @@ void func_80249FD4(s32 arg0, s32 arg1) {
     Tbl4_5E3F0 tbl;
     UnkStruct_800AEDF0 *p;
 
-    tbl = *(Tbl4_5E3F0 *)D_802A0DA4;
+    tbl = D_802A0DA4;
     func_802444B8(arg0, 4);
     func_80244354(arg0, 0xA0, 1);
     p = &D_800AEDF0[arg0];
@@ -3555,7 +3555,7 @@ void func_80247D74(s32 arg0, f32 arg1, f32 arg2, s32 arg3, UnkStructA *arg4) {
     Vec3f dir;
 
     obj = func_802443F4(arg0);
-    ((UnkStructA *)obj)->unk68 = arg1;
+    obj->unk68 = arg1;
     D_802ACA44 = arg2;
     D_802AC8C8 = arg3;
     if (arg4 != NULL) {
@@ -3592,7 +3592,7 @@ void func_80247CD0(s32 arg0, s32 arg1) {
     D_802AC930[arg0] = arg1;
     func_80244354(arg0, 0x30020, 1);
     D_802AC918[arg0] = 0;
-    o = (UnkStructA *)(func_802443F4(arg0));
+    o = func_802443F4(arg0);
     D_802ACA48[arg0] = o->unk40->unk20;
     D_802ACA60[arg0] = D_802ACA48[arg0];
     func_80231408(o, 0x40000);
@@ -3609,7 +3609,7 @@ void func_80247A54(s32 arg0, UnkStructA *arg1, s32 arg2, s32 arg3) {
     s32 other;
     UnkStructA *obj;
 
-    tbl = *(Tbl3_5E3F0 *)D_802A0D88;
+    tbl = D_802A0D88;
     obj = func_802443F4(arg0);
     if (func_80244BA4(arg0, 0x200000)) {
         other = func_802441AC(obj->unk44);
@@ -4175,8 +4175,8 @@ void func_80245E2C(s32 arg0, s32 arg1) {
     Tbl8f_5E3F0 vals;
     s32 i;
 
-    keys = *(Tbl8i_5E3F0 *)D_802A0E18;
-    vals = *(Tbl8f_5E3F0 *)D_802A0E38;
+    keys = D_802A0E18;
+    vals = D_802A0E38;
     v = -1.0f;
     for (i = 0; i < 8 && v == -1.0f; i++) {
         if (arg1 == keys.v[i]) {
@@ -4253,7 +4253,7 @@ void func_802459BC(s32 arg0) {
     func_8022984C(p->unk28->unk40, 12);
     t1 = func_80243EB4(arg0, 0x200);
     if (t1) {
-        obj = (UnkStructA *)p->unk28;
+        obj = p->unk28;
         func_8022979C(obj->unk40, 4, 4);
         func_8022979C(obj->unk40, 5, 5);
         func_80231408(obj, 0x80000);

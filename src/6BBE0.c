@@ -267,7 +267,7 @@ s32 func_80232D18(UnkStructA *arg0, s32 arg1);
 s32 func_80238A10(void *, void *, PORT_RET(s32, void *), s32, s32);
 PORT_RET(void, s32) func_8023903C(s32);
 void func_80239094(void);
-s32 *func_802391F0(void);
+void *func_802391F0(void);
 UnkStruct_8023A834 *func_8023A834(void);
 UnkStructA *func_802443F4(s32 arg0);
 f32 func_8026E938(UnkStructA_40 *arg0);
@@ -720,7 +720,7 @@ void func_8025DAB0() {
     f32 f;
     f32 s;
 
-    player = (UnkStructA *) func_802391F0();
+    player = func_802391F0();
     obj = func_80231274(0xA, 0x03080000, 0xD0, NULL);
     dst = obj->unk40;
     src = player->unk40;
@@ -752,7 +752,7 @@ void func_8025D858() {
     s32 i;
     s32 j;
 
-    p = (UnkStructA *) func_802391F0();
+    p = func_802391F0();
     obj = func_80231274(0x32B, 0x03080080, 0x40, NULL);
     r1 = func_8025E63C();
     r2 = func_8025E63C();
@@ -865,7 +865,7 @@ void func_8025D35C() {
     f32 z;
 
     func_8026C660(0x239);
-    obj = (UnkStructA *) func_802391F0();
+    obj = func_802391F0();
     res = func_8026CE28(0x32E);
     dir = func_802519B4(obj->unk40->unk20);
     p = func_8022A6C4(res, 0);
@@ -955,7 +955,7 @@ void func_8025CEA0() {
     f32 x;
     f32 z;
 
-    player = (UnkStruct_800BCFE8 *) func_802391F0();
+    player = func_802391F0();
     if (player->unk74 == 90.0f) {
         sign = -1.0f;
     } else {
@@ -1001,7 +1001,7 @@ void func_8025CDAC() {
     s32 var_s0;
 
     D_802A0F9C = 1;
-    temp_s1 = (UnkStruct_800BCFE8 *) func_802391F0();
+    temp_s1 = func_802391F0();
     func_8026C660(0x2B0);
     func_8029279C(temp_s1->unk18->unk40, 0, 0, 0x1F, 0.7f);
     func_8023903C(0x14);
@@ -1024,7 +1024,7 @@ void func_8025CC5C() {
     UnkStructA *temp_v0;
     UnkStructA_40 *temp_v1;
 
-    sp2C = (UnkStruct_800BCFE8 *) func_802391F0();
+    sp2C = func_802391F0();
     temp_v0 = func_80231274(0x329, 0x03080000, 0xD0, NULL);
     temp_v1 = temp_v0->unk40;
     temp_a0 = sp2C->unk18->unk40;
@@ -1133,7 +1133,7 @@ void func_8025C628() {
     UnkStructA *temp_v0;
     UnkStructA *temp_v0_2;
 
-    temp_s0 = (UnkStruct_800BCFE8 *) func_802391F0();
+    temp_s0 = func_802391F0();
     temp_s1 = func_8023A840();
 loop_1:
     if (!(temp_s0->unk124 & 2) && (func_80244BA4(temp_s0->unkC, 0x1000) != 0)) {
@@ -1293,7 +1293,7 @@ static void func_802553D4() {
 
     sp108 = func_8023A840();
     sp148 = func_8023A834();
-    var_fp = (UnkStruct_800BCFE8 *) func_802391F0();
+    var_fp = func_802391F0();
     sp118 = var_fp->unkC;
     func_802515D8(var_fp);
     func_80255174(var_fp);

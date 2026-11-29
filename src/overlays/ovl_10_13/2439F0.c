@@ -1178,7 +1178,7 @@ void func_ovl10_13_80046940(s32 arg0) {
 /* obj0 is first the info, i first the player, and t is the wrap's inner
  * value (header). */
 static void func_ovl10_13_8004574C(void) {
-    UnkStructA *obj0;
+    UnkStructA *obj0; /* fake: also func_ovl10_13_80049728's UnkStruct_802AC610 (at -O3 a second local takes another frame slot) */
     UnkStructA *obj1;
     UnkStructA *obj2;
     f32 dy;
@@ -1189,7 +1189,7 @@ static void func_ovl10_13_8004574C(void) {
     f32 c;
     s32 limit;
     f32 t;
-    PORT_IP(s32) i;
+    PORT_IP(s32) i; /* fake: also func_ovl10_13_8004A770's UnkStruct_800BCFE8 (one local, one frame slot) */
 
     obj0 = (UnkStructA *)func_ovl10_13_80049728();
     D_ovl10_13_8004ADD0 = ((UnkStruct_802AC610 *)obj0)->unk30;

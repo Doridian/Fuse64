@@ -82,9 +82,10 @@ ALLOW_D = [
     (("Gfx_80225840", "UnkStruct_802AD6A0_0"),
      "two words: gfx.h's Gfx_80225840 a display list command (gbi.h's Gfx), 85A10's an audio command "
      "(abi.h's Acmd)"),
-    (("Trio_0D01", "UnkStruct_ovl0F_02_80048918", "Vec3i"),
-     "three words: types.h's Trio_0D01 a 0D set-up table's entry and UnkStruct_ovl0F_02_80048918 a 0F "
-     "switch's state, AA580's Vec3i func_8028FD88's result"),
+    (("MeshEntry", "Trio_0D01", "UnkStruct_ovl0F_02_80048918", "Vec3i"),
+     "three words: 47A80's MeshEntry a mesh entry (type, ..., display list), types.h's Trio_0D01 a 0D set-up "
+     "table's entry and UnkStruct_ovl0F_02_80048918 a 0F switch's state, AA580's Vec3i func_8028FD88's "
+     "result"),
     (("Pair_ovl0B_03", "UnkStruct_8014B008", "UnkTexFrame"),
      "two words: 0B_03's Pair a background animation step (frame, duration), structs.h's "
      "UnkStruct_8014B008 an asset archive cache page, model.h's UnkTexFrame a texture animation's "
@@ -624,6 +625,7 @@ def allowed_e(func, role):
 
 OFFSET_RE = re.compile(r"\bM2C_FIELD\(")
 COMMENT_RE = re.compile(r"\s*(/\*|//|\*(\s|/|$))")  # a comment line (not a `*p = ...` line)
+INLINE_COMMENT_RE = re.compile(r"/\*.*?\*/")  # a comment within a line
 # byte-offset accesses (m2c's M2C_FIELD, from a draft not yet typed) left in
 # src/ and include/: --check fails if the total rises above
 # this (CLAUDE.md, "Everything typed, every field a field"); lower it as
@@ -637,8 +639,22 @@ OFFSET_BASELINE = 0
 # genuine: an integer passed as a task's word (ZeroJump 0x1900's void *), a
 # float's bits, osVirtualToPhysical's argument, a `/* fake: */` that matches.
 # --check fails above CAST_BASELINE, like the offsets; lower it as they go
-CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);]")
-CAST_BASELINE = 229
+CAST_RE = re.compile(r"\((?:u8|s8|s16|u16|s32|u32|f32|void) ?\*\) *[^ ,);\]]")
+CAST_BASELINE = 207
+
+# casts to a struct or typedef pointer type, `(Ent88 *) p`, `(struct X *) q`:
+# mostly a variable, parameter, return or field with the wrong type (or a
+# local m2c merged from two objects, the frame keeping one slot).  The SDK's
+# display-list and message types aside (Gfx, its word view Gfx_80225840,
+# Acmd, Mtx, Vtx, OSMesg: a display list built in a buffer, a message's
+# word), a macro's `__type` and a constant (a `(T *) -1` sentinel); a
+# function pointer's parameter list (`(*f[])(T *) = {`) isn't a cast, and
+# lowercase names are the scalars above.
+# --check fails above STRUCT_CAST_BASELINE; lower it as they go
+STRUCT_CAST_SDK = ("Gfx", "Gfx_80225840", "Acmd", "Mtx", "Vtx", "OSMesg")
+STRUCT_CAST_RE = re.compile(r"\((?:struct\s+)?(?!(?:%s|__\w*)\s*\*)[A-Z_][A-Za-z0-9_]*\s*\*+\)\s*(?!-?\s*\d)[^ ,);={]"
+                            % "|".join(STRUCT_CAST_SDK))
+STRUCT_CAST_BASELINE = 168
 
 
 def macro_counts(regex):
@@ -656,7 +672,7 @@ def macro_counts(regex):
                 for line in open(os.path.join(d, f), errors="replace"):
                     if line.lstrip().startswith("#define") or COMMENT_RE.match(line):
                         continue
-                    n += len(regex.findall(line))
+                    n += len(regex.findall(INLINE_COMMENT_RE.sub("", line)))
                 if n:
                     out[os.path.join(rel, f)] = n
     return out
@@ -670,6 +686,11 @@ def offset_counts():
 def cast_counts():
     """{file: pointer casts} (#define and comment lines aside)"""
     return macro_counts(CAST_RE)
+
+
+def struct_cast_counts():
+    """{file: casts to a struct pointer type} (#define and comment lines aside)"""
+    return macro_counts(STRUCT_CAST_RE)
 
 
 def main():
@@ -851,8 +872,18 @@ def main():
         print("  more than the baseline: give the objects their types (CLAUDE.md, \"Everything typed\")")
     elif ctotal < CAST_BASELINE:
         print("  fewer than the baseline: lower CAST_BASELINE in %s to %d" % (os.path.relpath(__file__, ROOT), ctotal))
+    scasts = struct_cast_counts()
+    stotal = sum(scasts.values())
+    print("\nstruct pointer casts ((Ent88 *), (Vec3f *), ...; not Gfx, Acmd, Mtx, Vtx, OSMesg): %d (baseline %d)"
+          % (stotal, STRUCT_CAST_BASELINE))
+    for f, n in sorted(scasts.items(), key=lambda kv: (-kv[1], kv[0])):
+        print("  %5d %s" % (n, f))
+    if stotal > STRUCT_CAST_BASELINE:
+        print("  more than the baseline: give the variables their types (CLAUDE.md, \"Everything typed\")")
+    elif stotal < STRUCT_CAST_BASELINE:
+        print("  fewer than the baseline: lower STRUCT_CAST_BASELINE in %s to %d" % (os.path.relpath(__file__, ROOT), stotal))
     if a.check and (dup_a or conf_c or open_b or open_d or open_e or new_e or gone_e or bad_cls
-                    or total > OFFSET_BASELINE or ctotal > CAST_BASELINE):
+                    or total > OFFSET_BASELINE or ctotal > CAST_BASELINE or stotal > STRUCT_CAST_BASELINE):
         return 1
     return 0
 

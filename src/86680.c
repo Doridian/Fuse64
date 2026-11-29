@@ -8,9 +8,7 @@
 #include "48600.h"
 
 typedef struct {
-    /* 0x00 */ f32 unk0;
-    /* 0x04 */ f32 unk4;
-    /* 0x08 */ f32 unk8;
+    /* 0x00 */ Vec3f unk0;
     /* 0x0C */ s32 unkC;
     /* 0x10 */ s32 unk10;
 } UnkStruct_800BD778; /* size 0x14 */
@@ -162,9 +160,9 @@ s32 func_8026C51C(s32 arg0, f32 x, f32 y, f32 z) {
         idx = func_802675F4(arg0, angle, dist);
         if (idx != -1) {
             D_800BD778[idx].unkC = 1;
-            D_800BD778[idx].unk0 = x;
-            D_800BD778[idx].unk4 = y;
-            D_800BD778[idx].unk8 = z;
+            D_800BD778[idx].unk0.x = x;
+            D_800BD778[idx].unk0.y = y;
+            D_800BD778[idx].unk0.z = z;
             D_800BD778[idx].unk10 = arg0;
             return idx;
         }
@@ -197,17 +195,17 @@ static s32 func_8026C494(s32 id) {
 
 void func_8026C454(s32 arg0, f32 x, f32 y, f32 z) {
     if (arg0 != -1) {
-        D_800BD778[arg0].unk0 = x;
-        D_800BD778[arg0].unk4 = y;
-        D_800BD778[arg0].unk8 = z;
+        D_800BD778[arg0].unk0.x = x;
+        D_800BD778[arg0].unk0.y = y;
+        D_800BD778[arg0].unk0.z = z;
     }
 }
 
 void func_8026C40C(s32 arg0, Vec3f *arg1) {
     if (arg0 != -1) {
-        D_800BD778[arg0].unk0 = arg1->x;
-        D_800BD778[arg0].unk4 = arg1->y;
-        D_800BD778[arg0].unk8 = arg1->z;
+        D_800BD778[arg0].unk0.x = arg1->x;
+        D_800BD778[arg0].unk0.y = arg1->y;
+        D_800BD778[arg0].unk0.z = arg1->z;
     }
 }
 
@@ -239,7 +237,7 @@ void func_8026C208(void) {
             if (func_80266CD4(id) == 0) {
                 D_800BD778[i].unk10 = -1;
             } else if (i == D_802A13C0 && D_800BD778[i].unkC != 0) {
-                func_8026C0A8((Vec3f *) &D_800BD778[i], &angle, &dist);
+                func_8026C0A8(&D_800BD778[i].unk0, &angle, &dist);
                 func_80266644(id, angle, dist);
             }
         }

@@ -67,11 +67,14 @@ from a gameplay digest, by the game's frame: "The gameplay digest"),
 `--save-dir DIR` (the EEPROM file
 `fuse64.<v>.eep`), `--wav FILE`, `--hash` (each retrace's picture
 hash), `--vi-raw` (the color image as it is, without the VI: "The VI"),
-`--renderer soft` (the microcode, the default), `hle-sw` (the HLE front
+`--renderer soft` (the microcode), `hle-sw` (the HLE front
 end: "Graphics"), `gl` (the HLE front end drawn by OpenGL, offscreen,
 exactly) or `gl-fast` (OpenGL's approximate path: "The OpenGL
-renderer"), `--scale N` (gl-fast's images at N times the N64's
-resolution, 1 to 8: "The approximate path"), `--audio hle` (the audio microcode in C, the
+renderer"); without it, a window's run is gl-fast with an enhancement on
+(the default) and gl with none, and a headless, deterministic or replayed
+one soft ("Which renderer"), `--scale N` (gl-fast's images at N times
+the N64's resolution, 1 to 8; 3 by default with a window: "The
+approximate path"), `--no-scale` and `--no-enhancements`, `--audio hle` (the audio microcode in C, the
 default) or `lle` (the game's audio microcode on the RSP interpreter,
 also `PORT_AUDIO_LLE=1`: "Audio"), `-v`. With a window the
 keyboard (arrows, Z, X, C, A, S, Enter) and SDL's game controllers are
@@ -2600,7 +2603,7 @@ Its parts (port/host/gfx.h has the interface between them):
 | gfx_rdp.c | the RDP's state and its decoding, what a back end draws with: the state commands, tiles, TMEM and its loads, the texel formats, the combiner's selectors |
 | gfx_soft.c | the software back end (`--renderer soft` and `hle-sw`): the RDP's rasterizer, exact (triangles, rectangles, the pixel pipeline, coverage and the hidden bits, the z-buffer) |
 | gfx_gl.c | the OpenGL back end (`--renderer gl`): the same pixel pipeline in a fragment shader, exact ("The OpenGL renderer") |
-| gfx_glfast.c | the OpenGL back end's approximate path (`--renderer gl-fast`): the GPU's rasterizer, depth test and blending, multisampled, with gfx_gl.c's images, textures and VI ("The approximate path") |
+| gfx_glfast.c | the OpenGL back end's approximate path (`--renderer gl-fast`): the GPU's rasterizer; at 1x each pixel's fragments kept and replayed through the exact shader's memory stage, scaled multisampled; with gfx_gl.c's images, textures and VI ("The approximate path") |
 | vi.c | the VI ("The VI") |
 
 **The RSP's side is the game's microcode.** port/host/rsp.c interprets
@@ -2877,21 +2880,60 @@ the enhancements; WebGL2 (the z image's write mask is
 
 **The approximate path.** `--renderer gl-fast` (port/host/gfx_glfast.c)
 is OpenGL's second path, DozerEncore's way: the triangles go to the GPU's
-own rasterizer, with its blending and depth test, the combiner in a
-shader, and no emulation of the RDP's memory as it draws (no layers, no
-barriers, nothing read back between primitives: the memory's part is
-replayed per pixel once a flush, below). It is the base for the
-enhancements (scaling, widescreen, interpolation), which the exact
-shader, walking the RDP's edges at 1x, can't carry. Which path is used
-(DESIGN's policy, to be wired with the enhancements): with a window and
-any enhancement on, gl-fast; with them all off, the exact `gl`; headless,
-deterministic runs and replays stay `soft`. Until then gl-fast and
-`--scale` are picked by hand (the window's default is still soft): the
-policy goes in with the window's scale and widescreen, which need a
-window to try.
+own rasterizer, the combiner in a shader, and no emulation of the RDP's
+memory as it draws (no layers, no barriers, nothing read back between
+primitives: the memory's part is replayed per pixel once a flush, below).
+It is the base for the enhancements (scaling, widescreen, interpolation),
+which the exact shader, walking the RDP's edges at 1x, can't carry.
 
-It shares gfx_gl.c's images (textures, read back where RDRAM is read, as
-above), texture cache, draw state and the VI's shaders. The rest:
+**Which renderer.** Without `--renderer` (main.c, `host_gfx_policy`):
+with a window, gl-fast when any enhancement is on and the exact `gl`
+when they are all off; headless, `--deterministic` and `--replay` runs
+stay `soft`, 4:3, 1x, no interpolation. The enhancements are on by
+default, each with a `--no-` option; `--no-enhancements` turns them all
+off. Of them only the scale exists now: `--scale 3` by default with a
+window (its 960x720), `--no-scale` (or `--scale 1`) for the N64's
+resolution, so a window run is `gl-fast --scale 3` and `--no-scale` makes
+it the exact `gl`. Widescreen and interpolation (below) will join with
+their own `--no-widescreen` and `--no-interpolation`. Where there is no
+OpenGL (no context from the window or EGL, or a build without it) the
+window's renderer is soft (`host_gfx_init`; "gfx: no OpenGL"). An explicit
+`--renderer` is always taken as it is (`--scale` then 1 unless given).
+The window itself is untried here (the runs are headless): the chosen
+renderer and scale are logged ("gfx: the gl-fast renderer, scaled").
+
+At 1x with OpenGL 4.3 (the default there; `PORT_GL_LIST=0` the
+multisampled replay below instead) the replay's input is each pixel's
+whole history, the **fragment lists** (`gl_list`): each primitive is drawn
+over the box of pixels the exact path draws it over (gfx_gl.c's gl_tri:
+its edges' extremes in its rows, within the scissor; a polygon of its
+corners, grown, missed pixels where the edges cross, as the RDP still
+draws them), with depth clamping (the box's corners carry the depth's
+plane far past the primitive, and GL's near and far planes clipped them).
+The shader is gfx_gl.c's exact one with `LIST` (the RDP's edges and
+coverage, attributes, texels, combiner, dither and alpha compare: nothing
+the memory changes), and instead of reading the memory it keeps what the
+RDP's memory stage takes of the pixel (the color, alpha, shade alpha,
+coverage, z, dz and the dither's threshold; a fill or copy rectangle's
+color and coverage; the z image's fill) as a record of 32 bytes, linked
+into a list for each pixel (a head image, R32UI, and a buffer of 4M
+records, a flush made early where its primitives' boxes could pass it). At
+the flush's end one pass sorts each pixel's records by their primitives'
+numbers (64 in registers, more a smallest at a time) and replays them in
+the commands' order through gfx_gl.c's `rdp_mem` (the exact shader's memory
+stage, a function both share: the z test, the blender with its divider,
+the coverage, the masks of what each draw state writes) over the images
+as image load/store: the color image's texture and the z image's, which
+with the lists is the exact path's R32UI (the halfword and hidden bits:
+dz kept between flushes) instead of a depth texture. So each pixel is the
+RDP's, whatever order the GPU drew in, with no layers or barriers, and
+the readers, the VI and the read-backs are the exact path's.
+`PORT_GLF_PROBE=X,Y[,FROM]` logs that pixel's records at each flush.
+
+Scaled (and without OpenGL 4.3) it is the multisampled path, the rest of
+this section, which shares gfx_gl.c's images (textures, read back where
+RDRAM is read, as above), texture cache, draw state and the VI's
+shaders:
 
 - A triangle command is the polygon its edges bound (a triangle, or a
   rectangle's quad), its corners where the edges cross the top, middle
@@ -2975,44 +3017,58 @@ above), texture cache, draw state and the VI's shaders. The rest:
   slope bits 0.
 
 `PORT_GLF_PROBE=X,Y[,FROM]` logs a pixel's samples (primitive, flags,
-writes, z, color) at each resolve from retrace FROM: with
+writes, z, color) at each resolve from retrace FROM (with the fragment
+lists, its records): with
 `PORT_GFX_TRACE=X,Y` on soft, what a pixel that differs started from.
 
 Against soft (gl_cmp.py's `--approx`, the default for `--gl gl-fast`:
 the thresholds on each scenario's averages, the digest, RDRAM outside
-the images; radeonsi, 2026-11-28, us at gl_cmp's default intervals, eu and jp's
-battle every 100 retraces), before the replay (2026-11-27) and now:
+the images; radeonsi, us at gl_cmp's default intervals, eu and jp's
+battle every 100 retraces): before the replay (09ab2745, built again on
+2026-11-28 for reset), the multisampled replay (2026-11-28, now
+`PORT_GL_LIST=0`) and the fragment lists (2026-11-28):
 
-| | mean (worst picture), before | >24 (worst), before | mean (worst picture), now | >24 (worst), now | digest |
-|---|---|---|---|---|---|
-| us legal | 0.11 (0.11) | 0.17% (0.17%) | 0.00 (0.00) | 0.000% (0.000%) | the same |
-| us menus | 1.10 (3.63) | 0.50% (2.29%) | 0.93 (3.40) | 0.300% (1.223%) | the same |
-| us battle | 0.62 (4.28) | 0.60% (1.53%) | 0.28 (3.96) | 0.155% (0.714%) | the same |
-| us story | 1.34 (4.43) | 0.86% (3.83%) | 1.08 (4.48) | 0.454% (1.525%) | the same |
-| us warp-stage | 0.64 (3.38) | 0.76% (2.43%) | 0.52 (3.38) | 0.583% (1.493%) | the same |
-| us warp-boss | 0.84 (3.38) | 0.81% (3.20%) | 0.59 (3.38) | 0.389% (2.198%) | the same |
-| us attract | 0.91 (21.39) | 0.92% (27.4%) | 0.59 (21.08) | 0.684% (27.3%) | the same |
-| us reset | 0.38 (3.38) | 0.15% (0.74%) | 0.69 (5.17) | 0.218% (1.544%) | the same |
-| eu battle | | | 0.18 (2.41) | 0.114% (0.508%) | the same |
-| jp battle | | | 0.33 (4.55) | 0.171% (0.604%) | the same |
+| | mean (worst), before | >24 (worst), before | mean (worst), replay | >24 (worst), replay | the fragment lists | digest |
+|---|---|---|---|---|---|---|
+| us legal | 0.11 (0.11) | 0.17% (0.17%) | 0.00 (0.00) | 0.000% (0.000%) | 6 of 6 pictures soft's | the same |
+| us menus | 1.10 (3.63) | 0.50% (2.29%) | 0.93 (3.40) | 0.300% (1.223%) | 60 of 60 | the same |
+| us battle | 0.62 (4.28) | 0.60% (1.53%) | 0.28 (3.96) | 0.155% (0.714%) | 120 of 120 | the same |
+| us story | 1.34 (4.43) | 0.86% (3.83%) | 1.08 (4.48) | 0.454% (1.525%) | 240 of 240 | the same |
+| us warp-stage | 0.64 (3.38) | 0.76% (2.43%) | 0.52 (3.38) | 0.583% (1.493%) | 100 of 100 | the same |
+| us warp-boss | 0.84 (3.38) | 0.81% (3.20%) | 0.59 (3.38) | 0.389% (2.198%) | 100 of 100 | the same |
+| us attract | 0.91 (21.39) | 0.92% (27.4%) | 0.59 (21.08) | 0.684% (27.3%) | 60 of 60 | the same |
+| us reset | 0.80 (5.21) | 0.367% (2.301%) | 0.69 (5.17) | 0.218% (1.544%) | 60 of 60 | the same |
+| eu battle | | | 0.18 (2.41) | 0.114% (0.508%) | 60 of 60 | the same |
+| jp battle | | | 0.33 (4.55) | 0.171% (0.604%) | 60 of 60 | the same |
 
-The means are under 3 everywhere, and legal is soft's; the share of
-pixels more than 24 off is still over 0.1% elsewhere (battle 0.11% to
-0.17%, menus 0.30%). RDRAM outside the images is soft's everywhere but
-attract's demos' pictures (a copy of the shown image the game makes with
-the CPU: 0x30F000-, the approximate image's, as expected; at retraces
-1380 to 1420 that picture shows other demos' pictures in most of its
-tiles, mean 21, with the digest the same, not understood yet; the exact
-`gl` is soft's there). What is left over 24 (scratch/gl-approx's
-fbcmp.py and trace.sh, with the probe): the menus' translucent bubbles'
-highlights (FORCE_BL layers over each other, one streak brighter than
-soft's: not found yet), and scattered silhouette pixels whose coverage
-differs by a sample or two (the GPU's sample positions are not the
-RDP's, and a sample's owner is decided by GL's depth test at the
-sample, not the RDP's at the pixel). The game's state never depended on
-the pictures: the digest is the same in every scenario and version.
-Speed, headless: battle 6000 retraces 10 s against soft's 122 s, menus
-4.5 s against 98 s (gl_cmp's runs, with the captures).
+With the fragment lists every picture is soft's (mean 0, none over 24),
+and RDRAM too, the images with it, at every point compared (attract's
+demos' pictures, which the CPU copies from the shown image, included).
+The table's earlier "before" row for reset (0.38, 0.15%) wasn't
+reproducible: 09ab2745 built whole again gives 0.80 and 0.367% at the
+same intervals (0.364% every 100 retraces, as its gfx_gl*.c on today's
+tree), so the replay improved reset as it did the rest; there was no
+regression. Two faults on the way to them, for the record: the
+grown polygon (each pixel whose centre is within a pixel of the edges'
+corners) missed pixels the RDP draws (where the edges cross), and the
+boxes were clipped by GL's near and far planes where the depth's plane
+leaves 0 to 1 at their corners (warp-boss's decals; depth clamping). Speed,
+headless: battle 6000 retraces 7 s against soft's 82 s, story 12000 19 s
+against 232 s (gl_cmp's runs, with the captures). test.py's legal,
+menus, battle and story with `--renderer gl-fast` give soft's references
+(every retrace's picture, the sound, the save, the digest), and battle's
+digest at `--scale 3` is still soft's.
+
+The multisampled replay's notes (scaled, or without the lists): what is
+left over 24 (scratch/gl-approx's fbcmp.py and trace.sh, with the
+probe) is the menus' translucent bubbles' highlights (FORCE_BL layers
+over each other, one streak brighter than soft's), and scattered
+silhouette pixels whose coverage differs by a sample or two (the GPU's
+sample positions are not the RDP's, and a sample's owner is decided by
+GL's depth test at the sample, not the RDP's at the pixel): the samples
+keep only the last primitive each, which the lists don't lose. The game's
+state never depended on the pictures: the digest is the same in every
+scenario and version, either way.
 
 **Scaling.** `--scale N` (1 to 8; gl-fast only, multisampled) draws the
 images at N times the N64's resolution: the multisampled images and the

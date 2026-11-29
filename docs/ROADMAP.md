@@ -386,11 +386,15 @@ docs/PORT.md), for accuracy and fidelity alike:
       eu and jp's battle ("The OpenGL renderer"); the approximate path
       for the enhancements (`--renderer gl-fast`: the GPU's rasterizer,
       multisampled, the RDP's coverage and memory replayed at each
-      resolve), with `--scale N` (the digest soft's at 3x). Left:
-      gl-fast's pictures within 0.1% of pixels over 24 off (legal is
-      soft's; battle 0.11-0.17%, menus 0.30%: "The approximate path"),
-      the window following the scale, the renderer chosen by the
-      enhancements (DESIGN's policy).
+      resolve), with `--scale N` (the digest soft's at 3x); at 1x its
+      fragment lists (each pixel's fragments replayed through the exact
+      shader's memory stage) make every picture soft's in every gl_cmp
+      scenario of us and eu's and jp's battle, far within the bars (mean
+      under 3, under 0.1% over 24); the renderer chosen by the
+      enhancements (a window: gl-fast with one on, the default `--scale
+      3`, gl with `--no-enhancements`; headless, deterministic and replays
+      soft: "Which renderer"). Left: the window following the scale, and
+      trying the window itself.
 - [x] **Audio checked**: against mupen64plus's output (RMS and correlation,
       as DozerEncore's "Audio"), and libaudio against the original's (an
       oracle, as DozerEncore's "The libaudio oracle"): docs/PORT.md,

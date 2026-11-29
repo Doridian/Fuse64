@@ -300,12 +300,17 @@ static void usage(const char *argv0) {
             "  --wav FILE          the sound to a WAV file\n"
             "  --hash              print each retrace's picture hash\n"
             "  --vi-raw            show the color image as it is, without the VI's filters\n"
-            "  --scale N           gl-fast's internal resolution, N times the N64's (1 to 8; 1, the default:\n"
-            "                      within the thresholds of soft's; more: the picture drawn larger, without the VI's filters)\n"
+            "  --scale N           gl-fast's internal resolution, N times the N64's (1 to 8; with a window and\n"
+            "                      no --renderer, 3; else 1: within the thresholds of soft's; more: the picture\n"
+            "                      drawn larger, without the VI's filters)\n"
+            "  --no-scale          the enhancement off: the N64's resolution (--scale 1)\n"
+            "  --no-enhancements   every enhancement off (now --no-scale): with a window, the exact gl\n"
             "  --renderer NAME     the renderer: soft (the game's microcode on the RSP, the RDP in software:\n"
-            "                      exact, the default), hle-sw (the microcode's commands in C, the same RDP),\n"
+            "                      exact), hle-sw (the microcode's commands in C, the same RDP),\n"
             "                      gl (hle-sw's commands drawn by OpenGL, exact: docs/PORT.md, \"The OpenGL renderer\"),\n"
-            "                      gl-fast (the same with the GPU's rasterizer, depth test and blending: approximate)\n"
+            "                      gl-fast (the same with the GPU's rasterizer: the base of the enhancements).\n"
+            "                      Without it: with a window, gl-fast with an enhancement on (the default) and\n"
+            "                      gl with none; headless, --deterministic and --replay runs soft\n"
             "  --audio NAME        the audio microcode: hle (in C, the default) or lle (the game's own on the\n"
             "                      RSP interpreter: docs/PORT.md, \"Audio\"; also PORT_AUDIO_LLE=1)\n"
             "  -v                  more log\n",
@@ -385,6 +390,7 @@ static void dump_rdram(void) {
 int main(int argc, char **argv) {
     const char *rom_path = NULL;
     int save_dir_given = 0;
+    int renderer_given = 0, scale_given = 0, no_scale = 0;
 #ifdef PORT_AUDIO_RECORD
     /* (the libaudio oracle's recorder: the same addresses every run, the
        heap's too, for the replay to map) */
@@ -423,7 +429,10 @@ int main(int argc, char **argv) {
             print_hash = 1;
         else if (!strcmp(a, "--vi-raw"))
             host_vi_raw = 1;
+        else if (!strcmp(a, "--no-scale") || !strcmp(a, "--no-enhancements"))
+            no_scale = 1;
         else if (!strcmp(a, "--scale") && i + 1 < argc) {
+            scale_given = 1;
             host_gfx_scale = atoi(argv[++i]);
             if (host_gfx_scale < 1 || host_gfx_scale > 8) {
                 fprintf(stderr, "fuse64: --scale %s: from 1 to 8\n", argv[i]);
@@ -431,6 +440,7 @@ int main(int argc, char **argv) {
             }
         }
         else if (!strcmp(a, "--renderer") && i + 1 < argc) {
+            renderer_given = 1;
             if (!host_gfx_renderer(argv[++i])) {
                 fprintf(stderr, "fuse64: --renderer %s: no such renderer (there are soft, hle-sw and, in a build with OpenGL, gl and gl-fast)\n", argv[i]);
                 exit(2);
@@ -454,6 +464,19 @@ int main(int argc, char **argv) {
     }
     if (deterministic < 0)
         deterministic = host_headless;
+    /* the renderer, when none was asked for (docs/PORT.md, "Which
+       renderer"): with a window, the approximate OpenGL path with any
+       enhancement on (the default: now the scale, 3, the window's 960x720),
+       the exact one with all of them off; headless, deterministic and
+       replayed runs stay soft, 1x (the window's falls back to soft where
+       there is no OpenGL: host_gfx_init) */
+    if (no_scale)
+        host_gfx_scale = 1;
+    if (!renderer_given && !deterministic) {
+        if (!scale_given && !no_scale)
+            host_gfx_scale = 3;
+        host_gfx_policy(host_gfx_scale > 1);
+    }
     clock_gettime(CLOCK_MONOTONIC, &t0);
     fatal_box = !host_headless;
     if (!rom_path && !host_headless)

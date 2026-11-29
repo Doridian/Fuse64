@@ -62,6 +62,9 @@ void host_input_frame(void);            /* once a retrace: the script's next lin
 /* gfx.c: the graphics tasks (gfx.h has the renderer's parts) */
 int host_gfx_renderer(const char *name);    /* --renderer: 0 if there is none of that name */
 int host_gfx_gl(void);                      /* whether the renderer has a GL context (gfx_gl.c) */
+/* the renderer chosen for a window run (no --renderer): gl-fast with an
+   enhancement on, else gl; soft where there is no OpenGL */
+void host_gfx_policy(int enhanced);
 void host_gfx_init(void);
 void host_gfx_retrace(void);                /* each retrace (main.c) */
 /* gfx_soft.c: RDRAM's hidden bits, a byte a halfword (HB_CLEAN: never

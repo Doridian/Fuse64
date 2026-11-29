@@ -48,6 +48,8 @@ typedef struct {
 /* ---- gfx_gl.c -------------------------------------------------------------------------------- */
 
 extern int gl_fast;             /* the approximate path's run (the z image a depth texture) */
+extern int gl_list;             /* (at 1x: each pixel's fragments kept, the z image the exact path's) */
+extern const char *gl_fs_main;  /* GLSL: the exact path's pixel (with LIST: its fragment, kept) */
 extern const char *gl_fs_lib;   /* GLSL: the tiles' sampling, the combiner's inputs, the noise */
 GLuint gl_compile(GLenum type, int n, const char *const *src);
 GLuint gl_link(GLuint vs, GLuint fs);
@@ -63,6 +65,7 @@ extern int gl_samples;
 extern int gl_scale;            /* (the approximate path: its images' scale; 1, the N64's) */
 extern int gl_rdp_samples;      /* (the samples at the RDP's places: ARB_sample_locations) */
 void gl_resolve(void);
+void gl_list_images(GLuint *c, GLuint *z);
 /* the draw state of a primitive of this kind with gs's state now (its
    hash in *hash) */
 const DrawState *gl_state(int kind, int tile, uint64_t *hash);

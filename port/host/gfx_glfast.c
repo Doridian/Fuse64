@@ -6,6 +6,12 @@
  * blending, and no per-pixel emulation of the RDP's memory.  The base the
  * enhancements (scaling, widescreen, interpolation) are to be built on.
  *
+ * At 1x with OpenGL 4.3 (gl_list) each pixel's fragments are kept instead,
+ * as records in a list for each pixel, and replayed at the flush's end
+ * through gfx_gl.c's memory stage (rdp_mem), in the commands' order: the
+ * fragment lists, below; the RDP's pixels exactly.  What follows is the
+ * multisampled path: scaled, or without OpenGL 4.3 (PORT_GL_LIST=0).
+ *
  * It shares gfx_gl.c's images (the color image a texture, read back where
  * something reads RDRAM; the z image a depth texture here), its texture
  * cache, its draw state (the uniforms) and its VI.  What it does instead:
@@ -79,7 +85,8 @@ typedef struct {
     float c[4];
     float s, t, w, tex;
     int32_t e[3][4];            /* the RDP's edges (the coverage), as the exact shader's v_e0-v_e2 */
-    uint32_t seq, pad[3];       /* the primitive's number (multisampled: the resolve's coverage) */
+    uint32_t seq;               /* the primitive's number (multisampled: the resolve's coverage) */
+    uint32_t st, pad[2];        /* (the fragment lists: its draw state's number in the flush) */
     int32_t a[8][4];            /* the attributes' coefficients (start, x, e, y: the RDP's at the pixel) */
 } FVtx;
 
@@ -87,7 +94,7 @@ typedef struct {
 typedef struct {
     int32_t st[S_N][4];
     GLuint tex[2];
-    int blend, akeep, cmask, depth, dfunc, dmask, fragz;
+    int blend, akeep, cmask, amask, depth, dfunc, dmask, fragz;
     int sc[4];                  /* the scissor, pixels: x y w h */
 } FState;
 
@@ -124,6 +131,8 @@ static const char *vs_src =
     "layout(location = 12) in ivec4 a_a4;\n"
     "layout(location = 13) in ivec4 a_a5;\n"
     "layout(location = 14) in ivec4 a_a6;\n"
+    "layout(location = 15) in uint a_st;\n"
+    "flat out uint v_st;\n"
     "flat out ivec4 v_e0, v_e1, v_e2, v_a0, v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_a7;\n"
     "flat out uint v_seq;\n"
     "noperspective out vec4 v_col;\n"
@@ -137,6 +146,7 @@ static const char *vs_src =
     "    v_e0 = a_e0; v_e1 = a_e1; v_e2 = a_e2; v_a7 = a_a7;\n"
     "    v_a0 = a_a0; v_a1 = a_a1; v_a2 = a_a2; v_a3 = a_a3; v_a4 = a_a4; v_a5 = a_a5; v_a6 = a_a6;\n"
     "    v_seq = a_seq;\n"
+    "    v_st = a_st;\n"
     "}\n";
 
 static const char *fs_head =
@@ -587,6 +597,284 @@ static const char *rs_fs_src =
 static GLuint rs_prog;
 static GLint rs_u_n;
 
+/* The fragment lists (gl_list: at 1x, OpenGL 4.3).  Each primitive is drawn
+   over the pixels its coverage may touch (the exact path's box), and
+   the shader, gfx_gl.c's exact one with LIST (the RDP's edges, attributes,
+   texels, combiner, dither and alpha compare: nothing the memory changes),
+   keeps what the RDP's memory stage takes of the pixel (its color, alpha,
+   shade alpha, coverage, z, dz, the dither's threshold; a fill or copy
+   rectangle's color and coverage, the z image's fill) as a record, in a list
+   for each pixel (a head image, the records linked, in a buffer).  At the
+   flush's end each pixel's records are sorted by their primitives' numbers
+   and replayed in the commands' order over the memory as gfx_gl.c's rdp_mem
+   (the blender, the z test, the coverage, from the images: the color
+   image's color and coverage, the z image's halfword and hidden bits), and
+   the images written: so the pixels are the RDP's, whatever order the GPU
+   drew them in, with no barriers or layers.  The records a flush may make
+   are bounded by its primitives' boxes; a flush that would pass the
+   buffer's room is made before the primitive. */
+#define LIST_CAP (1 << 22)
+static GLuint list_prog, lres_prog, list_fbo, list_head, list_buf[3];
+static GLint list_u_st, lres_u_seq0;
+static long long list_bound;            /* the records the primitives since the flush may make, at most */
+static uint32_t list_seq0;              /* the number before the flush's first primitive */
+static size_t list_stcap;
+static unsigned long long st_lrec, st_lflush;
+
+static const char *list_head_src =
+    "#version 430 core\n"
+    "#define LIST 1\n"
+    "flat in ivec4 v_e0, v_e1, v_e2, v_a0, v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_a7;\n"
+    "flat in uint v_seq, v_st;\n"
+    "layout(std430, binding = 0) buffer Recs { uvec4 recs[]; };\n"
+    "layout(std430, binding = 1) buffer Cnt { uint rcount, rcap, rover, rpad; };\n"
+    "layout(binding = 0, r32ui) uniform coherent uimage2D u_head;\n"
+    /* (a record: the primitive's number, the next record, then w2: the
+       color, the dither's threshold + 1 << 24, the kind << 28 (0 a
+       triangle's pixel, 1 a color written, 2 the z image's); w3: alpha,
+       shade alpha << 8, the coverage << 16, antialiasing << 20; w4: z (the
+       z image's value for its fill); w5: dz; the draw state's number) */
+    "void rec_put(uint w2, uint w3, uint w4, uint w5) {\n"
+    "    uint i = atomicAdd(rcount, 1u);\n"
+    "    if (i >= rcap) { atomicMax(rover, 1u); return; }\n"
+    "    uint nx = imageAtomicExchange(u_head, ivec2(gl_FragCoord.xy), i);\n"
+    "    recs[2u * i] = uvec4(v_seq, nx, w2, w3);\n"
+    "    recs[2u * i + 1u] = uvec4(w4, w5, v_st, 0u);\n"
+    "}\n";
+
+static const char *lres_head_src =
+    "#version 430 core\n";
+
+/* each pixel's records replayed (the draw states: S_MODE, S_BLEND, S_FOG and
+   what they write, the color, the coverage, the z image) */
+static const char *lres_src =
+    "layout(std430, binding = 0) readonly buffer Recs { uvec4 recs[]; };\n"
+    "layout(std430, binding = 2) readonly buffer Sts { ivec4 sts[]; };\n"
+    "layout(binding = 0, r32ui) uniform readonly uimage2D u_head;\n"
+    "layout(binding = 1, rgba8) uniform image2D u_col;\n"
+    "layout(binding = 2, r32ui) uniform uimage2D u_z;\n"
+    "uniform uint u_seq0;\n"
+    "#define NONE 0xFFFFFFFFu\n"
+    "#define NL 64\n"
+    "void replay(uint i, inout ivec3 c, inout int cv, inout int zr) {\n"
+    "    uvec4 r0 = recs[2u * i], r1 = recs[2u * i + 1u];\n"
+    "    int si = int(r1.z) * 4;\n"
+    "    ivec4 md = sts[si], mk = sts[si + 3];\n"
+    "    uint kind = (r0.z >> 28) & 3u;\n"
+    "    if (kind == 2u) { if (mk.z != 0) zr = int(r1.x); return; }\n"
+    "    ivec3 rgb = ivec3(r0.z & 255u, (r0.z >> 8) & 255u, (r0.z >> 16) & 255u);\n"
+    "    int cvg = int((r0.w >> 16) & 15u);\n"
+    "    if (kind == 1u) { if (mk.x != 0) c = rgb; if (mk.y != 0) cv = cvg; return; }\n"
+    "    ivec3 oc;\n"
+    "    int ocv, oz;\n"
+    "    if (!rdp_mem(md.y, md.w, md.z == 1, rgb, int(r0.w & 255u), int((r0.w >> 8) & 255u), cvg, int((r0.w >> 20) & 1u),\n"
+    "                 int(r1.x), int(r1.y), int((r0.z >> 24) & 15u) - 1, sts[si + 1], sts[si + 2], ivec4(c, cv), zr,\n"
+    "                 oc, ocv, oz))\n"
+    "        return;\n"
+    "    if (mk.x != 0) c = (oc >> 3) << 3;\n"
+    "    if (mk.y != 0) cv = ocv;\n"
+    "    if (mk.z != 0) zr = oz;\n"
+    "}\n"
+    "void main() {\n"
+    "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    "    uint h = imageLoad(u_head, p).r;\n"
+    "    if (h == NONE) return;\n"
+    "    vec4 m = imageLoad(u_col, p);\n"
+    "    ivec3 c = ivec3(m.rgb * 255.0 + 0.5);\n"
+    "    int cv = int(m.a * 7.0 + 0.5), zr = int(imageLoad(u_z, p).r);\n"
+    /* (by number: up to NL sorted here, more chosen a smallest at a time;
+       a primitive's record once) */
+    "    uint ix[NL], ky[NL];\n"
+    "    int n = 0;\n"
+    "    bool more = false;\n"
+    "    for (uint i = h; i != NONE; i = recs[2u * i].y) {\n"
+    "        if (n == NL) { more = true; break; }\n"
+    "        uint k = recs[2u * i].x - u_seq0;\n"
+    "        int j = n++;\n"
+    "        while (j > 0 && ky[j - 1] > k) { ky[j] = ky[j - 1]; ix[j] = ix[j - 1]; j--; }\n"
+    "        ky[j] = k; ix[j] = i;\n"
+    "    }\n"
+    "    if (!more) {\n"
+    "        for (int j = 0; j < n; j++)\n"
+    "            if (j == 0 || ky[j] != ky[j - 1]) replay(ix[j], c, cv, zr);\n"
+    "    } else {\n"
+    "        uint last = 0u;\n"
+    "        for (;;) {\n"
+    "            uint best = NONE, bi = 0u;\n"
+    "            for (uint i = h; i != NONE; i = recs[2u * i].y) {\n"
+    "                uint k = recs[2u * i].x - u_seq0;\n"
+    "                if (k > last && k < best) { best = k; bi = i; }\n"
+    "            }\n"
+    "            if (best == NONE) break;\n"
+    "            replay(bi, c, cv, zr);\n"
+    "            last = best;\n"
+    "        }\n"
+    "    }\n"
+    "    imageStore(u_col, p, vec4(vec3(c) / 255.0, float(cv) / 7.0));\n"
+    "    imageStore(u_z, p, uvec4(uint(zr)));\n"
+    "}\n";
+
+static void list_init(void) {
+    const char *vsrc[2] = { "#version 430 core\n", vs_src };
+    const char *fsrc[3] = { list_head_src, gl_fs_lib, gl_fs_main };
+    list_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 2, vsrc), gl_compile(GL_FRAGMENT_SHADER, 3, fsrc));
+    list_u_st = glGetUniformLocation(list_prog, "u_st");
+    glUseProgram(list_prog);
+    glUniform1i(glGetUniformLocation(list_prog, "u_tex0"), 0);
+    glUniform1i(glGetUniformLocation(list_prog, "u_tex1"), 1);
+    const char *uv[2] = { "#version 430 core\n", up_vs_src }, *rf[3] = { lres_head_src, gl_fs_lib, lres_src };
+    lres_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 2, uv), gl_compile(GL_FRAGMENT_SHADER, 3, rf));
+    lres_u_seq0 = glGetUniformLocation(lres_prog, "u_seq0");
+    glGenVertexArrays(1, &up_vao);
+    glGenBuffers(3, list_buf);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, list_buf[0]);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, (GLsizeiptr)LIST_CAP * 32, NULL, GL_DYNAMIC_COPY);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, list_buf[1]);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, 16, NULL, GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    glGenTextures(1, &list_head);
+    glBindTexture(GL_TEXTURE_2D, list_head);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_R32UI, TW, TH);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glGenFramebuffers(1, &list_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, list_fbo);
+    glFramebufferParameteri(GL_FRAMEBUFFER, GL_FRAMEBUFFER_DEFAULT_WIDTH, TW);
+    glFramebufferParameteri(GL_FRAMEBUFFER, GL_FRAMEBUFFER_DEFAULT_HEIGHT, TH);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        host_fatal("gl: the fragment lists' framebuffer is incomplete");
+    glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
+}
+
+/* PORT_GLF_PROBE=X,Y[,FROM] (the fragment lists): each flush (from retrace
+   FROM) logs the pixel's records, in the order made (a debugging aid; it
+   waits for the GPU) */
+static void list_probe(void) {
+    static int init, px = -1, py, from;
+    if (!init) {
+        init = 1;
+        const char *e = getenv("PORT_GLF_PROBE");
+        if (!e || sscanf(e, "%d,%d,%d", &px, &py, &from) < 2)
+            px = -1;
+    }
+    if (px < 0 || (int)host_vi_count < from)
+        return;
+    glMemoryBarrier(GL_ALL_BARRIER_BITS);
+    glFinish();
+    static uint32_t head[TW * TH];
+    glBindTexture(GL_TEXTURE_2D, list_head);
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, head);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    host_log("lprobe %u (%d,%d) seq0 %u:", host_vi_count, px, py, list_seq0);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, list_buf[0]);
+    for (uint32_t i = head[py * TW + px], n = 0; i != 0xFFFFFFFFu && n < 200; n++) {
+        uint32_t r[8];
+        glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, (GLintptr)i * 32, 32, r);
+        const FState *f = &fst[r[6]];
+        host_log(" [#%u k%u rgb %u,%u,%u cd%d a%u sa%u cvg%u aa%u z%u dz%u l%08x c%d]", r[0] - list_seq0,
+                 (r[2] >> 28) & 3, r[2] & 255, (r[2] >> 8) & 255, (r[2] >> 16) & 255, (int)((r[2] >> 24) & 15) - 1,
+                 r[3] & 255, (r[3] >> 8) & 255, (r[3] >> 16) & 15, (r[3] >> 20) & 1, r[4], r[5],
+                 (unsigned)f->st[S_MODE][1], f->st[S_MODE][2]);
+        i = r[1];
+    }
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    host_log("\n");
+}
+
+/* the flush: the primitives' records made, then each pixel's replayed */
+static void list_flush(void) {
+    glBindFramebuffer(GL_FRAMEBUFFER, list_fbo);
+    glViewport(0, 0, TW, TH);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)nv * (GLsizeiptr)sizeof(FVtx), vb, GL_STREAM_DRAW);
+    /* the draw states (S_MODE, S_BLEND, S_FOG, the masks) */
+    size_t stn = (size_t)nfst * 4 * sizeof(int32_t[4]);
+    int32_t (*sts)[4] = malloc(stn);
+    if (!sts)
+        host_fatal("gl: no memory");
+    for (int i = 0; i < nfst; i++) {
+        memcpy(sts[4 * i], fst[i].st[S_MODE], sizeof sts[0]);
+        memcpy(sts[4 * i + 1], fst[i].st[S_BLEND], sizeof sts[0]);
+        memcpy(sts[4 * i + 2], fst[i].st[S_FOG], sizeof sts[0]);
+        sts[4 * i + 3][0] = fst[i].cmask;
+        sts[4 * i + 3][1] = fst[i].amask;
+        sts[4 * i + 3][2] = fst[i].dmask;
+        sts[4 * i + 3][3] = 0;
+    }
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, list_buf[2]);
+    if (stn > list_stcap) {
+        list_stcap = stn * 2;
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (GLsizeiptr)list_stcap, NULL, GL_STREAM_DRAW);
+    }
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, (GLsizeiptr)stn, sts);
+    free(sts);
+    uint32_t cnt[4] = { 0, LIST_CAP, 0, 0 };
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, list_buf[1]);
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof cnt, cnt);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    for (GLuint k = 0; k < 3; k++)
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, k, list_buf[k]);
+    static const uint32_t none = 0xFFFFFFFFu;
+    glClearTexImage(list_head, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, &none);
+    glBindImageTexture(0, list_head, 0, GL_FALSE, 0, GL_READ_WRITE, GL_R32UI);
+    glEnable(GL_SCISSOR_TEST);
+    /* (the box's corners carry the depth's plane far past the primitive:
+       not clipped) */
+    glEnable(GL_DEPTH_CLAMP);
+    glUseProgram(list_prog);
+    const FState *last = NULL;
+    for (int i = 0; i < nruns; i++) {
+        const FState *f = &fst[runs[i].state];
+        if (f != last) {
+            if (!last || memcmp(last->st, f->st, sizeof f->st))
+                glUniform4iv(list_u_st, S_N, &f->st[0][0]);
+            for (int u = 0; u < 2; u++)
+                if (!last || last->tex[u] != f->tex[u]) {
+                    glActiveTexture(GL_TEXTURE0 + (GLenum)u);
+                    glBindTexture(GL_TEXTURE_2D, f->tex[u]);
+                }
+            if (!last || memcmp(last->sc, f->sc, sizeof f->sc))
+                glScissor(f->sc[0], f->sc[1], f->sc[2], f->sc[3]);
+        }
+        last = f;
+        glDrawArrays(GL_TRIANGLES, runs[i].first, runs[i].count);
+        st_draws++;
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_CLAMP);
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    list_probe();
+    /* the replay, into the images */
+    GLuint ct, zt;
+    gl_list_images(&ct, &zt);
+    glBindImageTexture(1, ct, 0, GL_FALSE, 0, GL_READ_WRITE, GL_RGBA8);
+    glBindImageTexture(2, zt, 0, GL_FALSE, 0, GL_READ_WRITE, GL_R32UI);
+    glUseProgram(lres_prog);
+    glUniform1ui(lres_u_seq0, list_seq0);
+    glBindVertexArray(up_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glMemoryBarrier(GL_ALL_BARRIER_BITS);
+    for (GLuint k = 0; k < 3; k++) {
+        glBindImageTexture(k, 0, 0, GL_FALSE, 0, GL_READ_ONLY, GL_R32UI);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, k, 0);
+    }
+    glActiveTexture(GL_TEXTURE0);
+    glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
+    st_lflush++;
+    st_lrec += (unsigned long long)list_bound;
+    /* (-v: whether a flush ran out of room, which the bound should make
+       impossible; reading it back waits for the GPU) */
+    if (host_verbose && st_lflush % 1000 == 0) {
+        uint32_t c[4];
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, list_buf[1]);
+        glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof c, c);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        host_log("gl-fast: %llu flushes of fragment lists, their bound %llu records; this one's %u records%s\n",
+                 st_lflush, st_lrec, c[0], c[2] ? ", OUT OF ROOM" : "");
+    }
+    list_bound = 0;
+}
+
 /* Multisampled, whether the shader picks the samples it writes (GL 4.0's
    gl_SampleMask, or ARB_sample_shading's): the RDP's eight samples mapped
    to the driver's (sample_map[i]: the RDP's sample, as the coverage mask's
@@ -654,9 +942,11 @@ static void map_samples(void) {
 }
 
 void glf_init(void) {
+    if (gl_list)
+        list_init();
     if (gl_samples)
         map_samples();
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < (gl_list ? 0 : 2); k++) {
         const char *vsrc[1] = { vs_src };
         static char ms[128];
         snprintf(ms, sizeof ms, "%s#define MSAA %d\n#define SCALE %d\n",
@@ -705,18 +995,20 @@ void glf_init(void) {
     /* (the shader's inputs: a_pos, a_col, a_stw, a_e0-a_e2, a_seq, then
        a_a7 and a_a0-a_a6, the attributes' coefficients) */
     static const size_t fl[3] = { offsetof(FVtx, x), offsetof(FVtx, c), offsetof(FVtx, s) };
-    for (GLuint i = 0; i < 15; i++)
+    for (GLuint i = 0; i < 16; i++)
         glEnableVertexAttribArray(i);
     for (GLuint i = 0; i < 3; i++)
         glVertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, sizeof(FVtx), (const void *)fl[i]);
     for (GLuint i = 0; i < 3; i++)
         glVertexAttribIPointer(3 + i, 4, GL_INT, sizeof(FVtx), (const void *)(offsetof(FVtx, e) + i * sizeof(int32_t[4])));
     glVertexAttribIPointer(6, 1, GL_UNSIGNED_INT, sizeof(FVtx), (const void *)offsetof(FVtx, seq));
+    glVertexAttribIPointer(15, 1, GL_UNSIGNED_INT, sizeof(FVtx), (const void *)offsetof(FVtx, st));
     for (GLuint k = 0; k < 8; k++)
         glVertexAttribIPointer(k == 7 ? 7 : 8 + k, 4, GL_INT, sizeof(FVtx),
                                (const void *)(offsetof(FVtx, a) + k * sizeof(int32_t[4])));
     glBindVertexArray(0);
-    host_log("gl: the approximate path (the GPU's rasterizer, depth test and blending)\n");
+    host_log(gl_list ? "gl: the approximate path at 1x (the GPU's rasterizer, each pixel's fragments replayed)\n"
+                     : "gl: the approximate path (the GPU's rasterizer, depth test and blending)\n");
     if (glGetError() != GL_NO_ERROR)
         host_fatal("gl: setting up the approximate path failed");
 }
@@ -841,6 +1133,7 @@ void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z) {
 
 void glf_reset(void) {
     nv = nruns = nfst = 0;
+    list_bound = 0;
     have_hash = 0;
 }
 
@@ -898,6 +1191,14 @@ static void apply(const FState *f, const FState *last) {
 void glf_flush(void) {
     if (!nruns)
         return;
+    if (gl_list) {
+        list_flush();
+        st_verts += (unsigned long long)nv;
+        nv = nruns = nfst = 0;
+        have_hash = 0;
+        st_flushes++;
+        return;
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
     glViewport(0, 0, TW * gl_scale, TH * gl_scale);
     glBindVertexArray(vao);
@@ -949,7 +1250,11 @@ void glf_flush(void) {
 
 /* the draw state for a primitive of this kind with gs's now, and room for
    n vertices in its run */
-static FVtx *begin(int kind, int tile, int n) {
+static FVtx *begin(int kind, int tile, int n, int area) {
+    /* (the fragment lists: the flush made first where the records could
+       pass the room) */
+    if (gl_list && nv && list_bound + area > LIST_CAP)
+        glf_flush();
     uint64_t h;
     const DrawState *d = gl_state(kind, tile, &h);      /* (may flush) */
     if (!have_hash || h != last_hash || !nfst) {
@@ -970,6 +1275,7 @@ static FVtx *begin(int kind, int tile, int n) {
             f.blend = 2;
         f.akeep = kind == K_TRI && (((l >> 8) & 3) == 3 || (((l >> 8) & 3) == 1));
         f.cmask = d->cmask;
+        f.amask = d->amask;
         f.dmask = d->zmask;
         f.depth = kind == K_ZFILL || zcmp || f.dmask;
         f.dfunc = kind == K_ZFILL || !zcmp ? GL_ALWAYS : zmode == 2 ? GL_LESS : GL_LEQUAL;
@@ -1021,8 +1327,13 @@ static FVtx *begin(int kind, int tile, int n) {
     runs[nruns - 1].count += n;
     gl_drawn(fst[nfst - 1].cmask, fst[nfst - 1].dmask);
     FVtx *v = vb + nv;
+    if (!nv)
+        list_seq0 = seq;
     nv += n;
+    list_bound += area;
     seq++;
+    for (int i = 0; i < n; i++)
+        v[i].st = (uint32_t)(nfst - 1);
     return v;
 }
 
@@ -1188,7 +1499,7 @@ void glf_tri(const uint32_t *w) {
     }
     if (m > 1 && px[m - 1] - px[0] < 1e-4 && px[0] - px[m - 1] < 1e-4 && py[m - 1] == py[0])
         m--;
-    if (m < 3)
+    if (m < 3 && !gl_list)
         return;
     /* (the samples at the RDP's places: none; else a sixteenth, the
        driver's eight at odd sixteenths covered as the RDP's at quarters;
@@ -1221,6 +1532,46 @@ void glf_tri(const uint32_t *w) {
         py[2] = py[3] = y1;
         shift = 0;
         box = 4;
+    } else if (gl_list) {
+        /* (the fragment lists: the pixels the exact path draws it over, its
+           edges' extremes in its rows within the scissor, gfx_gl.c's
+           gl_tri; a polygon of the edges' corners, grown, missed pixels
+           where the edges cross, as the RDP draws them) */
+        int ylo = yh > gs.sc_yh ? yh : gs.sc_yh, yhi = yl < gs.sc_yl ? yl : gs.sc_yl;
+        if (ylo >= yhi)
+            return;
+        double xs[6];
+        int ymr = ym < ylo ? ylo : ym > yhi ? yhi : ym;
+        xs[0] = (double)xh + (double)(ylo - yhb) * dxhdy;
+        xs[1] = (double)xh + (double)(yhi - yhb) * dxhdy;
+        xs[2] = (double)xm + (double)(ylo - yhb) * dxmdy;
+        xs[3] = (double)xm + (double)(ymr - yhb) * dxmdy;
+        xs[4] = (double)xl + (double)(ymr - ym) * dxldy;
+        xs[5] = (double)xl + (double)(yhi - ym) * dxldy;
+        double lo = xs[0], hi = xs[0];
+        for (int i = 1; i < 6; i++) {
+            lo = xs[i] < lo ? xs[i] : lo;
+            hi = xs[i] > hi ? xs[i] : hi;
+        }
+        lo /= 32768.0;
+        hi /= 32768.0;
+        int sx0 = gs.sc_xh >> 2, sx1 = (gs.sc_xl + 3) >> 2;
+        int x0 = lo < -4096 ? sx0 : (int)lo - 1, x1 = hi > 4096 ? sx1 : (int)hi + 2;
+        int y0 = ylo >> 2, y1 = (yhi + 3) >> 2;
+        x0 = x0 < sx0 ? sx0 : x0;
+        x0 = x0 < 0 ? 0 : x0 > TW ? TW : x0;
+        x1 = x1 > sx1 ? sx1 : x1;
+        x1 = x1 < 0 ? 0 : x1 > TW ? TW : x1;
+        y0 = y0 < 0 ? 0 : y0 > TH ? TH : y0;
+        y1 = y1 < 0 ? 0 : y1 > TH ? TH : y1;
+        if (x0 >= x1 || y0 >= y1)
+            return;
+        m = 4;
+        px[0] = px[3] = x0;
+        px[1] = px[2] = x1;
+        py[0] = py[1] = y0;
+        py[2] = py[3] = y1;
+        shift = 0;
     } else if (gl_samples && sample_mask && gl_scale == 1) {
         /* (the samples the shader picks: the polygon larger, each edge
            moved out by grow, its corners kept within its box as large) */
@@ -1237,7 +1588,17 @@ void glf_tri(const uint32_t *w) {
     if (prim_z)
         dz = gs.prim_dz;
     float slack = (float)(top_bit(dz & 0xFFFF) << 3) / 262143.0f;
-    FVtx *v = begin(K_TRI, tile, 3 * (m - 2));
+    /* (the records it may make: its box's pixels) */
+    double blo[2] = { px[0], py[0] }, bhi[2] = { px[0], py[0] };
+    for (int i = 1; i < m; i++) {
+        blo[0] = px[i] < blo[0] ? px[i] : blo[0];
+        blo[1] = py[i] < blo[1] ? py[i] : blo[1];
+        bhi[0] = px[i] > bhi[0] ? px[i] : bhi[0];
+        bhi[1] = py[i] > bhi[1] ? py[i] : bhi[1];
+    }
+    double bw = fmin(ceil(bhi[0]), TW) - fmax(floor(blo[0]), 0), bh = fmin(ceil(bhi[1]), TH) - fmax(floor(blo[1]), 0);
+    int area = bw > 0 && bh > 0 ? (int)(bw * bh) : 0;
+    FVtx *v = begin(K_TRI, tile, 3 * (m - 2), area);
     /* each corner's attributes: the RDP steps them from the major edge's
        start (the line yh is on) along the edge and across, a pixel's at
        its top left corner; GL's pixel is drawn where its centre is covered
@@ -1264,11 +1625,17 @@ void glf_tri(const uint32_t *w) {
         o->z = prim_z ? (float)(gs.prim_z & 0x3FFFF) / 262143.0f : (float)(a[7] / 8192.0 / 262143.0);
         o->dz = slack;
         o->e[0][0] = yl; o->e[0][1] = ym; o->e[0][2] = yh;
-        o->e[0][3] = (int32_t)((w[0] >> 23) & 1) | 2 | box | (((w[0] >> 23) & 1) == (w[5] >> 31)) << 4;
+        /* (the fragment lists: the exact shader's flags, the texture's at
+           4, and dz) */
+        if (gl_list)
+            o->e[0][3] = (int32_t)((w[0] >> 23) & 1) | (op & 7) << 1 | (((w[0] >> 23) & 1) == (w[5] >> 31)) << 4;
+        else
+            o->e[0][3] = (int32_t)((w[0] >> 23) & 1) | 2 | box | (((w[0] >> 23) & 1) == (w[5] >> 31)) << 4;
         o->e[1][0] = xl; o->e[1][1] = dxldy; o->e[1][2] = xh; o->e[1][3] = dxhdy;
-        o->e[2][0] = xm; o->e[2][1] = dxmdy; o->e[2][2] = 0; o->e[2][3] = 0;
+        o->e[2][0] = xm; o->e[2][1] = dxmdy; o->e[2][2] = gl_list ? (int32_t)dz : 0; o->e[2][3] = 0;
         o->seq = seq;
-        o->pad[0] = o->pad[1] = o->pad[2] = 0;
+        o->st = v[0].st;
+        o->pad[0] = o->pad[1] = 0;
         for (int k = 0; k < 8; k++) {
             o->a[k][0] = at[k]; o->a[k][1] = ax[k]; o->a[k][2] = ae[k]; o->a[k][3] = ay[k];
         }
@@ -1300,13 +1667,17 @@ static void rect_tri(uint32_t xl, uint32_t yl, uint32_t xh, uint32_t yh, int til
 }
 
 /* a quad over whole pixels (fill and copy modes), s and t at its corners */
-static void quad(int kind, int tile, const int *b, const float *s, const float *t) {
-    FVtx *v = begin(kind, tile, 6);
+static void quad(int kind, int tile, const int *b, const float *s, const float *t, const int32_t *a01) {
+    FVtx *v = begin(kind, tile, 6, (b[2] - b[0]) * (b[3] - b[1]));
     static const int ci[6] = { 0, 1, 2, 0, 2, 3 };
+    uint32_t st = v[0].st;
     for (int i = 0; i < 6; i++) {
         int k = ci[i];
         FVtx *o = &v[i];
         memset(o, 0, sizeof *o);
+        o->st = st;
+        if (a01)
+            memcpy(o->a, a01, sizeof(int32_t[2][4]));
         o->x = (float)(k == 1 || k == 2 ? b[2] : b[0]);
         o->y = (float)(k >= 2 ? b[3] : b[1]);
         o->s = s ? s[k] : 0.0f;
@@ -1320,7 +1691,7 @@ void glf_fill_rect(uint32_t w0, uint32_t w1) {
     int b[4];
     if (cyc == 3 && gl_z_target()) {
         if (gl_whole_box((w1 >> 12) & 0xFFF, w1 & 0xFFF, (w0 >> 12) & 0xFFF, w0 & 0xFFF, b))
-            quad(K_ZFILL, 0, b, NULL, NULL);
+            quad(K_ZFILL, 0, b, NULL, NULL, NULL);
         return;
     }
     if (!gl_target()) {
@@ -1333,7 +1704,7 @@ void glf_fill_rect(uint32_t w0, uint32_t w1) {
     }
     if (cyc != 3 || !gl_whole_box((w1 >> 12) & 0xFFF, w1 & 0xFFF, (w0 >> 12) & 0xFFF, w0 & 0xFFF, b))
         return;
-    quad(K_FILL, 0, b, NULL, NULL);
+    quad(K_FILL, 0, b, NULL, NULL, NULL);
 }
 
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) {
@@ -1364,7 +1735,9 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
         s[k] = (float)s0 + (float)(dsdx >> 2) * (flip ? dy : dx) / 32.0f;
         t[k] = (float)t0 + (float)dtdy * (flip ? dx : dy) / 32.0f;
     }
-    quad(K_COPY, tile, b, s, t);
+    /* (the exact shader's: the corner, s and t there, the steps, the flip) */
+    int32_t a01[2][4] = { { xh >> 2, yh >> 2, s0, t0 }, { dsdx >> 2, dtdy, flip, 0 } };
+    quad(K_COPY, tile, b, s, t, &a01[0][0]);
 }
 
 #endif

@@ -1384,7 +1384,29 @@ int host_gfx_renderer(const char *name) {
     return 0;
 }
 
+static int gfx_auto;                    /* the renderer the policy's, not --renderer's */
+
+void host_gfx_policy(int enhanced) {
+#ifdef PORT_HAVE_GL
+    host_gfx_renderer(enhanced ? "gl-fast" : "gl");
+    gfx_auto = 1;
+#else
+    (void)enhanced;
+#endif
+}
+
 void host_gfx_init(void) {
+#ifdef PORT_HAVE_GL
+    /* (the policy's OpenGL renderer without OpenGL, the window's or EGL's:
+       soft, which needs neither) */
+    if (gfx_auto && host_gfx_gl() && !gfx_gl_available()) {
+        host_log("gfx: no OpenGL: the soft renderer\n");
+        host_gfx_renderer("soft");
+        host_gfx_scale = 1;
+    }
+    if (host_gfx_gl() || gfx_auto)
+        host_log("gfx: the %s renderer%s\n", be->name, be == &gfx_gl_fast && host_gfx_scale > 1 ? ", scaled" : "");
+#endif
     const char *e = getenv("PORT_HLE_CHECK");
     hle_check = !fe_hle && e && *e && *e != '0';
     if (hle_check)

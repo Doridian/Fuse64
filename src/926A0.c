@@ -153,9 +153,9 @@ void func_802787E4(Rec926 *arg0) {
             arg0->unk40 += 5.0f;
             arg0->unk18->unk20 = arg0->unk40;
             scale = arg0->unk3C * s;
-            arg0->unk28 = scale;
-            arg0->unk2C = scale;
-            arg0->unk30 = scale;
+            arg0->unk28.x = scale;
+            arg0->unk28.y = scale;
+            arg0->unk28.z = scale;
             break;
         case 2:
         case 3:
@@ -164,9 +164,9 @@ void func_802787E4(Rec926 *arg0) {
             arg0->unk40 += 5.0f;
             arg0->unk18->unk20 = arg0->unk40;
             scale = arg0->unk3C * s;
-            arg0->unk28 = scale;
-            arg0->unk2C = scale;
-            arg0->unk30 = scale;
+            arg0->unk28.x = scale;
+            arg0->unk28.y = scale;
+            arg0->unk28.z = scale;
             break;
         case 4:
             s = func_80234434(arg0->unk38);
@@ -174,17 +174,17 @@ void func_802787E4(Rec926 *arg0) {
             arg0->unk40 += 5.0f;
             arg0->unk18->unk20 = arg0->unk40;
             scale = arg0->unk3C * s * 0.7f;
-            arg0->unk28 = scale;
-            arg0->unk2C = scale;
-            arg0->unk30 = scale;
+            arg0->unk28.x = scale;
+            arg0->unk28.y = scale;
+            arg0->unk28.z = scale;
             break;
         case 5:
             s = func_80234434(arg0->unk38);
             arg0->unk18->unk36 = func_80234408(arg0->unk38) * 255.0f;
             scale = arg0->unk3C * s;
-            arg0->unk28 = scale;
-            arg0->unk2C = scale;
-            arg0->unk30 = scale;
+            arg0->unk28.x = scale;
+            arg0->unk28.y = scale;
+            arg0->unk28.z = scale;
             break;
         case 6:
             s = func_80234434(arg0->unk38);
@@ -192,17 +192,17 @@ void func_802787E4(Rec926 *arg0) {
             arg0->unk40 += 5.0f;
             arg0->unk18->unk20 = arg0->unk40;
             scale = arg0->unk3C * s;
-            arg0->unk28 = scale;
-            arg0->unk2C = scale;
-            arg0->unk30 = scale;
+            arg0->unk28.x = scale;
+            arg0->unk28.y = scale;
+            arg0->unk28.z = scale;
             break;
         case 7:
             s = func_80234434(arg0->unk38);
             arg0->unk18->unk36 = func_80234408(arg0->unk38) * 255.0f;
             scale = arg0->unk3C * s * 1.5f;
-            arg0->unk28 = scale;
-            arg0->unk2C = scale;
-            arg0->unk30 = scale;
+            arg0->unk28.x = scale;
+            arg0->unk28.y = scale;
+            arg0->unk28.z = scale;
             break;
         case 8:
             s = func_80234434(arg0->unk38);
@@ -210,14 +210,14 @@ void func_802787E4(Rec926 *arg0) {
             arg0->unk40 += 5.0f;
             arg0->unk18->unk20 = arg0->unk40;
             scale = arg0->unk3C * s * 0.65f;
-            arg0->unk28 = scale;
-            arg0->unk2C = scale;
-            arg0->unk30 = scale;
+            arg0->unk28.x = scale;
+            arg0->unk28.y = scale;
+            arg0->unk28.z = scale;
             break;
         }
-        arg0->unk18->unk28 = arg0->unk28;
-        arg0->unk18->unk2C = arg0->unk2C;
-        arg0->unk18->unk30 = arg0->unk30;
+        arg0->unk18->unk28 = arg0->unk28.x;
+        arg0->unk18->unk2C = arg0->unk28.y;
+        arg0->unk18->unk30 = arg0->unk28.z;
         sub = arg0->unk18;
         rot = sub->unk20;
         if (rot >= 360.0f) {
@@ -279,14 +279,14 @@ Rec926 *func_80277FC4(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4, f32 arg5
     r->unkE = arg1;
     r->unk10 = arg2;
     r->unk8 = arg9;
-    func_8027404C(arg5, arg6, arg7, &r->unk1C, &r->unk20, &r->unk24);
+    func_8027404C(arg5, arg6, arg7, &r->unk1C.x, &r->unk1C.y, &r->unk1C.z);
     if (arg6 < 0) {
-        r->unk20 = arg6 * 100.0f;
+        r->unk1C.y = arg6 * 100.0f;
     } else {
         for (f = arg6; f >= 1.0f; f -= 1.0) {
         }
         f *= func_8026DC74(arg6) * 100.0f;
-        r->unk20 += f;
+        r->unk1C.y += f;
     }
     r->unk38 = 0;
     r->unk36 = arg8;
@@ -382,25 +382,25 @@ Rec926 *func_80277FC4(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4, f32 arg5
     case 6:
     case 7:
     case 8:
-        r->unk28 = 0.1f;
+        r->unk28.x = 0.1f;
         r->unk18->unk28 = 0.1f;
-        r->unk2C = 0.1f;
+        r->unk28.y = 0.1f;
         r->unk18->unk2C = 0.1f;
-        r->unk30 = 0.1f;
+        r->unk28.z = 0.1f;
         r->unk18->unk30 = 0.1f;
         break;
     case 5:
-        r->unk28 = 0.05f;
+        r->unk28.x = 0.05f;
         r->unk18->unk28 = 0.05f;
-        r->unk2C = 0.05f;
+        r->unk28.y = 0.05f;
         r->unk18->unk2C = 0.05f;
-        r->unk30 = 0.05f;
+        r->unk28.z = 0.05f;
         r->unk18->unk30 = 0.05f;
         break;
     }
-    r->unk18->unk10 = r->unk1C;
-    r->unk18->unk14 = r->unk20;
-    r->unk18->unk18 = r->unk24;
+    r->unk18->unk10 = r->unk1C.x;
+    r->unk18->unk14 = r->unk1C.y;
+    r->unk18->unk18 = r->unk1C.z;
     if (arg1 == 5) {
         r->unk18->unk14 += 30.0;
     }

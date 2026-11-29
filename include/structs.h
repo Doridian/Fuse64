@@ -199,18 +199,18 @@ typedef struct UnkStruct_802363BC {
     /* 0x00 */ s32 unk0;
     /* 0x04 */ s32 unk4;
     /* 0x08 */ s32 unk8;
-    /* 0x0C */ f32 unkC;
-    /* 0x10 */ f32 unk10;
-    /* 0x14 */ f32 unk14;
-    /* 0x18 */ f32 unk18;
-    /* 0x1C */ f32 unk1C;
-    /* 0x20 */ f32 unk20;
-    /* 0x24 */ f32 unk24;
-    /* 0x28 */ f32 unk28;
-    /* 0x2C */ f32 unk2C;
-    /* 0x30 */ f32 unk30;
-    /* 0x34 */ f32 unk34;
-    /* 0x38 */ f32 unk38;
+    /* 0x0C */ Vec3f unkC; /* the position's step: func_80236658
+                           * adds it to the camera's position each
+                           * frame, */
+    /* 0x18 */ Vec3f unk18; /* and this to the step each frame
+                            * (the step's change: 15_01 sets it to
+                            * -unkC / 60) */
+    /* 0x24 */ Vec3f unk24; /* the look-at point's step, added to
+                            * the point the camera looks at each
+                            * frame, */
+    /* 0x30 */ Vec3f unk30; /* and this to that step each frame;
+                            * func_802362F0 copies all four,
+                            * func_802363BC clears them */
     /* 0x3C */ struct UnkStruct_802363BC *unk3C;
     /* 0x40 */ struct UnkStruct_802363BC *unk40;
 } UnkStruct_802363BC; /* size 0x44 */
@@ -253,9 +253,9 @@ typedef struct UnkStruct_80090440 {
     /* 0x16 */ s16 unk16;
     /* 0x18 */ s16 unk18;
     /* 0x1A */ s16 unk1A;
-    /* 0x1C */ f32 unk1C;
-    /* 0x20 */ f32 unk20;
-    /* 0x24 */ f32 unk24;
+    /* 0x1C */ Vec3f unk1C; /* a place: 97610 has func_8027404C
+                            * turn it into the model object's (unkC's)
+                            * position */
 } UnkStruct_80090440; /* size 0x28 */
 
 /* An open file: 8 of them at D_8014B808. */

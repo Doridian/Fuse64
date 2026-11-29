@@ -1322,7 +1322,7 @@ void func_ovl0C_01_800459FC(void) {
     Vec3f pos;
 
     if (func_ovl0C_01_800450B0() != 0) {
-        func_ovl0C_01_80045920((f32 *)&pos);
+        func_ovl0C_01_80045920(&pos.x);
         obj = func_ovl0C_01_80049800(0x328, 0xC0, pos.x, pos.y, pos.z);
         D_ovl0C_01_8004A5B4->unk0 = obj;
         func_ovl0C_01_800497F0(obj);
@@ -1471,7 +1471,7 @@ void func_ovl0C_01_800452F4(UnkStruct_ovl0C_01_8004A584 *arg0) {
     pos.x = arg0->unk4;
     pos.y = arg0->unk8;
     pos.z = arg0->unkC;
-    func_ovl0C_01_80049DA8((f32 *)&pos);
+    func_ovl0C_01_80049DA8(&pos.x);
     func_ovl0C_01_80049E78();
     func_ovl0C_01_80048F28(1);
     func_ovl0C_01_80049980(0xB0, 0xB0);

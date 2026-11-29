@@ -268,9 +268,9 @@ s32 func_8027E8EC(s16 arg0, s16 arg1, s16 arg2, s16 arg3) {
     node->unk16 = 0;
     node->unk18 = 0;
     node->unk1A = arg0;
-    node->unk1C = arg1;
-    node->unk20 = arg2;
-    node->unk24 = arg3;
+    node->unk1C.x = arg1;
+    node->unk1C.y = arg2;
+    node->unk1C.z = arg3;
     return 1;
 }
 
@@ -321,18 +321,18 @@ void func_8027E6C4(void) {
         node->unk4 = &D_80090468;
         node->unk8 = NULL;
         node->unk1A = -1;
-        node->unk1C = -1.0f;
-        node->unk20 = -1.0f;
-        node->unk24 = -1.0f;
+        node->unk1C.x = -1.0f;
+        node->unk1C.y = -1.0f;
+        node->unk1C.z = -1.0f;
         node = node->unk4;
         node->unk2 = 0;
         node->unk4 = NULL;
         node->unk8 = &D_80090440[0];
         m = -1;
         node->unk1A = m;
-        node->unk1C = -1.0f;
-        node->unk20 = -1.0f;
-        node->unk24 = -1.0f;
+        node->unk1C.x = -1.0f;
+        node->unk1C.y = -1.0f;
+        node->unk1C.z = -1.0f;
     }
 }
 
@@ -611,7 +611,7 @@ void func_8027D894(void) {
             D_802B01D0->unk40->unk14 = node->unkC->unk14;
             D_802B01D0->unk40->unk18 = node->unkC->unk18;
             func_80231408(D_802B01D0, 0x01000000);
-            n = func_8026DC74(node->unk20);
+            n = func_8026DC74(node->unk1C.y);
             D_802B01D0->unk30 = 4;
             switch (node->unk14) {
                 case 0:
@@ -653,7 +653,7 @@ void func_8027D894(void) {
             if (t1 != 0) {
                 func_8027D398(node);
                 func_8027D328(node);
-                func_8027404C(node->unk1C, node->unk20, node->unk24, &pos[0], &pos[1], &pos[2]);
+                func_8027404C(node->unk1C.x, node->unk1C.y, node->unk1C.z, &pos[0], &pos[1], &pos[2]);
                 pos[1] += 50;
                 func_8028A7CC(D_802B0190[kind].unk6, pos, 0);
             }
@@ -718,7 +718,7 @@ void func_8027D398(UnkStruct_80090440 *arg0) {
     if ((D_802AC5D0 & 4) && D_802B01D4 == 0) {
         t = func_8023A834();
         if (t->unk28 * 60 - t->unk2C * 60 - t->unk30 > 40) {
-            t1 = func_8027B828(6, arg0->unk1C, arg0->unk20, arg0->unk24);
+            t1 = func_8027B828(6, arg0->unk1C.x, arg0->unk1C.y, arg0->unk1C.z);
             if (t1) {
                 D_802B01D4 = 1;
             }
@@ -748,8 +748,8 @@ void func_8027D398(UnkStruct_80090440 *arg0) {
             } else if (c == 0xF8 || c == 0x88) {
                 break;
             }
-            if (arg0->unk1C == p[0] && arg0->unk20 == p[1] && arg0->unk24 == p[2]) {
-                func_8027B828(c, arg0->unk1C, arg0->unk20, arg0->unk24);
+            if (arg0->unk1C.x == p[0] && arg0->unk1C.y == p[1] && arg0->unk1C.z == p[2]) {
+                func_8027B828(c, arg0->unk1C.x, arg0->unk1C.y, arg0->unk1C.z);
                 return;
             }
             p += 3;
@@ -768,7 +768,7 @@ void func_8027D398(UnkStruct_80090440 *arg0) {
         default:
             kind = 0;
     }
-    func_8027B8D4(arg0->unk1C, arg0->unk20, arg0->unk24, kind);
+    func_8027B8D4(arg0->unk1C.x, arg0->unk1C.y, arg0->unk1C.z, kind);
 }
 
 void func_8027D328(UnkStruct_80090440 *arg0) {
@@ -818,7 +818,7 @@ void func_8027D140(UnkStruct_80090440 *arg0) {
     for (y = 0; y < ny; y++) {
         for (z = 0; z < nz; z++) {
             for (x = 0; x < nx; x++) {
-                func_8026EEF0(arg0->unk1C + x, arg0->unk20 + y, arg0->unk24 + z, 0x60, 0);
+                func_8026EEF0(arg0->unk1C.x + x, arg0->unk1C.y + y, arg0->unk1C.z + z, 0x60, 0);
             }
         }
     }
@@ -849,7 +849,7 @@ void func_8027CFC0(void) {
                 func_8022946C(node->unkC, 0x40);
             }
             func_8027CE10(node);
-            func_8027404C(node->unk1C, node->unk20, node->unk24, &node->unkC->unk10, &node->unkC->unk14,
+            func_8027404C(node->unk1C.x, node->unk1C.y, node->unk1C.z, &node->unkC->unk10, &node->unkC->unk14,
                           &node->unkC->unk18);
             if (node->unk10 != NULL) {
                 node->unk10->unk10 = node->unkC->unk10;
@@ -903,7 +903,7 @@ void func_8027CE10(UnkStruct_80090440 *arg0) {
             break;
     }
     func_8022FF58(a, b, c);
-    func_8027404C(arg0->unk1C, arg0->unk20, arg0->unk24, &pos[0], &pos[1], &pos[2]);
+    func_8027404C(arg0->unk1C.x, arg0->unk1C.y, arg0->unk1C.z, &pos[0], &pos[1], &pos[2]);
     func_8022FF58(b, pos, d);
     if (c[2] <= d[2]) {
         arg0->unkC->unkC |= 1;

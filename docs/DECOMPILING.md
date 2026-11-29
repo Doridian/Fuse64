@@ -196,7 +196,7 @@ The pointer casts that stand in for a type are counted the same way:
 and `(void *)` with an operand after them (a prototype's `(void *)`
 parameter doesn't count, nor a `sizeof(void *)]`), `#define` and comment
 lines (and comments within a line) aside, per file;
-`--check` fails above `CAST_BASELINE` (207 on 2026-11-28, from 435) and says to
+`--check` fails above `CAST_BASELINE` (203 on 2026-11-28, from 435) and says to
 lower it below. A cast
 goes by typing what it stands for: the variable, parameter, static or
 field that holds the object, a variant's fields as a union where one
@@ -307,7 +307,16 @@ func_8026437C agree there. Where a file had a field as an array and the
 merged type has scalars, or the other way round, the code may need the
 old form to keep its registers: 48600's func_80231434 reads the parent's
 place as `(&...->unk10)[i]` (UnkStructA's unk4C and unk58, once read as
-`(&o->unk4C)[i]`, are Vec3fs, whose `.x`/`.y`/`.z` keep them). A word two kinds of object use differently
+`(&o->unk4C)[i]`, are Vec3fs, whose `.x`/`.y`/`.z` keep them). Other
+field triples used as one vector are Vec3fs as well: a player's
+position (player.h's unk0), Rec926's position and scale (unk1C, unk28),
+a bonus item's position (bonus.h's unk24), D_80090440's nodes' place
+(unk1C), a camera move's four steps (UnkStruct_802363BC's unkC, unk18,
+unk24, unk30) and 0A_01's `Entry`'s unkC; triples whose components go
+their own ways stay three fields (UnkStructA_40's unk10-unk30, some
+8500 component uses against a dozen `(&...)[i]` reads; UnkStructA's
+unk68-unk70, Slot30's, Ent88's, the camera angles of
+UnkStruct_802ACF08). A word two kinds of object use differently
 keeps the majority's type, the others reach it through a cast
 (ovl_12_01-04's floats in UnkStructA's unk18/unk1C, 8A7A0's halfword
 of a player's unk1C). The overlays reach the pool object, the model

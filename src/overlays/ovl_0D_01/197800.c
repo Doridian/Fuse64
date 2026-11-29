@@ -316,7 +316,7 @@ UnkStruct_ovl0C_01_8004A54C D_ovl0D_01_8004788C[1] = {
 UnkStruct_ovl0C_01_8004A54C D_ovl0D_01_800478C4[1] = {
     { NULL, -1, 0x323, -1, -1, -1, -1, 130.0f, 60.0f, 100.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f },
 };
-UnkStruct_802363BC D_ovl0D_01_800478FC = { 0x708, 1, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f };
+UnkStruct_802363BC D_ovl0D_01_800478FC = { 0x708, 1, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } };
 
 #include "statics.h"
 

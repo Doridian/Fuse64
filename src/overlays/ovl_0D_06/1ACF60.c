@@ -975,9 +975,9 @@ void func_ovl0D_06_80043824(void) {
     func_ovl0D_06_80046E60(0x6E);
     func_ovl0D_06_800468F8(89);
     D_ovl0D_06_8004747C.unk0 = (s32) (func_ovl0D_06_800464C8(D_ovl0D_06_8004739C[1].unk0->unk40, 0) - D_ovl0D_06_8004739C[1].unk0->unk40->unk48->unk4->unk4) - 1;
-    D_ovl0D_06_8004747C.unkC = 300.0f / D_ovl0D_06_8004747C.unk0;
-    D_ovl0D_06_8004747C.unk10 = -1000.0f / D_ovl0D_06_8004747C.unk0;
-    D_ovl0D_06_8004747C.unk14 = 1000.0f / D_ovl0D_06_8004747C.unk0;
+    D_ovl0D_06_8004747C.unkC.x = 300.0f / D_ovl0D_06_8004747C.unk0;
+    D_ovl0D_06_8004747C.unkC.y = -1000.0f / D_ovl0D_06_8004747C.unk0;
+    D_ovl0D_06_8004747C.unkC.z = 1000.0f / D_ovl0D_06_8004747C.unk0;
     func_ovl0D_06_80046600(&D_ovl0D_06_8004747C, 8, 0);
     func_ovl0D_06_800433B4(D_ovl0D_06_8004739C[1].unk0);
     func_ovl0D_06_80046E60(0x70);

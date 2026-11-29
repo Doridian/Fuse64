@@ -19,9 +19,9 @@ typedef struct UnkStruct_800BB4A8 {
     /* 0x1E */ s16 unk1E;
     /* 0x20 */ s16 unk20;
     /* 0x22 */ s16 unk22;
-    /* 0x24 */ f32 unk24;
-    /* 0x28 */ f32 unk28;
-    /* 0x2C */ f32 unk2C;
+    /* 0x24 */ Vec3f unk24; /* a position: 93850 copies it to and
+                            * from unk10's (the model object's
+                            * unk10) */
     /* 0x30 */ s16 unk30;
     /* 0x32 */ s16 unk32;
     /* 0x34 */ f32 unk34;

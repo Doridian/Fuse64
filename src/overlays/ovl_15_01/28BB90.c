@@ -3125,20 +3125,20 @@ void func_ovl15_01_80043EB0(void) {
         CAM_8004E0D8.unk0 = 0x3C;
         CAM_8004E0D8.unk4 = 1;
         CAM_8004E0D8.unk8 = 0;
-        CAM_8004E0D8.unkC = 3.3333333f;
-        CAM_8004E0D8.unk10 = -0.4f;
-        CAM_8004E0D8.unk14 = 118.933334f;
-        CAM_8004E0D8.unk18 = (f32) ((CAM_8004E0D8.unkC / 60.0f) * -1.0f);
-        CAM_8004E0D8.unk1C = (f32) ((CAM_8004E0D8.unk10 / 60.0f) * -1.0f);
-        CAM_8004E0D8.unk20 = (f32) ((CAM_8004E0D8.unk14 / 60.0f) * -1.0f);
-        CAM_8004E0D8.unk24 = 9.8f;
-        CAM_8004E0D8.unk28 = 1.6666666f;
-        CAM_8004E0D8.unk2C = 64.63333f;
+        CAM_8004E0D8.unkC.x = 3.3333333f;
+        CAM_8004E0D8.unkC.y = -0.4f;
+        CAM_8004E0D8.unkC.z = 118.933334f;
+        CAM_8004E0D8.unk18.x = (f32) ((CAM_8004E0D8.unkC.x / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk18.y = (f32) ((CAM_8004E0D8.unkC.y / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk18.z = (f32) ((CAM_8004E0D8.unkC.z / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk24.x = 9.8f;
+        CAM_8004E0D8.unk24.y = 1.6666666f;
+        CAM_8004E0D8.unk24.z = 64.63333f;
         CAM_8004E0D8.unk3C = 0;
         CAM_8004E0D8.unk40 = 0;
-        CAM_8004E0D8.unk30 = (f32) ((CAM_8004E0D8.unk24 / 60.0f) * -1.0f);
-        CAM_8004E0D8.unk34 = (f32) ((CAM_8004E0D8.unk28 / 60.0f) * -1.0f);
-        CAM_8004E0D8.unk38 = (f32) ((CAM_8004E0D8.unk2C / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk30.x = (f32) ((CAM_8004E0D8.unk24.x / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk30.y = (f32) ((CAM_8004E0D8.unk24.y / 60.0f) * -1.0f);
+        CAM_8004E0D8.unk30.z = (f32) ((CAM_8004E0D8.unk24.z / 60.0f) * -1.0f);
         func_ovl15_01_8004D828(0, 0, 0, 100.0f);
     }
 }

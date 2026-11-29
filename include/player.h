@@ -6,9 +6,9 @@
 #include "common.h"
 
 typedef struct {
-    /* 0x00 */ f32 unk0;
-    /* 0x04 */ f32 unk4;
-    /* 0x08 */ f32 unk8;
+    /* 0x00 */ Vec3f unk0; /* a position: 5E3F0 copies it to the
+                            * player's model object's (unk28's unk40's
+                            * unk10) */
     /* 0x0C */ f32 unkC;
     /* 0x10 */ s32 unk10;
     /* 0x14 */ s32 unk14;

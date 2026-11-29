@@ -3043,9 +3043,9 @@ block_740:
 block_768:
                             temp_s1 = func_80251D10(var_fp->unk18, &sp12C);
                             if ((temp_s1 != NULL) && (temp_v0_41 = (UnkStructA_40 *) func_80251C88(temp_s1), (temp_v0_41 != NULL)) && (sp12C < 400.0f)) {
-                                sp10C.x = ((Rec926 *) temp_v0_41)->unk1C;
-                                sp10C.y = ((Rec926 *) temp_v0_41)->unk20;
-                                sp10C.z = ((Rec926 *) temp_v0_41)->unk24;
+                                sp10C.x = ((Rec926 *) temp_v0_41)->unk1C.x;
+                                sp10C.y = ((Rec926 *) temp_v0_41)->unk1C.y;
+                                sp10C.z = ((Rec926 *) temp_v0_41)->unk1C.z;
                                 var_fp->unk74 = func_80251994(&sp10C, &var_fp->unk20);
                                 var_fp->unk7C = 60.0f;
                                 if (func_80252724(var_fp) != 0) {

@@ -52,12 +52,12 @@ typedef struct Rec926 {
     /* 0x12 */ u8 pad12[2];
     /* 0x14 */ UnkStructA *unk14;
     /* 0x18 */ UnkStructA_40 *unk18;
-    /* 0x1C */ f32 unk1C;
-    /* 0x20 */ f32 unk20;
-    /* 0x24 */ f32 unk24;
-    /* 0x28 */ f32 unk28;
-    /* 0x2C */ f32 unk2C;
-    /* 0x30 */ f32 unk30;
+    /* 0x1C */ Vec3f unk1C; /* a position: func_80277FC4 has
+                            * func_8027404C make it and copies it to
+                            * unk18's (the model object's unk10) */
+    /* 0x28 */ Vec3f unk28; /* a scale: func_802787E4 and
+                            * func_80277FC4 copy it to unk18's
+                            * (the model object's unk28) */
     /* 0x34 */ u8 pad34[2];
     /* 0x36 */ s16 unk36;
     /* 0x38 */ s16 unk38;

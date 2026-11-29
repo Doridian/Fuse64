@@ -576,13 +576,13 @@ void func_ovl10_06_800489FC(void) {
         for (i = 0; i < D_ovl10_06_8004B7F4; i++) {
             if (D_ovl10_06_8004B990[i] != NULL) {
                 if (D_ovl10_06_8004B27C == 10) {
-                    D_ovl10_06_8004B990[i]->unk20 = 0.0f;
+                    D_ovl10_06_8004B990[i]->unk1C.y = 0.0f;
                 } else {
-                    D_ovl10_06_8004B990[i]->unk20 = 1.0f;
+                    D_ovl10_06_8004B990[i]->unk1C.y = 1.0f;
                 }
-                x = D_ovl10_06_8004B990[i]->unk1C;
-                y = D_ovl10_06_8004B990[i]->unk20;
-                z = D_ovl10_06_8004B990[i]->unk24;
+                x = D_ovl10_06_8004B990[i]->unk1C.x;
+                y = D_ovl10_06_8004B990[i]->unk1C.y;
+                z = D_ovl10_06_8004B990[i]->unk1C.z;
                 c = func_ovl10_06_80049608(x, y, z) | 0x40;
                 func_ovl10_06_800495D0(x, y, z, c);
                 func_ovl10_06_800495D0(x + 1, y, z, c);
@@ -1698,12 +1698,12 @@ void func_ovl10_06_80044F8C(s32 arg0) {
     for (i = 0; i < D_ovl10_06_8004B7F4; i++) {
         if (D_ovl10_06_8004B990[i] != NULL) {
             D_ovl10_06_8004ADE0[i] = func_ovl10_06_80049FC0(0xA6, 0x01000000, 0xD0, 0);
-            func_ovl10_06_800495F8(D_ovl10_06_8004B990[i]->unk1C, D_ovl10_06_8004B990[i]->unk20, D_ovl10_06_8004B990[i]->unk24,
+            func_ovl10_06_800495F8(D_ovl10_06_8004B990[i]->unk1C.x, D_ovl10_06_8004B990[i]->unk1C.y, D_ovl10_06_8004B990[i]->unk1C.z,
                                    &pos.x, 0);
             D_ovl10_06_8004ADE0[i]->unk40->unk10 = pos.x;
             D_ovl10_06_8004ADE0[i]->unk40->unk14 = pos.y;
             D_ovl10_06_8004ADE0[i]->unk40->unk18 = pos.z;
-            D_ovl10_06_8004B990[i]->unk20 = -1.0f;
+            D_ovl10_06_8004B990[i]->unk1C.y = -1.0f;
         } else {
             D_ovl10_06_8004ADE0[i] = NULL;
         }
@@ -1722,7 +1722,7 @@ void func_ovl10_06_80044EFC(void) {
     }
     n = 0;
     for (p = func_ovl10_06_8004A460(); p != NULL; p = p->unk4) {
-        if (p->unk1C == 24.0f) {
+        if (p->unk1C.x == 24.0f) {
             D_ovl10_06_8004B990[n] = p;
             n++;
         }
@@ -1894,7 +1894,7 @@ void func_ovl10_06_800445DC(void) {
     D_ovl10_06_8004B7F0 = func_ovl10_06_8004A0C0(4, &a, &b, D_ovl10_06_8004BAB0, 0x48);
     for (i = 0; i < D_ovl10_06_8004B7F0; i++) {
         func_ovl10_06_8004A068(D_ovl10_06_8004BAB0[i], &a);
-        func_ovl10_06_8004A668((f32 *) &a);
+        func_ovl10_06_8004A668(&a.x);
     }
 }
 

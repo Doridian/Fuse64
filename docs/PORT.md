@@ -74,7 +74,9 @@ renderer"); without it, a window's run is gl-fast with an enhancement on
 (the default) and gl with none, and a headless, deterministic or replayed
 one soft ("Which renderer"), `--scale N` (gl-fast's images at N times
 the N64's resolution, 1 to 8; 3 by default with a window: "The
-approximate path"), `--no-scale` and `--no-enhancements`, `--audio hle` (the audio microcode in C, the
+approximate path"), `--widescreen` (the 3D world to the window's shape,
+on by default with a window), `--aspect W:H|window` and `--no-widescreen`
+("Widescreen"), `--no-scale` and `--no-enhancements`, `--audio hle` (the audio microcode in C, the
 default) or `lle` (the game's audio microcode on the RSP interpreter,
 also `PORT_AUDIO_LLE=1`: "Audio"), `-v`. With a window the
 keyboard (arrows, Z, X, C, A, S, Enter) and SDL's game controllers are
@@ -2892,11 +2894,29 @@ with a window, gl-fast when any enhancement is on and the exact `gl`
 when they are all off; headless, `--deterministic` and `--replay` runs
 stay `soft`, 4:3, 1x, no interpolation. The enhancements are on by
 default, each with a `--no-` option; `--no-enhancements` turns them all
-off. Of them only the scale exists now: `--scale 3` by default with a
-window (its 960x720), `--no-scale` (or `--scale 1`) for the N64's
-resolution, so a window run is `gl-fast --scale 3` and `--no-scale` makes
-it the exact `gl`. Widescreen and interpolation (below) will join with
-their own `--no-widescreen` and `--no-interpolation`. Where there is no
+off. Of them the scale and widescreen exist now: `--scale 3` by default
+with a window, `--no-scale` (or `--scale 1`) for the N64's resolution,
+and `--widescreen` (the window's shape, below), `--no-widescreen` for
+4:3, so a window run is `gl-fast --scale 3 --widescreen` and `--no-scale`
+makes it the exact `gl` (widescreen rides on the scaled path, so it is
+4:3 then too); `--no-enhancements` is both. Interpolation (below) will
+join with its own `--no-interpolation`. Headless, deterministic and
+replayed runs take widescreen only when asked (`--renderer gl-fast
+--scale 3 --widescreen`).
+
+**The window follows the scale.** Its first size is the picture's at the
+scale: N times 240 lines (at 1x, the exact `gl` and soft, twice: 640x480),
+as wide as the picture's shape, so 960x720 at 3x and 4:3, 1280x720 at 3x
+with widescreen's 16:9 (`--aspect W:H` its own width; video.c,
+`window_size`). It is resizable: the picture is drawn as large as fits,
+at its own shape, and the rest of the window is black, bars above and
+below (letterbox) or beside it (pillarbox) (gfx_gl.c's
+`gfx_gl_vi_present`; without the window's OpenGL context SDL's renderer
+does the same at 4:3, `SDL_RenderSetLogicalSize`). With `--aspect window`
+(widescreen's default) a resized window changes the picture's shape
+instead, from 4:3 to 32:9, so it fills the window but for bars beyond
+those; the internal resolution stays the scale's (N times 240 lines), not
+the window's. Where there is no
 OpenGL (no context from the window or EGL, or a build without it) the
 window's renderer is soft (`host_gfx_init`; "gfx: no OpenGL"). An explicit
 `--renderer` is always taken as it is (`--scale` then 1 unless given).
@@ -3080,32 +3100,100 @@ and the resolve the samples' average, full (DozerEncore's), into the
 image's scaled texture (`Img.hi`); the image the readers and the VI
 read (RDRAM's syncs, the screen captures, `--hash`, screenshots) is its
 reduction (linear) to 320x240, and the z image's likewise (nearest). With
-a window the scaled image is what is shown, at 4:3, without the VI's
-filters (the VI's picture is the 1x image's). `PORT_GL_HI_DUMP=N:FILE`
+a window the scaled image is what is shown, at 4:3 (widescreen: its own shape), without the VI's
+filters (the VI's picture is the 1x image's). `PORT_GL_HI_DUMP=N[,N...]:FILE`
 writes the scaled image at retrace N as a PPM (headless: what the window
 would show). Battle's digest at 3x is soft's (6000 retraces, i386); a
 3x picture of it: scratch/gl-approx/hi3-battle-2950.png in the main
 checkout. Not yet: the scale following the window's size, and the VI's
 filters at the scale.
 
-**Widescreen** (not done; DozerEncore's "Widescreen" is the model). The
-pieces, all in the renderer: the images `off` columns wider each side
-(240 * aspect - 320) / 2, the game's 320 in the middle, at any scale;
-the HLE front end's trivial reject and clipper (`gfx_hle.c`: the guard
-band and the clip flags against the 4:3 frustum) and gfx.c's CULLDL
-widened by the same factor in x, so the world past the 4:3 edges isn't
-culled (CULLDL tests the vertices' clip flags, which are the front
-end's, so widening the flags' x planes does both); scissors and fills
-that cover all 320 columns widened, 2D that spans the frame (w = 1
-throughout, edge to edge) widened with its attributes' planes, other
-texture rectangles left in the middle; the HUD (the battle timer and
-counters, the story's) moved to the sides by recognising its texture
-rectangles (DozerEncore's "The HUD at the sides"); the VI shown at the
-wide aspect (its filters over the wide image). What may not be enough:
-the game's own culling on the CPU (objects not sent at all outside its
-4:3 view); a census of what is missing at the sides is the first step.
-`--aspect W:H|window`, `--widescreen`, `--hud edges|centre` and their
-`--no-` forms as DozerEncore's; 4:3 output pixel for pixel as now.
+**Widescreen.** `--widescreen` (on by default with a window,
+`--no-widescreen` off, `--no-enhancements` too) draws the 3D world wider
+than 4:3, to the window's shape (`--aspect window`, the default: 16:9
+until the window is resized) or `--aspect W:H` (from 4:3, which is off,
+to 32:9), with the 2D where the game puts it in the middle
+(DozerEncore's "Widescreen" is the model). It is gl-fast's, scaled
+(`--scale` 2 or more): the exact `gl`, soft and 1x stay 4:3, pixel for
+pixel as before, and so do headless, deterministic and replayed runs
+unless they ask (`--renderer gl-fast --scale 3 --widescreen`, the
+window's shape then 16:9). The game doesn't know: it draws its 320x240
+frame with its own projection, its display lists, RDRAM and its logic
+untouched (the gameplay digest is soft's, below). All of it is in the
+renderer:
+
+- **The images** (gfx_gl.c, `gl_off`): the scaled multisampled images,
+  their resolves (`Img.hi`) and the depth's are `off` columns wider each
+  side, `off` = (240 * aspect - 320) / 2 rounded (53 at 16:9: a 426x240
+  frame, 1278x720 at 3x), with the game's 320 in the middle. The vertex
+  shader puts the N64's x at x + `off`, the fragment shader takes the
+  N64's pixel as the column less `off` (the dither, the noise and the
+  fill's halfwords as before), and the image the readers and the VI read
+  (`tex`, RDRAM's syncs, the screen captures, `--hash`, `--screenshot`)
+  is the reduction of the middle 320 columns: the 4:3 picture. The window
+  shows the whole wide image. An image uploaded from RDRAM (what the CPU
+  wrote) has black sides. With `--aspect window` a new shape is taken at
+  the next retrace, between the tasks (`wide_set`: the images made again
+  at the new width, their middles from their textures).
+- **The clip flags** (gfx_hle.c, `gfx_hle_wide`): the front end tests x
+  against the planes as x * 160 / (160 + `off`), so the trivial reject,
+  the guard band's clipping (the plane the clipper cuts at) and gfx.c's
+  CULLDL (which tests the vertices' flags) are the wide frustum's, and
+  the world past the 4:3 edges is sent instead of culled. The screen
+  positions are the vertices' own, so a triangle there lands in the
+  sides. (The guard band's clamp, 1022 pixels, is far outside even 32:9's
+  586.)
+- **The scissor and the fills** (gfx_glfast.c): the game draws its frame
+  inside a scissor of 8 to 311 (its picture's black border; the fill
+  that clears the color image is 8 to 310). A scissor over all 320
+  columns but up to 16 each side is the frame's and covers the wide image
+  (top and bottom as the game's); a fill over the frame likewise (the
+  clear, the z image's clear, the fades and the colored flashes, in
+  fill mode or one cycle). A narrower scissor or fill stays where it is.
+- **2D**: a triangle with the same w at its three vertices (an
+  orthographic projection's, `gfx_hle_tri_flat_w`) that spans the
+  frame's scissor, to within a pixel, is widened to the wide image's
+  edges, its attributes continuing as their planes have them (the
+  corners' are evaluated where they are moved to). Other 2D, text and
+  every texture rectangle stay where the game puts them: the HUD (the
+  battle's timer and scores, the story's clock and gems), the menus and
+  the dialogue boxes are in the middle, at their 4:3 places. (Moving the
+  HUD out to the sides, DozerEncore's "The HUD at the sides", isn't done.)
+- **Full-screen pictures**: a texture rectangle over the frame (the
+  strips of the legal screen, the title, the story's pictures) blacks out
+  the sides beside it in its rows (two fill quads drawn before it), so
+  those screens are pillarboxed instead of framed by what the sides held
+  (the legal screen's white clear, widened). And a color image whose
+  sides nothing drew in a retrace (no wide fill, no widened 2D, no
+  triangle past the scissor's edges) has them made black at the task's
+  end, so they never show an earlier frame.
+
+What shows at the sides (scratch/widescreen/ in the main checkout: the
+battle, the menus and the story at 16:9, and the story at 32:9; `PORT_GL_HI_DUMP`):
+the battle's arena whole and the field of grass around it out to where
+its mesh ends (its far corners black beyond it at 16:9: the stage's
+ground is a finite quad, not culling); the menus' town and the story's
+rooms and the world map's islands continue; the sky and the fades cover
+the wide frame; the title, legal and story pictures are pillarboxed.
+Nothing popped in at the edges in these runs: the stages' rooms are
+drawn whole (their display lists, CULLDL now the wide frustum's) and the
+objects (the jars, the enemies, the bombs) were there at the sides as
+in the middle; at 32:9 the first stage ends left and right in its
+background (the level's own geometry ends there). The game's own
+culling on the CPU, if any (an object not sent at all outside the 4:3
+view), would show as an object appearing at a side as the camera
+turns; none was seen in these stills, but the rest of the game (the
+other worlds, the bosses, the cutscenes' cameras) hasn't been looked at,
+and the black where a stage's ground or walls end is the world's own
+edge. A screen that draws over its last frame without clearing it (the
+image kept across retraces) gets its sides black if nothing draws them.
+
+Checked (2026-11-28, us, radeonsi, headless): battle's 6000 retraces with
+`--renderer gl-fast --scale 3 --widescreen` give soft's gameplay digest
+(digest and digest_pools) and save, as do menus' and story's; test.py's
+legal, battle and story (soft) and legal and battle with `--renderer
+gl-fast` give their references, and gl_cmp.py's legal and battle at 1x
+(widescreen off) are soft's pictures as before.
 
 **Interpolation** (later): the hooks are DozerEncore's display-list
 twins (the previous frame's matrices and vertices matched to this one's,

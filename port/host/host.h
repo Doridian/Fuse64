@@ -65,6 +65,13 @@ int host_gfx_gl(void);                      /* whether the renderer has a GL con
 /* the renderer chosen for a window run (no --renderer): gl-fast with an
    enhancement on, else gl; soft where there is no OpenGL */
 void host_gfx_policy(int enhanced);
+/* widescreen (docs/PORT.md, "Widescreen"; gl-fast scaled only): the
+   picture's aspect asked for, width over height (0: 4:3, off; -1: the
+   window's, --aspect window), and the window's drawable as it is now
+   (video.c, each retrace: what --aspect window follows) */
+extern double host_gfx_aspect;
+extern int host_gfx_win_w, host_gfx_win_h;
+int host_gfx_fast(void);                    /* the renderer is gl-fast */
 void host_gfx_init(void);
 void host_gfx_retrace(void);                /* each retrace (main.c) */
 /* gfx_soft.c: RDRAM's hidden bits, a byte a halfword (HB_CLEAN: never

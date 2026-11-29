@@ -304,7 +304,12 @@ static void usage(const char *argv0) {
             "                      no --renderer, 3; else 1: within the thresholds of soft's; more: the picture\n"
             "                      drawn larger, without the VI's filters)\n"
             "  --no-scale          the enhancement off: the N64's resolution (--scale 1)\n"
-            "  --no-enhancements   every enhancement off (now --no-scale): with a window, the exact gl\n"
+            "  --widescreen        the 3D world wider than 4:3, the 2D in the middle (gl-fast scaled; with a\n"
+            "                      window and no --renderer, on: the window's shape, 16:9 at first)\n"
+            "  --no-widescreen     the enhancement off: 4:3\n"
+            "  --aspect W:H|window widescreen's shape (16:9, 21:9, up to 32:9; window: the window's, as it is\n"
+            "                      resized); implies --widescreen (4:3: off)\n"
+            "  --no-enhancements   every enhancement off (--no-scale --no-widescreen): with a window, the exact gl\n"
             "  --renderer NAME     the renderer: soft (the game's microcode on the RSP, the RDP in software:\n"
             "                      exact), hle-sw (the microcode's commands in C, the same RDP),\n"
             "                      gl (hle-sw's commands drawn by OpenGL, exact: docs/PORT.md, \"The OpenGL renderer\"),\n"
@@ -391,6 +396,8 @@ int main(int argc, char **argv) {
     const char *rom_path = NULL;
     int save_dir_given = 0;
     int renderer_given = 0, scale_given = 0, no_scale = 0;
+    int wide = -1;                      /* --widescreen 1, --no-widescreen 0, else -1 */
+    double aspect = -1;                 /* --aspect's (-1: the window's) */
 #ifdef PORT_AUDIO_RECORD
     /* (the libaudio oracle's recorder: the same addresses every run, the
        heap's too, for the replay to map) */
@@ -429,8 +436,27 @@ int main(int argc, char **argv) {
             print_hash = 1;
         else if (!strcmp(a, "--vi-raw"))
             host_vi_raw = 1;
-        else if (!strcmp(a, "--no-scale") || !strcmp(a, "--no-enhancements"))
+        else if (!strcmp(a, "--no-scale"))
             no_scale = 1;
+        else if (!strcmp(a, "--no-enhancements"))
+            no_scale = 1, wide = 0;
+        else if (!strcmp(a, "--widescreen"))
+            wide = 1;
+        else if (!strcmp(a, "--no-widescreen"))
+            wide = 0;
+        else if (!strcmp(a, "--aspect") && i + 1 < argc) {
+            const char *v = argv[++i];
+            int aw, ah;
+            if (!strcmp(v, "window"))
+                aspect = -1;
+            else if (sscanf(v, "%d:%d", &aw, &ah) == 2 && aw > 0 && ah > 0 && aw * 3 >= ah * 4 && aw * 9 <= ah * 32)
+                aspect = (double)aw / ah;
+            else {
+                fprintf(stderr, "fuse64: --aspect %s: W:H from 4:3 to 32:9, or window\n", v);
+                exit(2);
+            }
+            wide = aspect > 0 && aspect * 3 < 4.0001 ? 0 : 1;
+        }
         else if (!strcmp(a, "--scale") && i + 1 < argc) {
             scale_given = 1;
             host_gfx_scale = atoi(argv[++i]);
@@ -475,8 +501,15 @@ int main(int argc, char **argv) {
     if (!renderer_given && !deterministic) {
         if (!scale_given && !no_scale)
             host_gfx_scale = 3;
+        /* (widescreen: on by default here, scaled; it rides on the scale, so
+           --no-scale leaves the exact gl at 4:3) */
+        if (wide < 0)
+            wide = 1;
         host_gfx_policy(host_gfx_scale > 1);
     }
+    /* (else only when asked: headless, deterministic and replayed runs, and
+       an explicit --renderer, stay 4:3 unless --widescreen or --aspect) */
+    host_gfx_aspect = wide > 0 && host_gfx_scale > 1 && host_gfx_fast() ? aspect : 0;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     fatal_box = !host_headless;
     if (!rom_path && !host_headless)

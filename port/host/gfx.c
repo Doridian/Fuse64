@@ -1386,6 +1386,17 @@ int host_gfx_renderer(const char *name) {
 
 static int gfx_auto;                    /* the renderer the policy's, not --renderer's */
 
+double host_gfx_aspect;
+int host_gfx_win_w, host_gfx_win_h;
+
+int host_gfx_fast(void) {
+#ifdef PORT_HAVE_GL
+    return be == &gfx_gl_fast;
+#else
+    return 0;
+#endif
+}
+
 void host_gfx_policy(int enhanced) {
 #ifdef PORT_HAVE_GL
     host_gfx_renderer(enhanced ? "gl-fast" : "gl");

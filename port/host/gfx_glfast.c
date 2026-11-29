@@ -115,6 +115,12 @@ static int have_hash;
 static unsigned long long st_draws, st_flushes, st_verts;
 static uint32_t seq;                    /* the primitives' numbers (the last one's) */
 
+/* widescreen: is the scissor the frame's, over all 320 columns but a
+   border of up to WIDE_EDGE each side? (then the wide image's: begin; the
+   game's is 8 to 311, its picture's black border) */
+#define WIDE_EDGE 16
+static int wide_scissor(void) { return gs.sc_xh <= WIDE_EDGE << 2 && gs.sc_xl >= (TW - WIDE_EDGE) << 2; }
+
 static const char *vs_src =
     "layout(location = 0) in vec4 a_pos;\n"
     "layout(location = 1) in vec4 a_col;\n"
@@ -138,8 +144,12 @@ static const char *vs_src =
     "noperspective out vec4 v_col;\n"
     "noperspective out vec4 v_stw;\n"
     "flat out float v_dz;\n"
+    /* (widescreen: the columns each side of the game's 320, and half the
+       images' width; else 0 and 160) */
+    "uniform vec2 u_wide;\n"
     "void main() {\n"
-    "    gl_Position = vec4(a_pos.x / 160.0 - 1.0, a_pos.y / 120.0 - 1.0, a_pos.z * 2.0 - 1.0, 1.0);\n"
+    "    float x = u_wide.x == 0.0 ? a_pos.x / 160.0 - 1.0 : (a_pos.x + u_wide.x) / u_wide.y - 1.0;\n"
+    "    gl_Position = vec4(x, a_pos.y / 120.0 - 1.0, a_pos.z * 2.0 - 1.0, 1.0);\n"
     "    v_col = a_col;\n"
     "    v_stw = a_stw;\n"
     "    v_dz = a_pos.w;\n"
@@ -155,6 +165,7 @@ static const char *fs_head =
     "flat in float v_dz;\n"
     "flat in ivec4 v_e0, v_e1, v_e2, v_a0, v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_a7;\n"
     "flat in uint v_seq;\n"
+    "uniform vec2 u_wide;\n"
     /* (multisampled: the color and the memory's weight as its alpha, and
        the primitive's number and flags, the coverage it writes; else the
        weight as the second source's alpha) */
@@ -185,8 +196,9 @@ static const char *fs_head =
 static const char *fs_main =
     "#define EPS 0.002\n"
     "void main() {\n"
-    /* (the N64's pixel: scaled, each of its SCALE x SCALE) */
-    "    int X = int(gl_FragCoord.x) / SCALE, Y = int(gl_FragCoord.y) / SCALE;\n"
+    /* (the N64's pixel: scaled, each of its SCALE x SCALE; widescreen,
+       the sides' columns negative or past 319) */
+    "    int X = int(gl_FragCoord.x) / SCALE - int(u_wide.x), Y = int(gl_FragCoord.y) / SCALE;\n"
     "#ifdef MSAA\n"
     "    g_z = gl_FragCoord.z;\n"
     "#endif\n"
@@ -453,11 +465,12 @@ static const char *up_fs_src =
     "uniform sampler2D u_src;\n"
     "uniform int u_z;\n"
     "uniform uint u_seq;\n"
+    "uniform int u_off;\n"
     "layout(location = 0) out vec4 o_col;\n"
     "layout(location = 1) out uvec4 o_id;\n"
     "layout(location = 2) out vec4 o_cnt;\n"
     "void main() {\n"
-    "    vec4 t = texelFetch(u_src, ivec2(gl_FragCoord.xy) / SCALE, 0);\n"
+    "    vec4 t = texelFetch(u_src, ivec2(gl_FragCoord.xy) / SCALE - ivec2(u_off, 0), 0);\n"
     "    gl_FragDepth = u_z != 0 ? t.r : 0.0;\n"
     "    o_col = vec4(t.rgb, (floor(t.a * 7.0 + 0.5) + 1.0) / 8.0);\n"
     "    uint cv = uint(t.a * 7.0 + 0.5);\n"
@@ -465,7 +478,7 @@ static const char *up_fs_src =
     "    o_cnt = vec4(0.0);\n"
     "}\n";
 static GLuint up_prog, up_fbo, up_vao;
-static GLint up_u_z, up_u_seq;
+static GLint up_u_z, up_u_seq, up_u_off;
 
 /* the multisampled color image resolved as the RDP would have left it: the
    primitives whose samples a pixel keeps, in the order they were drawn,
@@ -973,6 +986,7 @@ void glf_init(void) {
         glUniform1i(glGetUniformLocation(up_prog, "u_src"), 5);
         up_u_z = glGetUniformLocation(up_prog, "u_z");
         up_u_seq = glGetUniformLocation(up_prog, "u_seq");
+        up_u_off = glGetUniformLocation(up_prog, "u_off");
         glGenFramebuffers(1, &up_fbo);
         glGenVertexArrays(1, &up_vao);
         const char *rf[2] = { sc, rs_fs_src };
@@ -1013,6 +1027,19 @@ void glf_init(void) {
         host_fatal("gl: setting up the approximate path failed");
 }
 
+/* gl_off changed (or set first): the shaders' columns (gfx_gl.c's wide_set) */
+void glf_wide(void) {
+    for (int k = 0; k < 2; k++)
+        if (prog[k]) {
+            glUseProgram(prog[k]);
+            glUniform2f(glGetUniformLocation(prog[k], "u_wide"), (float)gl_off, (float)GW / 2.0f);
+        }
+    if (up_prog) {
+        glUseProgram(up_prog);
+        glUniform1i(up_u_off, gl_off);
+    }
+}
+
 void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) {
     glBindFramebuffer(GL_FRAMEBUFFER, up_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms, 0);
@@ -1022,7 +1049,25 @@ void glf_ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z) {
     static const GLenum c012[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 },
                         none[1] = { GL_NONE };
     glDrawBuffers(z ? 1 : 3, z ? none : c012);
-    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
+    /* (widescreen: the sides black, or far, and the image in the middle) */
+    if (gl_off) {
+        static const GLfloat black[4] = { 0, 0, 0, 1 }, far_[1] = { 1 };
+        static const GLuint id0[4] = { 0, 0, 0, 0 };
+        glEnable(GL_SCISSOR_TEST);
+        for (int k = 0; k < 2; k++) {
+            glScissor(k ? (gl_off + TW) * gl_scale : 0, 0, gl_off * gl_scale, TH * gl_scale);
+            if (z) {
+                glDepthMask(GL_TRUE);
+                glClearBufferfv(GL_DEPTH, 0, far_);
+            } else {
+                glClearBufferfv(GL_COLOR, 0, black);
+                glClearBufferuiv(GL_COLOR, 1, id0);
+                glClearBufferfv(GL_COLOR, 2, black);
+            }
+        }
+        glDisable(GL_SCISSOR_TEST);
+    }
+    glViewport(gl_off * gl_scale, 0, TW * gl_scale, TH * gl_scale);
     glUseProgram(up_prog);
     glUniform1i(up_u_z, z);
     glUniform1ui(up_u_seq, ++seq);
@@ -1119,7 +1164,7 @@ void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z) {
         glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, t[k]);
     }
     probe(ms, ms_id, ms_z);
-    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
+    glViewport(0, 0, GW * gl_scale, TH * gl_scale);
     glUseProgram(rs_prog);
     glBindVertexArray(up_vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -1185,7 +1230,7 @@ static void apply(const FState *f, const FState *last) {
     if (!last || last->dmask != f->dmask)
         glDepthMask(f->dmask ? GL_TRUE : GL_FALSE);
     if (!last || memcmp(last->sc, f->sc, sizeof f->sc))
-        glScissor(f->sc[0] * gl_scale, f->sc[1] * gl_scale, f->sc[2] * gl_scale, f->sc[3] * gl_scale);
+        glScissor((f->sc[0] + gl_off) * gl_scale, f->sc[1] * gl_scale, f->sc[2] * gl_scale, f->sc[3] * gl_scale);
 }
 
 void glf_flush(void) {
@@ -1200,7 +1245,7 @@ void glf_flush(void) {
         return;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
-    glViewport(0, 0, TW * gl_scale, TH * gl_scale);
+    glViewport(0, 0, GW * gl_scale, TH * gl_scale);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)nv * (GLsizeiptr)sizeof(FVtx), vb, GL_STREAM_DRAW);
@@ -1287,9 +1332,14 @@ static FVtx *begin(int kind, int tile, int n, int area) {
         if (kind == K_FILL || kind == K_ZFILL || kind == K_COPY) {
             x0 = 0; y0 = 0; x1 = TW; y1 = TH;    /* (their boxes are the scissor's already) */
         }
-        x0 = x0 < 0 ? 0 : x0 > TW ? TW : x0;
+        /* (widescreen: the frame's scissor over the wide image) */
+        if (gl_off && wide_scissor()) {
+            x0 = -gl_off;
+            x1 = TW + gl_off;
+        }
+        x0 = x0 < -gl_off ? -gl_off : x0 > TW + gl_off ? TW + gl_off : x0;
         y0 = y0 < 0 ? 0 : y0 > TH ? TH : y0;
-        x1 = x1 < x0 ? x0 : x1 > TW ? TW : x1;
+        x1 = x1 < x0 ? x0 : x1 > TW + gl_off ? TW + gl_off : x1;
         y1 = y1 < y0 ? y0 : y1 > TH ? TH : y1;
         f.sc[0] = x0; f.sc[1] = y0; f.sc[2] = x1 - x0; f.sc[3] = y1 - y0;
         if (!nfst || memcmp(&fst[nfst - 1], &f, sizeof f)) {
@@ -1338,6 +1388,7 @@ static FVtx *begin(int kind, int tile, int n, int area) {
 }
 
 static inline int32_t sxt(uint32_t v, int bits) { return (int32_t)(v << (32 - bits)) >> (32 - bits); }
+
 
 static uint32_t top_bit(uint32_t v) {
     for (int k = 15; k >= 0; k--)
@@ -1501,6 +1552,31 @@ void glf_tri(const uint32_t *w) {
         m--;
     if (m < 3 && !gl_list)
         return;
+    /* widescreen (docs/PORT.md, "Widescreen"): with the frame's scissor,
+       2D (the same w at the three vertices: an orthographic projection's)
+       that spans the scissor, to within a pixel, is widened to the wide
+       image's edges, its corners at the scissor's edges moved out, its
+       attributes continuing as their planes have them (the corners' are
+       evaluated below); anything else reaching past the scissor's edges is
+       the world in the sides */
+    if (gl_off && wide_scissor()) {
+        double lo = px[0], hi = px[0];
+        double sx0 = gs.sc_xh / 4.0, sx1 = gs.sc_xl / 4.0;
+        for (int i = 1; i < m; i++) {
+            lo = px[i] < lo ? px[i] : lo;
+            hi = px[i] > hi ? px[i] : hi;
+        }
+        if (gfx_hle_tri_flat_w && lo <= sx0 + 1.0 && hi >= sx1 - 1.0) {
+            for (int i = 0; i < m; i++) {
+                if (px[i] <= lo + 1e-3)
+                    px[i] = -gl_off < px[i] ? -gl_off : px[i];
+                else if (px[i] >= hi - 1e-3)
+                    px[i] = TW + gl_off > px[i] ? TW + gl_off : px[i];
+            }
+            gl_wide_sides();
+        } else if (lo < sx0 || hi > sx1)
+            gl_wide_sides();
+    }
     /* (the samples at the RDP's places: none; else a sixteenth, the
        driver's eight at odd sixteenths covered as the RDP's at quarters;
        0.125, the samples' centres together, gave more pixels off) */
@@ -1648,8 +1724,11 @@ void glf_tri(const uint32_t *w) {
 }
 
 /* a rectangle in one or two cycles: the triangle command the RDP makes of
-   it (gfx_soft.c's rect_tri) */
+   it (gfx_soft.c's rect_tri; widescreen: xh may be negative, a wide
+   fill's) */
 static void rect_tri(uint32_t xl, uint32_t yl, uint32_t xh, uint32_t yh, int tile, const int *st) {
+    int flat_w = gfx_hle_tri_flat_w;
+    gfx_hle_tri_flat_w = 0;             /* (not the front end's triangle) */
     uint32_t w[24] = { 0 };
     w[0] = (uint32_t)(st ? 0x0A : 0x08) << 24 | 1u << 23 | (uint32_t)tile << 16 | yl;
     w[1] = yl << 16 | yh;
@@ -1664,6 +1743,17 @@ static void rect_tri(uint32_t xl, uint32_t yl, uint32_t xh, uint32_t yh, int til
         p[12] = p[14] = (uint32_t)(st[4] & 31) << 27 | (uint32_t)(st[5] & 31) << 11;
     }
     glf_tri(w);
+    gfx_hle_tri_flat_w = flat_w;
+}
+
+/* widescreen: a fill over the frame (b, whole pixels; with the frame's
+   scissor) made the wide image's */
+static void wide_box(int *b) {
+    if (gl_off && wide_scissor() && b[0] <= WIDE_EDGE && b[2] >= TW - WIDE_EDGE) {
+        b[0] = -gl_off;
+        b[2] = TW + gl_off;
+        gl_wide_sides();
+    }
 }
 
 /* a quad over whole pixels (fill and copy modes), s and t at its corners */
@@ -1690,8 +1780,10 @@ void glf_fill_rect(uint32_t w0, uint32_t w1) {
     int cyc = (gs.om_h >> 20) & 3;
     int b[4];
     if (cyc == 3 && gl_z_target()) {
-        if (gl_whole_box((w1 >> 12) & 0xFFF, w1 & 0xFFF, (w0 >> 12) & 0xFFF, w0 & 0xFFF, b))
+        if (gl_whole_box((w1 >> 12) & 0xFFF, w1 & 0xFFF, (w0 >> 12) & 0xFFF, w0 & 0xFFF, b)) {
+            wide_box(b);
             quad(K_ZFILL, 0, b, NULL, NULL, NULL);
+        }
         return;
     }
     if (!gl_target()) {
@@ -1699,12 +1791,40 @@ void glf_fill_rect(uint32_t w0, uint32_t w1) {
         return;
     }
     if (cyc < 2) {
-        rect_tri((w0 >> 12) & 0xFFF, w0 & 0xFFF, (w1 >> 12) & 0xFFF, w1 & 0xFFF, 0, NULL);
+        uint32_t xl = (w0 >> 12) & 0xFFF, xh = (w1 >> 12) & 0xFFF;
+        /* (widescreen: over the frame, the wide image's: the fades) */
+        if (gl_off && wide_scissor() && xh <= WIDE_EDGE << 2 && xl >= (TW - WIDE_EDGE - 1) << 2) {
+            xh = (uint32_t)(-gl_off * 4);
+            xl = (uint32_t)((TW + gl_off) * 4);
+            gl_wide_sides();
+        }
+        rect_tri(xl, w0 & 0xFFF, xh, w1 & 0xFFF, 0, NULL);
         return;
     }
     if (cyc != 3 || !gl_whole_box((w1 >> 12) & 0xFFF, w1 & 0xFFF, (w0 >> 12) & 0xFFF, w0 & 0xFFF, b))
         return;
+    wide_box(b);
     quad(K_FILL, 0, b, NULL, NULL, NULL);
+}
+
+/* widescreen: a texture rectangle over the frame (columns xh to xr, its
+   last, which it then draws over; rows y0 to y1), a full-screen picture's strip:
+   the sides beside it black, so that the picture is pillarboxed instead
+   of framed by what was there (the legal screen's white fill) */
+static void wide_band(int xh, int xr, int y0, int y1) {
+    if (!gl_off || !wide_scissor() || xh > WIDE_EDGE || xr < TW - WIDE_EDGE)
+        return;
+    y0 = y0 < gs.sc_yh >> 2 ? gs.sc_yh >> 2 : y0;
+    y1 = y1 > (gs.sc_yl + 3) >> 2 ? (gs.sc_yl + 3) >> 2 : y1;
+    if (y0 >= y1)
+        return;
+    uint32_t fill = gs.fill;
+    gs.fill = 0x00010001u;              /* (black, its coverage full) */
+    int b[2][4] = { { -gl_off, y0, xh, y1 }, { xr, y0, TW + gl_off, y1 } };
+    for (int k = 0; k < 2; k++)
+        if (b[k][0] < b[k][2])
+            quad(K_FILL, 0, b[k], NULL, NULL, NULL);
+    gs.fill = fill;
 }
 
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) {
@@ -1718,6 +1838,10 @@ void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) 
     int s0 = (int16_t)(h1 >> 16), t0 = (int16_t)(h1 & 0xFFFF);
     int dsdx = (int16_t)(h2 >> 16), dtdy = (int16_t)(h2 & 0xFFFF);
     int cyc = (gs.om_h >> 20) & 3;
+    if (cyc < 2)
+        wide_band(xh >> 2, xl >> 2, yh >> 2, (yl + 3) >> 2);
+    else if (cyc == 2)
+        wide_band(xh >> 2, xl >> 2, yh >> 2, (yl >> 2) + 1);
     if (cyc < 2) {
         int st[6] = { s0, t0, flip ? 0 : dsdx, flip ? dtdy : 0, flip ? dsdx : 0, flip ? 0 : dtdy };
         rect_tri((uint32_t)xl, (uint32_t)yl, (uint32_t)xh, (uint32_t)yh, tile, st);

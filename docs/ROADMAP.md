@@ -393,7 +393,8 @@ docs/PORT.md), for accuracy and fidelity alike:
       under 3, under 0.1% over 24); the renderer chosen by the
       enhancements (a window: gl-fast with one on, the default `--scale
       3`, gl with `--no-enhancements`; headless, deterministic and replays
-      soft: "Which renderer"). Left: the window following the scale, and
+      soft: "Which renderer"); the window following the scale (its size
+      the scaled picture's, resizable, letter- or pillarboxed). Left:
       trying the window itself.
 - [x] **Audio checked**: against mupen64plus's output (RMS and correlation,
       as DozerEncore's "Audio"), and libaudio against the original's (an
@@ -406,9 +407,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       retrace everywhere, loads included (docs/PORT.md, "Timing").
 - [ ] **Enhancements**, each with a `--no-` option, the game's logic
       unchanged: interpolation and higher frame rates, widescreen,
-      resource packs. Done: internal resolution (`--scale N`, gl-fast).
-      Widescreen and interpolation are designed, not built (docs/PORT.md,
-      "The approximate path").
+      resource packs. Done: internal resolution (`--scale N`, gl-fast);
+      widescreen (`--widescreen`, `--aspect`, gl-fast scaled: the world to
+      the window's shape, the 2D in the middle; docs/PORT.md,
+      "Widescreen"). Interpolation is designed, not built (docs/PORT.md,
+      "The approximate path"); the HUD at the sides not done.
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

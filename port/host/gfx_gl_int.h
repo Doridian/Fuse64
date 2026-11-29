@@ -20,6 +20,12 @@
 #define TW 320
 #define TH 240
 
+/* widescreen (docs/PORT.md, "Widescreen"; the approximate path scaled):
+   the images' columns each side of the game's 320 (0: 4:3), and the
+   width they are drawn at, in the N64's pixels */
+extern int gl_off;
+#define GW (TW + 2 * gl_off)
+
 /* the draw state's uniforms (u_st) */
 enum {
     S_MODE,                     /* om_h, om_l, cycle type, flags (ST_*) */
@@ -87,5 +93,9 @@ void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z);
 void glf_tri(const uint32_t *w);
 void glf_fill_rect(uint32_t w0, uint32_t w1);
 void glf_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip);
+void glf_wide(void);            /* (gl_off changed: the shaders told) */
+/* (widescreen) the color image drawn to has had its sides drawn in this
+   retrace (else they are made black at the task's end: gfx_gl.c) */
+void gl_wide_sides(void);
 
 #endif

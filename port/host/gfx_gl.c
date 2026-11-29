@@ -55,6 +55,7 @@
 #include <epoxy/egl.h>
 #endif
 #include <epoxy/gl.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -163,6 +164,7 @@ typedef struct {
     GLuint ms, ms_id, ms_cnt;   /* (and a color image's primitives and writes: gfx_glfast.c's coverage) */
     GLuint hi;                  /* (scaled: the color image resolved at its scale, tex its reduction) */
     int ms_newer;               /* drawn since tex was resolved from it */
+    int wide_sides;             /* (widescreen) its sides drawn in this retrace */
 } Img;
 static Img imgs[NIMG];
 static const Img *last_hi;      /* (scaled: the color image last resolved, PORT_GL_HI_DUMP) */
@@ -171,6 +173,7 @@ static GLuint fbo, rd_fbo, scratch_c, scratch_z, vao, ibo, prog;
 static GLuint ms_scratch_c, ms_scratch_z, ms_scratch_id, ms_scratch_cnt, res_fbo, hi_z;      /* (multisampled: what fbo draws to without an image) */
 GLuint gl_fbo;
 int gl_samples, gl_rdp_samples, gl_scale = 1;
+int gl_off;
 static GLuint snap_fbo, snap_tex, snap_z;       /* the memory a batch reads (MEM_BLIT): a copy of both images */
 static GLint u_st, u_tex0, u_tex1, u_mem, u_zmem;
 static uint8_t rb_buf[TW * TH * 4];
@@ -278,7 +281,7 @@ void gl_resolve(void) {
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, gl_scale > 1 ? hi_z : cur_z->tex, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-        glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, 0, 0, TW * gl_scale, TH * gl_scale, GL_DEPTH_BUFFER_BIT,
+        glBlitFramebuffer(0, 0, GW * gl_scale, TH * gl_scale, 0, 0, GW * gl_scale, TH * gl_scale, GL_DEPTH_BUFFER_BIT,
                           GL_NEAREST);
         if (gl_scale > 1) {
             /* (scaled: then reduced, a sample a pixel) */
@@ -286,7 +289,8 @@ void gl_resolve(void) {
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, rd_fbo);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, cur_z->tex, 0);
-            glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, 0, 0, TW, TH, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            glBlitFramebuffer(gl_off * gl_scale, 0, (gl_off + TW) * gl_scale, TH * gl_scale, 0, 0, TW, TH,
+                              GL_DEPTH_BUFFER_BIT, GL_NEAREST);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
         }
         cur_z->ms_newer = 0;
@@ -298,11 +302,13 @@ void gl_resolve(void) {
         glf_resolve(cur_c->ms, cur_c->ms_id, cur_c->ms_cnt, cur_z ? cur_z->ms : ms_scratch_z);
         last_hi = cur_c;
         if (gl_scale > 1) {
-            /* (scaled: the image the readers read its reduction) */
+            /* (scaled: the image the readers read its reduction; wide, of
+               the game's 320 columns in the middle) */
             glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, rd_fbo);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cur_c->tex, 0);
-            glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, 0, 0, TW, TH, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            glBlitFramebuffer(gl_off * gl_scale, 0, (gl_off + TW) * gl_scale, TH * gl_scale, 0, 0, TW, TH,
+                              GL_COLOR_BUFFER_BIT, GL_LINEAR);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
         } else
             /* (and the samples made the resolved image's again: the next
@@ -393,6 +399,36 @@ static void sync_all(void) {
         img_sync(&imgs[i]);
 }
 
+/* (multisampled) the image's multisampled copies (and, scaled, its
+   resolve at the scale), at the images' width now (GW: widescreen's) */
+static void img_ms_alloc(Img *m) {
+    int z = m->z;
+    if (!m->ms) {
+        glGenTextures(1, &m->ms);
+        glGenTextures(1, &m->ms_id);
+        glGenTextures(1, &m->ms_cnt);
+    }
+    if (gl_scale > 1 && !z) {
+        if (!m->hi)
+            glGenTextures(1, &m->hi);
+        glBindTexture(GL_TEXTURE_2D, m->hi);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GW * gl_scale, TH * gl_scale, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms);
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, z ? GL_DEPTH_COMPONENT32F : GL_RGBA8,
+                            GW * gl_scale, TH * gl_scale, GL_TRUE);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_id);
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RGBA32UI, GW * gl_scale, TH * gl_scale,
+                            GL_TRUE);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_cnt);
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RG16F, GW * gl_scale, TH * gl_scale,
+                            GL_TRUE);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
+    m->ms_newer = 0;
+}
+
 /* the image at img (z: the z image), the GPU's from now in this task:
    RDRAM compared with its copy, and what the CPU wrote uploaded */
 static Img *img_use(uint8_t *img, int z, const Img *keep) {
@@ -415,7 +451,7 @@ static Img *img_use(uint8_t *img, int z, const Img *keep) {
         m = fr;
         m->addr = img;
         m->z = z;
-        m->valid = m->newer = m->checked = m->drawn = 0;
+        m->valid = m->newer = m->checked = m->drawn = m->wide_sides = 0;
         m->drawn_vi = host_vi_count;
         glBindTexture(GL_TEXTURE_2D, m->tex);
         if (z && ZDEPTH)
@@ -424,33 +460,13 @@ static Img *img_use(uint8_t *img, int z, const Img *keep) {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, TW, TH, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, NULL);
         else
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, TW, TH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        if (gl_samples) {
-            if (!m->ms) {
-                glGenTextures(1, &m->ms);
-                glGenTextures(1, &m->ms_id);
-                glGenTextures(1, &m->ms_cnt);
-                if (gl_scale > 1 && !z) {
-                    glGenTextures(1, &m->hi);
-                    glBindTexture(GL_TEXTURE_2D, m->hi);
-                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, TW * gl_scale, TH * gl_scale, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                                 NULL);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                }
-            }
-            glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, z ? GL_DEPTH_COMPONENT32F : GL_RGBA8,
-                                    TW * gl_scale, TH * gl_scale, GL_TRUE);
-            glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_id);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RGBA32UI, TW * gl_scale, TH * gl_scale,
-                                    GL_TRUE);
-            glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms_cnt);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RG16F, TW * gl_scale, TH * gl_scale,
-                                    GL_TRUE);
-            m->ms_newer = 0;
-        }
+        if (gl_samples)
+            img_ms_alloc(m);
     }
     if (!m->checked) {
+        /* (a retrace's first task drawing to it: its sides not drawn yet) */
+        if (m->drawn_vi != host_vi_count)
+            m->wide_sides = 0;
         if (!m->valid)
             img_upload(m);
         else if (!img_same(m)) {
@@ -1742,8 +1758,35 @@ uint32_t gl_dz_pix(uint32_t sum) { return dz_pix(sum); }
    something reads, img_sync).  When the color image's read-backs are
    being waited for (the after-image, a reader each retrace), the next is
    started now, to be ready by then. */
+void gl_wide_sides(void) {
+    if (cur_c)
+        cur_c->wide_sides = 1;
+}
+
+/* (widescreen) a color image drawn to whose sides nothing drew in this
+   retrace: they are black (else they would show what an earlier frame
+   left there: the screens of texture rectangles, which are pillarboxed so) */
+static void wide_black(Img *m) {
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, res_fbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m->hi, 0);
+    glEnable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 1);
+    for (int k = 0; k < 2; k++) {
+        glScissor(k ? (gl_off + TW) * gl_scale : 0, 0, gl_off * gl_scale, TH * gl_scale);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
 static void gl_task_end(void) {
     flush();
+    if (gl_off)
+        for (int i = 0; i < NIMG; i++)
+            if (imgs[i].drawn && !imgs[i].z && imgs[i].hi && !imgs[i].wide_sides)
+                wide_black(&imgs[i]);
     if (prefetch > 0)
         prefetch--;
     for (int i = 0; i < NIMG; i++) {
@@ -1791,25 +1834,42 @@ static void gl_sync(const uint8_t *p, size_t n) {
         }
 }
 
-/* a retrace: an image not drawn to for IDLE_SYNC retraces into RDRAM */
-/* PORT_GL_HI_DUMP=N:FILE (scaled) writes the color image last resolved,
-   at its scale, as a PPM at retrace N (a debugging aid: what --scale
-   shows, headless) */
-
+/* PORT_GL_HI_DUMP=N[,N...]:FILE (scaled) writes the color image last
+   resolved, at its scale (widescreen: its whole width), as a PPM at
+   retrace N (several: FILE.N each; a debugging aid: what --scale and
+   --widescreen show, headless) */
 static void hi_dump(void) {
-    static int init, at = -1;
-    static char path[1024];
+    static int init, many;
+    static const char *list, *path;
     if (!init) {
         init = 1;
         const char *e = getenv("PORT_GL_HI_DUMP");
-        if (!e || sscanf(e, "%d:%1023s", &at, path) != 2)
-            at = -1;
+        if (e && strchr(e, ':')) {
+            list = e;
+            path = strchr(e, ':') + 1;
+            many = strchr(e, ',') && strchr(e, ',') < path;
+        }
     }
-    if (at < 0 || (int)host_vi_count != at || !last_hi || !last_hi->hi)
+    if (!list || !last_hi || !last_hi->hi)
         return;
-    int w = TW * gl_scale, h = TH * gl_scale;
+    int hit = 0;
+    for (const char *p = list; p < path;) {
+        char *end;
+        unsigned long n = strtoul(p, &end, 10);
+        if (end == p)
+            break;
+        hit |= n == host_vi_count;
+        if (*end != ',')
+            break;
+        p = end + 1;
+    }
+    if (!hit)
+        return;
+    char name[1100];
+    snprintf(name, sizeof name, many ? "%s.%u" : "%s", path, host_vi_count);
+    int w = GW * gl_scale, h = TH * gl_scale;
     uint8_t *px = malloc((size_t)w * (size_t)h * 4);
-    FILE *f = fopen(path, "wb");
+    FILE *f = fopen(name, "wb");
     if (px && f) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
@@ -1827,11 +1887,101 @@ static void hi_dump(void) {
     free(px);
 }
 
+/* ---- widescreen ------------------------------------------------------------------------------ */
+
+/* The columns each side of the game's 320 (docs/PORT.md, "Widescreen"):
+   the approximate path scaled, with --widescreen (host_gfx_aspect), the
+   aspect asked for or the window's (16:9 until it is known), from 4:3 to
+   32:9.  0 otherwise: the exact path, soft, 1x, and the runs that didn't
+   ask for it all stay 4:3. */
+static int want_off(void) {
+    if (!gl_fast || gl_scale <= 1 || host_gfx_aspect == 0)
+        return 0;
+    double a = host_gfx_aspect > 0 ? host_gfx_aspect
+               : host_gfx_win_w > 0 && host_gfx_win_h > 0 ? (double)host_gfx_win_w / host_gfx_win_h
+                                                          : 16.0 / 9.0;
+    if (a < 4.0 / 3.0)
+        a = 4.0 / 3.0;
+    if (a > 32.0 / 9.0)
+        a = 32.0 / 9.0;
+    int off = (int)floor((TH * a - TW) / 2 + 0.5);
+    return off < 0 ? 0 : off;
+}
+
+static void wide_scratch(void);
+
+/* gl_off made off: the scaled images (and what fbo draws to without one)
+   at the new width, each image's middle what its texture holds (its
+   reduction) and its sides black until the game draws the next frame;
+   the shaders and the front end's clip flags told */
+static void wide_set(int off) {
+    flush();
+    attach(NULL, NULL);
+    gl_off = off;
+    gfx_hle_wide = off;
+    glf_wide();
+    wide_scratch();
+    for (int i = 0; i < NIMG; i++) {
+        Img *m = &imgs[i];
+        if (!m->ms)
+            continue;
+        img_ms_alloc(m);
+        if (!m->addr || !m->valid)
+            continue;
+        glf_ms_upload(m->tex, m->ms, m->ms_id, m->ms_cnt, m->z);
+        if (m->z || !m->hi)
+            continue;
+        /* (the resolve at the scale: the texture, larger) */
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, rd_fbo);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m->tex, 0);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, res_fbo);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m->hi, 0);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glBlitFramebuffer(0, 0, TW, TH, gl_off * gl_scale, 0, (gl_off + TW) * gl_scale, TH * gl_scale,
+                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    host_log("gl: widescreen: the images %dx%d (%d columns each side)\n", GW * gl_scale, TH * gl_scale, gl_off);
+}
+
+/* (multisampled) what fbo draws to without an image, and (scaled) the
+   depth's resolve, at the images' width now */
+static void wide_scratch(void) {
+    GLuint *t[4] = { &ms_scratch_c, &ms_scratch_z, &ms_scratch_id, &ms_scratch_cnt };
+    static const GLenum f[4] = { GL_RGBA8, GL_DEPTH_COMPONENT32F, GL_RGBA32UI, GL_RG16F };
+    for (int k = 0; k < 4; k++) {
+        if (!*t[k])
+            glGenTextures(1, t[k]);
+        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, *t[k]);
+        glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, f[k], GW * gl_scale, TH * gl_scale, GL_TRUE);
+    }
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
+    if (gl_scale > 1) {
+        if (!hi_z)
+            glGenTextures(1, &hi_z);
+        glBindTexture(GL_TEXTURE_2D, hi_z);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, GW * gl_scale, TH * gl_scale, 0, GL_DEPTH_COMPONENT,
+                     GL_FLOAT, NULL);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+}
+
 static void gl_retrace(void) {
     hi_dump();
     for (int i = 0; i < NIMG; i++)
         if (imgs[i].addr && imgs[i].newer && host_vi_count - imgs[i].drawn_vi >= IDLE_SYNC)
             img_sync(&imgs[i]);
+    /* (--aspect window: the window's shape, between the tasks) */
+    if (gl_fast && gl_scale > 1) {
+        int off = want_off();
+        if (off != gl_off)
+            wide_set(off);
+    }
 }
 
 static GLuint new_tex(GLint ifmt, GLenum fmt, GLenum type) {
@@ -1884,6 +2034,7 @@ static void gl_init(void) {
     if (gl_fast) {
         gl_init_images();
         glf_init();
+        glf_wide();
         return;
     }
     /* how the memory is read: the best the driver has, or PORT_GL_MEM's */
@@ -1992,22 +2143,15 @@ static void gl_init_images(void) {
         /* (--scale: multisampled only) */
         gl_scale = gl_samples ? host_gfx_scale : 1;
         if (gl_scale > 1) {
-            glGenTextures(1, &hi_z);
-            glBindTexture(GL_TEXTURE_2D, hi_z);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, TW * gl_scale, TH * gl_scale, 0, GL_DEPTH_COMPONENT,
-                         GL_FLOAT, NULL);
-            host_log("gl: the images at %dx (%dx%d)\n", gl_scale, TW * gl_scale, TH * gl_scale);
-        }
+            gl_off = gfx_hle_wide = want_off();
+            host_log("gl: the images at %dx (%dx%d)%s\n", gl_scale, GW * gl_scale, TH * gl_scale,
+                     gl_off ? ", widescreen" : "");
+        } else if (host_gfx_aspect != 0)
+            host_log("gl: widescreen is the approximate path's, scaled (--scale 2 or more): 4:3\n");
     } else if (host_gfx_scale > 1)
         host_log("gl: --scale is the approximate path's (gl-fast): the exact one draws at 1x\n");
     if (gl_samples) {
-        GLuint *t[4] = { &ms_scratch_c, &ms_scratch_z, &ms_scratch_id, &ms_scratch_cnt };
-        static const GLenum f[4] = { GL_RGBA8, GL_DEPTH_COMPONENT32F, GL_RGBA32UI, GL_RG16F };
-        for (int k = 0; k < 4; k++) {
-            glGenTextures(1, t[k]);
-            glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, *t[k]);
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, f[k], TW * gl_scale, TH * gl_scale, GL_TRUE);
-        }
+        wide_scratch();
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_c, 0);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_id, 0);
@@ -2435,11 +2579,13 @@ void gfx_gl_vi_upload(const uint32_t *px, int w, int h) {
 void gfx_gl_vi_present(int dw, int dh) {
     if (!vi_prog_fetch)
         vi_init();
-    /* at 4:3, as large as fits; line 0 at the top */
-    int w = dw, h = dw * 3 / 4;
+    /* at 4:3 (widescreen: the images' width over 240), as large as fits,
+       the rest black; line 0 at the top */
+    int iw = gl_scale > 1 && vi_img && vi_img->hi ? GW : TW;
+    int w = dw, h = (int)((long long)dw * TH / iw);
     if (h > dh) {
         h = dh;
-        w = dh * 4 / 3;
+        w = (int)((long long)dh * iw / TH);
     }
     int x = (dw - w) / 2, y = (dh - h) / 2;
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -2453,7 +2599,7 @@ void gfx_gl_vi_present(int dw, int dh) {
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, vi_img->hi, 0);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
-        glBlitFramebuffer(0, 0, TW * gl_scale, TH * gl_scale, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBlitFramebuffer(0, 0, GW * gl_scale, TH * gl_scale, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     } else if (vi_pic_w && vi_pic_h) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, vi_pic_fbo);
         glReadBuffer(GL_COLOR_ATTACHMENT0);

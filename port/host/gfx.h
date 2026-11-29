@@ -171,15 +171,25 @@ void gfx_gl_vi_read(uint32_t *out, int *w, int *h);
 void gfx_gl_vi_upload(const uint32_t *px, int w, int h);
 void gfx_gl_vi_present(int dw, int dh);
 /* interpolation's in-between images (docs/PORT.md, "Interpolation"):
-   whether the renderer can make them (gl-fast scaled); an in-between pass
-   begun (what is drawn to the color image fb goes to the twin, an image
-   of its own, the rest is dropped) and ended (the twin resolved); the
+   whether the renderer can make them (gl-fast scaled, or the exact gl);
+   an in-between pass of the frame recorded as rec begun (what is drawn
+   to the color image fb goes to the twin, an image of its own, the rest
+   is dropped), a task of it begun, and ended (the twin resolved); the
    twin shown in the window's drawable, written as a PPM */
 int gl_twin_ok(void);
-void gl_twin_begin(uint8_t *fb);
+void gl_twin_begin(uint8_t *fb, int rec);
+void gl_twin_task(void);
 void gl_twin_end(void);
 void gl_twin_present(int dw, int dh);
 void gl_twin_shot(const char *name);
+/* (the exact path: gl and gl-fast at 1x without fragment lists aren't it)
+   the frame being recorded (gfx.c's record, 0 or 1; -1: none), whose
+   images are kept as the frame finds them (the pass rec's twins start
+   from them: gl_twin_begin); a frame's record begun; the twin's picture
+   made with the VI's registers v (0: the VI doesn't read the GPU's) */
+extern int gl_rec;
+void gl_twin_rec_start(int rec);
+int gfx_gl_vi_twin(const ViSetup *v);
 #endif
 
 /* gfx_soft.c: a 16-bit color pixel's coverage (0..7: its low bit and

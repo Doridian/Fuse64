@@ -555,6 +555,20 @@ void host_vi_show(int dw, int dh) {
 #endif
 }
 
+int host_vi_twin(uint32_t seed) {
+#ifdef PORT_HAVE_GL
+    if (!gpu_on())
+        return 0;
+    ViSetup v;
+    v.shown = setup(regs, &v);
+    v.seed = seed;
+    return gfx_gl_vi_twin(&v);
+#else
+    (void)seed;
+    return 0;
+#endif
+}
+
 /* ---- PORT_VI_REF: the picture for a reference VI ------------------------------------------ */
 
 /* PORT_VI_REF=FROM:TO:DIR writes, at each retrace of FROM to TO,

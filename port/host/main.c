@@ -311,7 +311,7 @@ static void usage(const char *argv0) {
             "                      resized); implies --widescreen (4:3: off)\n"
             "  --interpolation     in-between images for a display faster than the game's 60 frames a second\n"
             "                      (50 in eu): the game's frames as ever, the renderer's images between them\n"
-            "                      blended (gl-fast scaled; with a window and no --renderer, on)\n"
+            "                      blended (gl-fast scaled and the exact gl; with a window and no --renderer, on)\n"
             "  --no-interpolation  the enhancement off\n"
             "  --display-hz N|auto the rate --interpolation presents at (with a window, auto: the display's;\n"
             "                      headless 120)\n"
@@ -526,7 +526,8 @@ int main(int argc, char **argv) {
            --no-scale leaves the exact gl at 4:3) */
         if (wide < 0)
             wide = 1;
-        /* (interpolation likewise: it rides on gl-fast's scale) */
+        /* (interpolation too: gl-fast's scaled, or with --no-scale the
+           exact gl's) */
         if (interp < 0)
             interp = 1;
         host_gfx_policy(host_gfx_scale > 1);

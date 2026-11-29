@@ -532,6 +532,100 @@ int gl_twin;
 static uint8_t *twin_fb;
 static Img twin_c, twin_z;
 
+/* (the exact path) the images as each recorded frame found them, before
+   its first primitive to each (gfx.c's record gl_rec, 0 or 1; -1 when no
+   frame is being recorded): an in-between pass starts its twins from them,
+   so the pass at t = 1 draws exactly what the frame drew */
+int gl_rec = -1;
+#define NSNAP 4
+typedef struct {
+    uint8_t *addr;
+    int z;
+    GLuint tex;
+    int tex_z;                  /* (what tex was made for) */
+} Snap;
+static Snap snaps[2][NSNAP];
+static int nsnaps[2];
+static GLuint cp_rfbo, cp_dfbo;
+static GLuint new_tex(GLint ifmt, GLenum fmt, GLenum type);
+
+void gl_twin_rec_start(int rec) { nsnaps[rec] = 0; }
+
+static void cp_fbos(void) {
+    if (!cp_rfbo) {
+        glGenFramebuffers(1, &cp_rfbo);
+        glGenFramebuffers(1, &cp_dfbo);
+    }
+}
+
+/* a 320x240 texture into another of its kind (z: R32UI, else RGBA8) */
+static void copy_tex(GLuint src, GLuint dst, int z) {
+    (void)z;
+    cp_fbos();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, cp_rfbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, src, 0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, cp_dfbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0);
+    static const GLenum one[1] = { GL_COLOR_ATTACHMENT0 };
+    glDrawBuffers(1, one);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glBlitFramebuffer(0, 0, TW, TH, 0, 0, TW, TH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
+/* a 320x240 texture made zeros (z: R32UI, else RGBA8) */
+static void clear_tex(GLuint t, int z) {
+    cp_fbos();
+    glBindFramebuffer(GL_FRAMEBUFFER, cp_dfbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    static const GLenum one[1] = { GL_COLOR_ATTACHMENT0 };
+    glDrawBuffers(1, one);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    static const GLuint zu[4];
+    static const GLfloat zf[4];
+    if (z)
+        glClearBufferuiv(GL_COLOR, 0, zu);
+    else
+        glClearBufferfv(GL_COLOR, 0, zf);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
+/* the image as the frame being recorded found it, at its first use in
+   the frame (img_use made it RDRAM's, what the CPU wrote included) */
+static void snap_keep(Img *m) {
+    if (gl_rec < 0 || gl_fast || !m)
+        return;
+    Snap *s = snaps[gl_rec];
+    int *n = &nsnaps[gl_rec];
+    for (int i = 0; i < *n; i++)
+        if (s[i].addr == m->addr && s[i].z == m->z)
+            return;
+    if (*n == NSNAP)
+        return;
+    flush();                    /* (what the batches drew to it before: a task before, another image's) */
+    Snap *k = &s[(*n)++];
+    if (!k->tex || k->tex_z != m->z) {
+        if (k->tex)
+            glDeleteTextures(1, &k->tex);
+        k->tex = m->z ? new_tex(GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT) : new_tex(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        k->tex_z = m->z;
+    }
+    copy_tex(m->tex, k->tex, m->z);
+    k->addr = m->addr;
+    k->z = m->z;
+}
+
+static const Snap *snap_find(int rec, const uint8_t *addr, int z) {
+    for (int i = 0; i < nsnaps[rec]; i++)
+        if ((addr ? snaps[rec][i].addr == addr : 1) && snaps[rec][i].z == z)
+            return &snaps[rec][i];
+    return NULL;
+}
+
 /* is the color image the GPU's? (else the software back end draws) */
 static int target(void) {
     uint8_t *img = gs.cimg;
@@ -560,7 +654,10 @@ static int target(void) {
         glf_ms_black_sides(c->ms, c->ms_id, c->ms_cnt);
         c->black_vi = host_vi_count;
     }
-    attach(c, z ? img_use(z, 1, c) : NULL);
+    Img *zm = z ? img_use(z, 1, c) : NULL;
+    snap_keep(c);
+    snap_keep(zm);
+    attach(c, zm);
     return 1;
 }
 
@@ -575,6 +672,7 @@ static int z_target(void) {
     }
     if (!cur_z || cur_z->addr != z) {
         Img *m = img_use(z, 1, NULL);
+        snap_keep(m);
         attach(cur_c, m);
     }
     return 1;
@@ -1594,7 +1692,8 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
    cover (its edges' extremes in its rows, within the scissor) */
 static void gl_tri(const uint32_t *w) {
     if (!target()) {
-        gfx_soft.tri(w);
+        if (!gl_twin)
+            gfx_soft.tri(w);
         return;
     }
     int op = (w[0] >> 24) & 0x3F;
@@ -1737,7 +1836,8 @@ static void gl_fill_rect(uint32_t w0, uint32_t w1) {
         return;
     }
     if (!target()) {
-        gfx_soft.fill_rect(w0, w1);
+        if (!gl_twin)
+            gfx_soft.fill_rect(w0, w1);
         return;
     }
     if (cyc < 2) {
@@ -1753,7 +1853,8 @@ static void gl_fill_rect(uint32_t w0, uint32_t w1) {
 
 static void gl_tex_rect(uint32_t w0, uint32_t w1, uint32_t h1, uint32_t h2, int flip) {
     if (!target()) {
-        gfx_soft.tex_rect(w0, w1, h1, h2, flip);
+        if (!gl_twin)
+            gfx_soft.tex_rect(w0, w1, h1, h2, flip);
         return;
     }
     int xl = (w0 >> 12) & 0xFFF, yl = w0 & 0xFFF;
@@ -1868,17 +1969,53 @@ static void gl_sync(const uint8_t *p, size_t n) {
    multisampled color, primitives and depth, its resolve twin_c.hi), which
    an in-between pass of the frame's display lists (gfx.c,
    host_gfx_between) draws instead of the frame's color image fb; the
-   images the game knows stay as the frame left them. */
-static GLuint new_tex(GLint ifmt, GLenum fmt, GLenum type);
+   images the game knows stay as the frame left them.  On the exact path
+   (gl) the twin is a 320x240 color image and z image as the exact shader
+   keeps them (RGBA8 with the coverage, R32UI), drawn by the same shader,
+   layers and memory reads as the frame's, from the images as the frame
+   found them; the VI's filters make its picture (gfx_gl_vi_twin). */
 static int twin_w, twin_s;
 static GLuint twin_far;                 /* (a depth texture, all far: the twin's depth at the start) */
 static const Img *twin_last_hi;
 
-int gl_twin_ok(void) { return gl_fast && gl_samples && gl_scale > 1 && !gl_list; }
+int gl_twin_ok(void) { return !gl_fast || (gl_samples && gl_scale > 1 && !gl_list); }
 
-void gl_twin_begin(uint8_t *fb) {
+/* (the exact path) the twin's picture, as the VI makes the frame's
+   (gfx_gl_vi_twin), its size */
+static GLuint vi_twin_tex, vi_twin_fbo;
+static int vi_twin_w, vi_twin_h;
+
+/* (the exact path) the twins: the color image and the z image as the
+   exact path keeps them (RGBA8, R32UI), started from the images as the
+   frame found them (its snapshots), so the frame's own clears and
+   coverage reads see what they saw */
+static void twin_begin_exact(uint8_t *fb, int rec) {
+    if (!twin_c.tex) {
+        twin_c.tex = new_tex(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        twin_z.tex = new_tex(GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT);
+        twin_z.z = 1;
+    }
+    const Snap *c = rec >= 0 ? snap_find(rec, fb, 0) : NULL, *z = rec >= 0 ? snap_find(rec, NULL, 1) : NULL;
+    if (c)
+        copy_tex(c->tex, twin_c.tex, 0);
+    else
+        clear_tex(twin_c.tex, 0);
+    if (z)
+        copy_tex(z->tex, twin_z.tex, 1);
+    else
+        clear_tex(twin_z.tex, 1);
+    twin_fb = fb;
+    gl_twin = 1;
+}
+
+void gl_twin_begin(uint8_t *fb, int rec) {
     flush();
     attach(NULL, NULL);
+    raw_valid = 0;
+    if (!gl_fast) {
+        twin_begin_exact(fb, rec);
+        return;
+    }
     if (twin_w != GW || twin_s != gl_scale) {
         if (!twin_c.tex) {
             twin_c.tex = new_tex(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
@@ -1924,13 +2061,34 @@ void gl_twin_end(void) {
     last_hi = twin_last_hi;
 }
 
-/* the twin in the window (as gfx_gl_vi_present shows the scaled image) */
-static void present_hi(GLuint hi, int dw, int dh);
-void gl_twin_present(int dw, int dh) { present_hi(twin_c.hi, dw, dh); }
+/* (a task of the pass begins: its draw state made again, the noise's
+   task among it) */
+void gl_twin_task(void) {
+    flush();
+    raw_valid = 0;
+}
 
-/* the twin as a PPM (PORT_INTERP_SHOT: gfx.c) */
+/* the twin in the window (as gfx_gl_vi_present shows the scaled image,
+   or, on the exact path, the VI's picture) */
+static void present_hi(GLuint hi, int dw, int dh);
+static void present_pic(GLuint pic_fbo, int pw, int ph, int dw, int dh);
+void gl_twin_present(int dw, int dh) {
+    if (gl_fast)
+        present_hi(twin_c.hi, dw, dh);
+    else
+        present_pic(vi_twin_fbo, vi_twin_w, vi_twin_h, dw, dh);
+}
+
+/* the twin as a PPM (PORT_INTERP_SHOT: gfx.c): scaled, the image; on the
+   exact path the VI's picture of it (640 by 240 or 288) */
 static void write_hi(GLuint hi, const char *name);
-void gl_twin_shot(const char *name) { write_hi(twin_c.hi, name); }
+static void write_tex(GLuint tex, int w, int h, const char *name);
+void gl_twin_shot(const char *name) {
+    if (gl_fast)
+        write_hi(twin_c.hi, name);
+    else
+        write_tex(vi_twin_tex, vi_twin_w, vi_twin_h, name);
+}
 
 /* PORT_GL_HI_DUMP=N[,N...]:FILE (scaled) writes the color image last
    resolved, at its scale (widescreen: its whole width), as a PPM at
@@ -1968,17 +2126,19 @@ static void hi_dump(void) {
     write_hi(last_hi->hi, name);
 }
 
-static void write_hi(GLuint hi, const char *name) {
-    int w = GW * gl_scale, h = TH * gl_scale;
+static void write_hi(GLuint hi, const char *name) { write_tex(hi, GW * gl_scale, TH * gl_scale, name); }
+
+static void write_tex(GLuint hi, int w, int h, const char *name) {
     uint8_t *px = malloc((size_t)w * (size_t)h * 4);
     FILE *f = fopen(name, "wb");
     if (px && f) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, res_fbo);
-        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        cp_fbos();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, cp_rfbo);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, hi, 0);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         fprintf(f, "P6\n%d %d\n255\n", w, h);
         for (int i = 0; i < w * h; i++)
@@ -2519,53 +2679,117 @@ static void vi_drop_read(void) {
     vi_fence = NULL;
 }
 
-int gfx_gl_vi_make(const ViSetup *v, int read) {
+/* what the shown pixels of v read: the image of the GPU's they are in (NULL:
+   none, vi.c makes the picture), and where (the fetch's columns and lines,
+   its first column and line, the image's first pixel from the fetch's) */
+typedef struct {
+    Img *m;
+    int ncols, nlines, c0, l0, off0;
+} ViSrc;
+
+static int vi_src(const ViSetup *v, ViSrc *o) {
     static int told;
+    /* what the shown pixels read: the columns and lines they take, and
+       the next ones where they are interpolated (vi.c reads those
+       without a fraction too, but scales them by 0); the divot's
+       neighbours; the fetch's (two columns to each side on the line,
+       one on the lines above and below) */
+    Img *m = NULL;
+    int64_t first, last;
+    int64_t line0 = INT64_MAX, line1 = INT64_MIN, s0 = INT64_MAX, s1 = INT64_MIN;
+    for (int y = 0; y < v->vres; y++) {
+        uint32_t cy = v->y_start + (uint32_t)y * v->y_add;
+        int64_t l = cy >> 10, n = l + (v->lerping && (cy >> 5 & 31));
+        line0 = l < line0 ? l : line0;
+        line1 = n > line1 ? n : line1;
+    }
+    for (int x = v->x_lo; x < v->x_hi; x++) {
+        uint32_t cx = v->x_start + (uint32_t)x * v->x_add;
+        int64_t c = cx >> 10, n = c + (v->lerping && (cx >> 5 & 31));
+        s0 = c < s0 ? c : s0;
+        s1 = n > s1 ? n : s1;
+    }
+    first = (int64_t)v->img_base + (line0 - 1) * v->img_w + s0 - 2;
+    last = (int64_t)v->img_base + (line1 + 1) * v->img_w + s1 + 2;
+    if (last < (int64_t)v->img_base + line1 * v->img_w + s1 + 3)
+        last = (int64_t)v->img_base + line1 * v->img_w + s1 + 3;
+    int ncols = (int)(s1 - s0 + 3), nlines = (int)(line1 - line0 + 1);
+    uint8_t *pf = first >= 0 && last < PORT_RDRAM_SIZE / 2 ? vi_host(first) : NULL;
+    uint8_t *pl = pf ? vi_host(last) : NULL;
+    if (pl && pl - pf == 2 * (last - first) && ncols <= vi_max_tex && nlines <= vi_max_tex)
+        for (int i = 0; i < NIMG; i++)
+            if (imgs[i].addr && !imgs[i].z && pf >= imgs[i].addr && pl + 2 <= imgs[i].addr + TW * TH * 2)
+                m = &imgs[i];
+    if (!m) {
+        if (!told++ && host_verbose)
+            host_log("gl: the VI reads RDRAM's halfwords %#llx to %#llx, not of one image of the GPU's: "
+                     "vi.c makes the picture (at retrace %u, and where it does again)\n",
+                     (unsigned long long)first, (unsigned long long)last, host_vi_count);
+        return 0;
+    }
+    o->m = m;
+    o->ncols = ncols;
+    o->nlines = nlines;
+    o->c0 = (int)s0 - 1;
+    o->l0 = (int)line0;
+    o->off0 = (int)((int64_t)v->img_base - first + (pf - m->addr) / 2);
+    return 1;
+}
+
+/* the VI's two passes over the color image's texture tex (laid out as
+   src's image), the picture into pic_fbo */
+static void vi_draw(const ViSetup *v, const ViSrc *src, GLuint tex, GLuint pic_fbo) {
+    if (src->ncols > vi_fx_w || src->nlines > vi_fx_h) {
+        vi_fx_w = src->ncols > vi_fx_w ? src->ncols : vi_fx_w;
+        vi_fx_h = src->nlines > vi_fx_h ? src->nlines : vi_fx_h;
+        glActiveTexture(GL_TEXTURE4);
+        glBindTexture(GL_TEXTURE_2D, vi_fx_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, vi_fx_w, vi_fx_h, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, NULL);
+    }
+    glBindVertexArray(vi_vao);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glActiveTexture(GL_TEXTURE4);
+    /* the fetch */
+    glBindFramebuffer(GL_FRAMEBUFFER, vi_fx_fbo);
+    glViewport(0, 0, src->ncols, src->nlines);
+    glUseProgram(vi_prog_fetch);
+    glUniform4i(vu_a, src->c0, src->l0, (GLint)v->img_w, src->off0);
+    glUniform2i(vu_f, v->aa_on, v->dither_filter);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    /* the picture */
+    glBindFramebuffer(GL_FRAMEBUFFER, pic_fbo);
+    glViewport(0, 0, v->w, v->h);
+    glUseProgram(vi_prog_out);
+    glUniform4i(vu_b0, v->h_start, v->v_start, v->vres, v->x_lo);
+    glUniform4i(vu_b1, v->x_hi, src->c0, src->l0, v->lerping | v->divot << 1 | v->gamma << 2 | v->gamma_dither << 3);
+    glUniform4ui(vu_b2, v->x_start, v->x_add, v->y_start, v->y_add);
+    glUniform1ui(vu_seed, v->seed);
+    glBindTexture(GL_TEXTURE_2D, vi_fx_tex);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+static void vi_black(GLuint pic_fbo) {
+    glBindFramebuffer(GL_FRAMEBUFFER, pic_fbo);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+}
+
+int gfx_gl_vi_make(const ViSetup *v, int read) {
     if (!vi_prog_fetch)
         vi_init();
     flush();
     vi_drop_read();
     vi_img = NULL;
     Img *m = NULL;
-    int64_t first = 0, last = 0;
     if (v->shown) {
-        /* what the shown pixels read: the columns and lines they take, and
-           the next ones where they are interpolated (vi.c reads those
-           without a fraction too, but scales them by 0); the divot's
-           neighbours; the fetch's (two columns to each side on the line,
-           one on the lines above and below) */
-        int64_t line0 = INT64_MAX, line1 = INT64_MIN, s0 = INT64_MAX, s1 = INT64_MIN;
-        for (int y = 0; y < v->vres; y++) {
-            uint32_t cy = v->y_start + (uint32_t)y * v->y_add;
-            int64_t l = cy >> 10, n = l + (v->lerping && (cy >> 5 & 31));
-            line0 = l < line0 ? l : line0;
-            line1 = n > line1 ? n : line1;
-        }
-        for (int x = v->x_lo; x < v->x_hi; x++) {
-            uint32_t cx = v->x_start + (uint32_t)x * v->x_add;
-            int64_t c = cx >> 10, n = c + (v->lerping && (cx >> 5 & 31));
-            s0 = c < s0 ? c : s0;
-            s1 = n > s1 ? n : s1;
-        }
-        first = (int64_t)v->img_base + (line0 - 1) * v->img_w + s0 - 2;
-        last = (int64_t)v->img_base + (line1 + 1) * v->img_w + s1 + 2;
-        if (last < (int64_t)v->img_base + line1 * v->img_w + s1 + 3)
-            last = (int64_t)v->img_base + line1 * v->img_w + s1 + 3;
-        int ncols = (int)(s1 - s0 + 3), nlines = (int)(line1 - line0 + 1);
-        uint8_t *pf = first >= 0 && last < PORT_RDRAM_SIZE / 2 ? vi_host(first) : NULL;
-        uint8_t *pl = pf ? vi_host(last) : NULL;
-        if (pl && pl - pf == 2 * (last - first) && ncols <= vi_max_tex && nlines <= vi_max_tex)
-            for (int i = 0; i < NIMG; i++)
-                if (imgs[i].addr && !imgs[i].z && pf >= imgs[i].addr && pl + 2 <= imgs[i].addr + TW * TH * 2)
-                    m = &imgs[i];
-        if (!m) {
-            if (!told++ && host_verbose)
-                host_log("gl: the VI reads RDRAM's halfwords %#llx to %#llx, not of one image of the GPU's: "
-                         "vi.c makes the picture (at retrace %u, and where it does again)\n",
-                         (unsigned long long)first, (unsigned long long)last, host_vi_count);
+        ViSrc src;
+        if (!vi_src(v, &src)) {
             st_vi_cpu++;
             return 0;
         }
+        m = src.m;
         /* the texture what RDRAM would be after a read-back (what the CPU
            wrote since the last task drew, as img_use takes it) */
         if (!m->valid)
@@ -2574,42 +2798,9 @@ int gfx_gl_vi_make(const ViSetup *v, int read) {
             img_sync(m);
             img_upload(m);
         }
-        if (ncols > vi_fx_w || nlines > vi_fx_h) {
-            vi_fx_w = ncols > vi_fx_w ? ncols : vi_fx_w;
-            vi_fx_h = nlines > vi_fx_h ? nlines : vi_fx_h;
-            glActiveTexture(GL_TEXTURE4);
-            glBindTexture(GL_TEXTURE_2D, vi_fx_tex);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, vi_fx_w, vi_fx_h, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, NULL);
-        }
-        int c0 = (int)s0 - 1, l0 = (int)line0;
-        int off0 = (int)((int64_t)v->img_base - first + (pf - m->addr) / 2);
-        glBindVertexArray(vi_vao);
-        glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glActiveTexture(GL_TEXTURE4);
-        /* the fetch */
-        glBindFramebuffer(GL_FRAMEBUFFER, vi_fx_fbo);
-        glViewport(0, 0, ncols, nlines);
-        glUseProgram(vi_prog_fetch);
-        glUniform4i(vu_a, c0, l0, (GLint)v->img_w, off0);
-        glUniform2i(vu_f, v->aa_on, v->dither_filter);
-        glBindTexture(GL_TEXTURE_2D, m->tex);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        /* the picture */
-        glBindFramebuffer(GL_FRAMEBUFFER, vi_pic_fbo);
-        glViewport(0, 0, v->w, v->h);
-        glUseProgram(vi_prog_out);
-        glUniform4i(vu_b0, v->h_start, v->v_start, v->vres, v->x_lo);
-        glUniform4i(vu_b1, v->x_hi, c0, l0, v->lerping | v->divot << 1 | v->gamma << 2 | v->gamma_dither << 3);
-        glUniform4ui(vu_b2, v->x_start, v->x_add, v->y_start, v->y_add);
-        glUniform1ui(vu_seed, v->seed);
-        glBindTexture(GL_TEXTURE_2D, vi_fx_tex);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-    } else {
-        glBindFramebuffer(GL_FRAMEBUFFER, vi_pic_fbo);
-        glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glClearColor(0, 0, 0, 0);
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
+        vi_draw(v, &src, m->tex, vi_pic_fbo);
+    } else
+        vi_black(vi_pic_fbo);
     vi_pic_w = v->w;
     vi_pic_h = v->h;
     if (m) {
@@ -2630,6 +2821,33 @@ int gfx_gl_vi_make(const ViSetup *v, int read) {
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     st_vi_gpu++;
+    return 1;
+}
+
+/* (interpolation, the exact path) the twin's picture: the VI's registers
+   v (the frame shown's, its origin in the image the twin stands for: the
+   frame next shown has the same mode), the filters over the twin, into a
+   picture of its own (the frame's stays as it was made); 0 if the VI
+   doesn't read one of the GPU's images */
+int gfx_gl_vi_twin(const ViSetup *v) {
+    if (!vi_prog_fetch)
+        vi_init();
+    flush();
+    if (!vi_twin_tex) {
+        glActiveTexture(GL_TEXTURE4);
+        vi_twin_tex = vi_tex(GL_RGBA8, 640, 288, GL_RGBA, GL_UNSIGNED_BYTE);
+        vi_twin_fbo = vi_fbo_of(vi_twin_tex);
+    }
+    if (v->shown) {
+        ViSrc src;
+        if (!vi_src(v, &src))
+            return 0;
+        vi_draw(v, &src, twin_c.tex, vi_twin_fbo);
+    } else
+        vi_black(vi_twin_fbo);
+    vi_twin_w = v->w;
+    vi_twin_h = v->h;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     return 1;
 }
 
@@ -2706,6 +2924,28 @@ void gfx_gl_vi_present(int dw, int dh) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, vi_pic_fbo);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         glBlitFramebuffer(0, 0, vi_pic_w, vi_pic_h, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
+/* (interpolation, the exact path) the twin's picture in the window, as
+   above (pw by ph, at 4:3) */
+static void present_pic(GLuint pic_fbo, int pw, int ph, int dw, int dh) {
+    int w = dw, h = (int)((long long)dw * TH / TW);
+    if (h > dh) {
+        h = dh;
+        w = (int)((long long)dh * TW / TH);
+    }
+    int x = (dw - w) / 2, y = (dh - h) / 2;
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glViewport(0, 0, dw, dh);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    if (pw && ph) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, pic_fbo);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glBlitFramebuffer(0, 0, pw, ph, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 }

@@ -56,6 +56,10 @@ void host_vi_frame(void);               /* at each retrace (PORT_VI_REF) */
 /* the picture to the window (its OpenGL context the renderer's: video.c),
    its drawable dw by dh */
 void host_vi_show(int dw, int dh);
+/* (interpolation, the exact gl) the twin's picture, with these registers
+   and the gamma dither's noise of retrace seed (gfx_gl_vi_twin); 0 if
+   the GPU can't make it */
+int host_vi_twin(uint32_t seed);
 
 /* audio.c */
 void host_audio_init(void);

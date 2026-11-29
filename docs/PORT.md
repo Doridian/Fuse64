@@ -2881,7 +2881,7 @@ to SDL's software renderer as before. A window on a display (GLX or EGL
 on X11, Wayland, Windows, macOS) and its vsync are untried.
 
 What it doesn't do yet: scaling (gl-fast's, below) or anything but 1x;
-the enhancements; WebGL2 (the z image's write mask is
+the enhancements but interpolation ("Interpolation", "The exact path's"); WebGL2 (the z image's write mask is
 `glColorMaski`, which GLES 3.0 lacks, and the context is EGL's).
 
 **The approximate path.** `--renderer gl-fast` (port/host/gfx_glfast.c)
@@ -2903,9 +2903,10 @@ the N64's resolution, `--widescreen` (the window's shape, below),
 `--no-widescreen` for 4:3, and `--interpolation` (in-between images on a
 display faster than the game, "Interpolation" below),
 `--no-interpolation`, so a window run is `gl-fast --scale 3 --widescreen
---interpolation` and `--no-scale` makes it the exact `gl` (widescreen and
-interpolation ride on the scaled path, so they are off then too);
-`--no-enhancements` is all three. Headless, deterministic and replayed
+--interpolation` and `--no-scale` makes it the exact `gl` with
+interpolation (widescreen rides on the scaled path, so it is off then;
+interpolation is the exact path's too, "Interpolation");
+`--no-enhancements` is all three, the exact `gl` without interpolation. Headless, deterministic and replayed
 runs take widescreen and interpolation only when asked (`--renderer
 gl-fast --scale 3 --widescreen --interpolation`).
 
@@ -3280,8 +3281,8 @@ gl-fast --scale 3 --widescreen --interpolation --display-hz 144` give
 soft's digest, digest_pools, sound and save.
 
 **Interpolation.** `--interpolation` (on by default with a window,
-`--no-interpolation` off, `--no-enhancements` too; gl-fast scaled only,
-as widescreen) shows more images than the game draws, on a display faster
+`--no-interpolation` off, `--no-enhancements` too; gl-fast scaled and the
+exact `gl`, "The exact path's" below) shows more images than the game draws, on a display faster
 than it: the game's logic and its frames are as ever, and the renderer
 makes the images between two frames, blended (DozerEncore's
 `--interpolate` is the model; gfx.c, "interpolation"; gfx_gl.c, the
@@ -3369,9 +3370,7 @@ cut by the count) is blended; two instances of a model close together
 that swap places in a frame (pairing by distance) pair crossed. A
 display not faster than 60 Hz gets nothing (the game already shows a
 frame every retrace), and the rate is the display's at the start (a
-window moved to another display keeps it). The exact path's
-interpolation (DESIGN step 13, hooking the microcode's DMEM) is still to
-come.
+window moved to another display keeps it).
 
 Measured (2026-11-28, us, i386 build, radeonsi, headless):
 
@@ -3422,9 +3421,77 @@ Measured (2026-11-28, us, i386 build, radeonsi, headless):
   2000, 3000 and 4500 (t = 0 is the frame shown but for 0.06% to 0.11%
   of the pixels).
 
+**The exact path's** (`--renderer gl`, and a window's run with
+`--no-scale`; gfx_gl.c's twin, `twin_begin_exact`): the same recording,
+pairing and pass, drawn by the exact shader instead of the GPU's
+rasterizer. The blend is where gl-fast's is: `--renderer gl` is the HLE
+front end's commands drawn by OpenGL, and the HLE front end is the
+microcode's arithmetic step for step ("The HLE front end"), so moving a
+vertex's clip coordinates as VTX makes them (`gfx_hle_vtx_clip`) is
+moving them in the microcode's DMEM right after its transform, before
+the clip flags, the viewport, 1/w and fog are made from them; no hook in
+rsp.c is needed. (The microcode on rsp.c, soft's front end, has no
+interpolation: soft is the headless and deterministic renderer, never a
+window's with interpolation.) What differs is the twin:
+
+- **Two images as the exact path keeps them**: a 320x240 color image
+  (RGBA8, the coverage in alpha) and a z image (R32UI, the halfword and
+  its hidden bits), drawn by the same shader, layers, barriers (or copies,
+  or the fetch) and memory reads as the frame's.
+- **Started from the images as the frame found them**: while a frame is
+  recorded (gfx.c's `gl_rec`), the first time each image is drawn to in
+  it, after `img_use` has made it RDRAM's (what the CPU wrote included),
+  its texture is copied (`snap_keep`, a blit; a color image and a z image
+  a frame, two textures each for the two records). The pass copies the
+  next frame's back into the twins, so the frame's own clear, its
+  coverage reads and blending see what they saw: at t = 1 the pass is
+  the frame, pixel for pixel. Without a copy (none was made) the twin
+  starts black and the depth 0.
+- **The VI's picture**: the twin's picture is made by the VI's two
+  shaders (`gfx_gl_vi_twin`, vi.c's `host_vi_twin`), from the shown
+  frame's registers with their origin in the twin (the next frame is a
+  320x240 image of the same mode), into a picture of its own (the
+  frame's, which `--hash`, screenshots and the window take, is left as
+  it was), the gamma dither's noise that of the retrace that will show
+  the frame. It is shown at 4:3 as the frame's is. Where the GPU can't
+  make it (the VI reading RDRAM outside one of its images, `--vi-raw`,
+  `PORT_VI_GPU=0`) there is no in-between image and the frame is shown.
+- **Each task of the pass** starts its draw state again
+  (`gl_twin_task`: the noise's task is in it but not in the cached raw
+  state), for gl-fast's pass too; the primitives to another image, which
+  the frame would draw with gfx_soft.c into RDRAM, are dropped.
+
+Measured (2026-11-28, us, i386 build, radeonsi, headless): battle's 6000
+retraces (`--renderer gl --interpolation --display-hz 144`, 14,411
+in-between images, of 926,335 vertex loads 919,048 moved), menus' 3000
+(7196) and story's 12000 (28,830; 3 cuts) give soft's digest,
+digest_pools, sound and save; the in-between image at t = 1 is the next
+retrace's picture (its screenshot, the VI's 640x240), pixel for pixel, in
+battle at retraces 3000, 3500 and 4500 and in story at 3000, 4500 (the
+sparkling sphere: the noise), 6000, 8000, 9000, 10500, 11000 and 11500.
+The cost: battle headless in 19.2 s at 144 Hz, 16.8 s at 120 Hz, against
+5.0 s without (about 1.0 ms of host time an in-between image). Pacing
+(`--realtime`, battle at 144 Hz, retraces 2700 to 3300): 144.1 presents a
+second, 6.94 ms apart (sd 0.55, at most 8.96), the game time shown off a
+straight line by 0.017 retraces rms (0.055 at most), against 0.280 rms
+(0.507) and 58% repeated presents without the in-between images; with a
+window (`SDL_VIDEODRIVER=offscreen`, no `--renderer`, `--no-scale
+--display-hz 144`: the policy's exact `gl` with interpolation) 144.1 a
+second, off by 0.020 rms. With interpolation off nothing changes: test.py's
+legal, battle and story (soft) and legal and battle (`gl`, `gl-fast`) give
+their references, gl_cmp.py's legal and battle are soft's pictures (126
+of 126, the digest and RDRAM the same), and gl-fast's pass at t = 1 is
+still its next frame exactly (battle at 2999, 3x widescreen). eu's and
+jp's exact interpolation are untried (their builds), so is a real
+display. Review strips (scratch/interp-exact/ in the main checkout, the
+VI's pictures at t = 0, 1/4, 1/2, 3/4, 1): battle_2999_strip.png,
+battle_3499_strip.png, story_4499_strip.png (the camera panning across
+the sphere room), story_10999_strip.png, story_11499_strip.png.
+
 Review pictures (scratch/interp/ in the main checkout): `PORT_INTERP_SHOT=N[,N...]:PREFIX`
 writes, at retrace N, the in-between images at t = 0, 1/4, 1/2, 3/4 and
-1 as PPMs (scaled, as `PORT_GL_HI_DUMP`): the stage's camera scrolling
+1 as PPMs (scaled, as `PORT_GL_HI_DUMP`; on the exact path the VI's
+pictures, which the screenshot at retrace N + 1 is at t = 1): the stage's camera scrolling
 (story11550_strip.png, story11550_crop.png: the frame, the three
 in-between images, the next frame), battle's players and fire
 (battle3000_strip.png).

@@ -1369,7 +1369,7 @@ static void run(const Cmd *dl) {
 
 /* ---- interpolation: in-between images (docs/PORT.md, "Interpolation") ------------------------- */
 
-/* --interpolation (gl-fast scaled, the HLE front end): the game draws its
+/* --interpolation (gl-fast scaled and the exact gl, the HLE front end): the game draws its
    frames as ever; the renderer shows more, between the retraces, for a
    display faster than the game (main.c's display clock, video.c), each an
    in-between pass of the frame about to be shown, its vertices moved back
@@ -1401,7 +1401,11 @@ static void run(const Cmd *dl) {
      image, and nothing else: no RDRAM read or written, no read-back, the
      RDP's state, TMEM and the segments put back as the frame left them.
      Texture rectangles (the HUD, text, menus) and every other primitive
-     are drawn where the frame has them. */
+     are drawn where the frame has them.  On the exact path the twins (a
+     color image and a z image as the exact shader keeps them) start from
+     the images as the frame found them (gfx_gl.c's snapshots, gl_rec),
+     and the VI's filters make the twin's picture (host_vi_twin): at t = 1
+     it is the next retrace's picture, pixel for pixel. */
 int gfx_interp;
 
 typedef struct {
@@ -1442,6 +1446,7 @@ typedef struct {
 } IRec;
 
 static IRec irec[2];
+static int i_shooting;          /* (PORT_INTERP_SHOT's passes, at a retrace) */
 static int icur;                /* irec[icur]: the frame drawn last; the other, the one before */
 static double i_t;
 static int i_load, i_vert;      /* (the pass: the load it is in, -1 none; its vertex) */
@@ -1672,6 +1677,9 @@ static void i_match(IRec *c, const IRec *p) {
 static void i_task(const void *dl) {
     i_mode = 0;
     gfx_hle_vtx_clip = NULL;
+#ifdef PORT_HAVE_GL
+    gl_rec = -1;
+#endif
     if (!gfx_interp || !fe_hle)
         return;
     unsigned sw = port_vi_swaps();
@@ -1685,6 +1693,9 @@ static void i_task(const void *dl) {
         r->nv = r->nl = r->ntask = 0;
         r->nin = 0;
         r->ninw = 0;
+#ifdef PORT_HAVE_GL
+        gl_twin_rec_start(icur);
+#endif
     }
     if (r->ntask == ITASKS) {
         r->ok = 0;
@@ -1702,6 +1713,9 @@ static void i_task(const void *dl) {
     r->matched = 0;
     i_mode = 1;
     gfx_hle_vtx_clip = i_vtx;
+#ifdef PORT_HAVE_GL
+    gl_rec = icur;              /* (the exact path: the images as the frame finds them kept) */
+#endif
 }
 
 /* An in-between image at t (0: the frame shown, 1: the one the VI shows
@@ -1734,7 +1748,7 @@ int host_gfx_between(double t) {
     xr_cmds = NULL;
     const uint8_t *ub = uc_boot, *ut = uc_text, *ud = uc_data;
     uint32_t ubs = uc_boot_size, uts = uc_text_size, uds = uc_data_size, uss = uc_stack_size;
-    gl_twin_begin(fb);
+    gl_twin_begin(fb, icur);
     i_twin = 1;
     i_mode = 2;
     i_t = t;
@@ -1753,6 +1767,7 @@ int host_gfx_between(double t) {
         uc_boot_size = k->uc_boot_size, uc_text_size = k->uc_text_size, uc_data_size = k->uc_data_size;
         uc_stack_size = k->uc_stack_size;
         rdp_pos = 0;
+        gl_twin_task();
         uc_begin();
         run((const Cmd *)k->dl);
     }
@@ -1773,6 +1788,12 @@ int host_gfx_between(double t) {
     host_fbw_on = fbw_was;
     full_sync = fs_was;
     xr_cmds = xr_was;
+    /* (the exact path: the VI's picture of the twin, with the gamma
+       dither's noise of the retrace that will show the frame: the next
+       one in PORT_INTERP_SHOT, before the VI moves to it; the one after,
+       between the retraces) */
+    if (be == &gfx_gl && !host_vi_twin(host_vi_count + (i_shooting ? 1 : 2)))
+        return 0;
     is_passes++;
     return 1;
 #else
@@ -1825,7 +1846,10 @@ static void i_shot(void) {
     static const int ts[5] = { 0, 25, 50, 75, 100 };
     for (int k = 0; k < 5; k++) {
         snprintf(name, sizeof name, "%s_%u_%d.ppm", path, host_vi_count, ts[k]);
-        if (host_gfx_between(ts[k] / 100.0))
+        i_shooting = 1;
+        int made = host_gfx_between(ts[k] / 100.0);
+        i_shooting = 0;
+        if (made)
             gl_twin_shot(name);
         else
             host_log("PORT_INTERP_SHOT: no in-between image at retrace %u\n", host_vi_count);
@@ -1907,8 +1931,8 @@ void host_gfx_init(void) {
     be->init();
     /* (interpolation: gl-fast scaled's, docs/PORT.md "Interpolation") */
 #ifdef PORT_HAVE_GL
-    if (gfx_interp && !(be == &gfx_gl_fast && gl_twin_ok())) {
-        host_log("interpolation: off (it is gl-fast's, scaled: --renderer gl-fast --scale 2 or more)\n");
+    if (gfx_interp && !((be == &gfx_gl_fast || be == &gfx_gl) && gl_twin_ok())) {
+        host_log("interpolation: off (it is gl's and gl-fast's scaled: --renderer gl, or gl-fast --scale 2 or more)\n");
         gfx_interp = 0;
     }
 #else
@@ -1960,6 +1984,9 @@ int host_gfx_task(const void *dl, uint32_t size) {
     run((const Cmd *)dl);
     i_mode = 0;
     gfx_hle_vtx_clip = NULL;
+#ifdef PORT_HAVE_GL
+    gl_rec = -1;
+#endif
     if (be->task_end)
         be->task_end();
     gs.noise_task++;

@@ -66,6 +66,7 @@ typedef struct Coro {
     void *stack;
     void (*entry)(void);
     int live;
+    const char *sp;             /* where its stack was when it last switched away (state.c) */
 } Coro;
 
 typedef struct {
@@ -149,6 +150,8 @@ static void coro_start(Coro *c) {
 
 static void coro_switch(Coro *to) {
     Coro *from = cur;
+    volatile char here = 0;
+    from->sp = (const char *)&here;
     cur = to;
     swapcontext(&from->uc, &to->uc);
 }
@@ -361,4 +364,32 @@ int port_coro_stack(const void *p) {
             return 1;
     }
     return 0;
+}
+
+/* The console's state (state.c): the coroutines, the buffers, and the part
+   of each task's stack in use (ucontext's only: the others' contexts are
+   the host's) */
+void host_coro_state(HostStateAdd add) {
+#if CORO_UCONTEXT
+    add(&main_coro, sizeof main_coro, "coro.main_coro");
+    add(&cur, sizeof cur, "coro.cur");
+    add(bufs, (size_t)nbufs * sizeof bufs[0], "coro.bufs");
+    add(&nbufs, sizeof nbufs, "coro.nbufs");
+    add(&resume_buf, sizeof resume_buf, "coro.resume_buf");
+    add(&resume_v, sizeof resume_v, "coro.resume_v");
+    add(free_coros, sizeof free_coros, "coro.free_coros");
+    add(&nfree, sizeof nfree, "coro.nfree");
+    add(coros, (size_t)ncoros * sizeof coros[0], "coro.coros");
+    add(&ncoros, sizeof ncoros, "coro.ncoros");
+    if (main_coro.sp)
+        host_state_sp(main_coro.sp);
+    for (int i = 0; i < ncoros; i++) {
+        host_state_stack(coro_stacks[i], CORO_STACK, 0);
+        if (coros[i].sp)
+            host_state_sp(coros[i].sp);
+    }
+#else
+    (void)add;
+    host_fatal("no snapshots with this build's tasks (docs/NETPLAY.md, \"Snapshots\")");
+#endif
 }

@@ -180,3 +180,19 @@ void port_scene_unset(int scene) {
     host_fatal("scene %d (%#x) is past the scene table: the N64 never reads the controllers again", scene,
                (unsigned)scene);
 }
+
+/* the console's state (port/host/state.c): the slot, which overlay is in it
+   and that overlay's variables (the others' are put back as at startup when
+   they are loaded) */
+void port_overlay_state(HostStateAdd add) {
+    add(port_ovl_slot, sizeof port_ovl_slot, "overlay.slot");
+    add(&resident, sizeof resident, "overlay.resident");
+    add(&resident_size, sizeof resident_size, "overlay.resident_size");
+    if (resident >= 0) {
+        const PortOverlay *o = &port_overlays[resident];
+        if (o->data_end > o->data)
+            add(o->data, (size_t)(o->data_end - o->data), o->name);
+        if (o->bss_end > o->bss)
+            add(o->bss, (size_t)(o->bss_end - o->bss), o->name);
+    }
+}

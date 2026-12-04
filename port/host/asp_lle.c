@@ -548,3 +548,5 @@ void host_asp_lle_task(const void *cmdp, uint32_t data_size, const void *bootp, 
         st_ns += wall_ns() - t0;
     }
 }
+
+void host_asp_lle_state(HostStateAdd add) { add(asp_dmem, sizeof asp_dmem, "asp_lle.dmem"); }

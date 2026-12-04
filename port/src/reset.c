@@ -177,3 +177,16 @@ void port_reset_game(void) {
         port_overlay_reset(i);
     port_image_zero(IPL3_END);
 }
+
+/* the console's state (port/host/state.c): the N64 side's C's variables
+   (the reset's sections) and the NMIs so far; a build without the
+   sections has no snapshots */
+void port_reset_state(HostStateAdd add) {
+    if (!port_reset_supported())
+        host_fatal("no snapshots in this build: the N64 side's variables aren't in sections of their own "
+                   "(docs/NETPLAY.md, \"Snapshots\")");
+    add(DATA_LO, (size_t)(DATA_HI - DATA_LO), "fuse64rd");
+    if (BSS_LO)
+        add(BSS_LO, (size_t)(BSS_HI - BSS_LO), "fuse64rb");
+    add(&resets, sizeof resets, "reset.resets");
+}

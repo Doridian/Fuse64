@@ -6,6 +6,7 @@
  */
 #ifdef PORT_HAVE_UCONTEXT
 #include <stdlib.h>
+#include <string.h>
 #include <ucontext.h>
 
 #include "fiber.h"
@@ -28,10 +29,19 @@ struct HostFiber {
     ucontext_t uc;
     void (*fn)(void *);
     void *arg;
+    const char *sp;             /* where its stack was when it last yielded (NULL: never run) */
+    int used;
 #ifdef FIBER_ASAN
     void *fake;                 /* the fiber's fake stack while it isn't running */
 #endif
 };
+
+/* The fibers: a pool in the image, not the host's heap, so that a snapshot
+   of the console (state.c) has every suspended fiber's context at the
+   address it was taken from, with its stack (docs/NETPLAY.md,
+   "Snapshots"). */
+#define NPOOL (2 * PORT_MAX_THREADS)
+static HostFiber pool[NPOOL];
 
 static ucontext_t loop_uc;
 static HostFiber *running;
@@ -54,6 +64,8 @@ static void switch_in(HostFiber *f) {
 }
 
 static void switch_out(HostFiber *self, int last) {
+    volatile char here = 0;
+    self->sp = (const char *)&here;
 #ifdef FIBER_ASAN
     __sanitizer_start_switch_fiber(last ? NULL : &self->fake, loop_bottom, loop_size);
 #else
@@ -77,9 +89,14 @@ static void trampoline(void) {
 }
 
 static HostFiber *f_create(void (*fn)(void *), void *arg, void *stack, size_t size) {
-    HostFiber *f = calloc(1, sizeof *f);
+    HostFiber *f = NULL;
+    for (int i = 0; i < NPOOL && !f; i++)
+        if (!pool[i].used)
+            f = &pool[i];
     if (!f || !stack)
-        host_fatal("fiber_create: no memory or no stack");
+        host_fatal("fiber_create: no fiber left or no stack");
+    memset(f, 0, sizeof *f);
+    f->used = 1;
     f->fn = fn;
     f->arg = arg;
     getcontext(&f->uc);
@@ -103,7 +120,11 @@ static __attribute__((noreturn)) void f_exit(HostFiber *self) {
     host_fatal("exited fiber resumed");
 }
 
-static void f_free(HostFiber *f) { free(f); }
+static void f_free(HostFiber *f) { f->used = 0; }
+
+/* the console's state (state.c): the pool, every fiber's context */
+void fiber_ucontext_state(HostStateAdd add) { add(pool, sizeof pool, "fiber.pool"); }
+const void *fiber_ucontext_sp(const HostFiber *f) { return f->sp; }
 
 static void f_call_on_loop(void (*fn)(void *), void *arg) { fn(arg); }
 

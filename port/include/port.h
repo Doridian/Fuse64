@@ -128,6 +128,14 @@ int port_narrow_dl(const void *p);
    stack) */
 int port_is_game_memory(const void *p);
 
+/* The console's state (port/host/state.c; docs/NETPLAY.md, "Snapshots"):
+   each part given region by region to `add` (a place, its size, a name for
+   the reports).  port_n64_state: the N64 side's own, beyond the reset's
+   sections (memory.c's arena and audio heap, overlay.c's slot and the
+   overlay in it, reset.c's count, the fixed-address names). */
+typedef void (*HostStateAdd)(void *p, size_t n, const char *name);
+void port_n64_state(HostStateAdd add);
+
 /* ---- host services (port/host) ----------------------------------------- */
 
 void host_fatal(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));

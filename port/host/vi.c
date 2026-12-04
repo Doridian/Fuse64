@@ -643,3 +643,6 @@ void host_vi_frame(void) {
     }
     fclose(f);
 }
+
+/* the console's state (state.c): the VI's registers as libultra wrote them */
+void host_vi_state(HostStateAdd add) { add(regs, sizeof regs, "vi.regs"); }

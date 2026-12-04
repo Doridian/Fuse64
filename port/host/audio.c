@@ -439,3 +439,11 @@ void host_audio_shutdown(void) {
         SDL_CloseAudioDevice(dev);
 #endif
 }
+
+/* the console's state (state.c): the AI's queue and rate, which the game
+   reads (osAiGetLength); what was played out is the host's */
+void host_audio_state(HostStateAdd add) {
+    add(fifo, sizeof fifo, "audio.fifo");
+    add(&nfifo, sizeof nfifo, "audio.nfifo");
+    add(&dacrate, sizeof dacrate, "audio.dacrate");
+}

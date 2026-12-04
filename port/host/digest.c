@@ -269,6 +269,20 @@ static void pool_entry(char *val, int k, int i) {
     *p = 0;
 }
 
+/* the pools' fields (their specs parsed once) */
+static void pools_init(void) {
+    int k;
+    for (k = 0; k < NPOOLS; k++) {
+        if (pool_nf[k])
+            continue;
+        if (!PL(k)->key || strcmp(PL(k)->key, pools[k].key))
+            host_fatal("digest: gen/digest_pools.c isn't digest.c's pools (%s)", pools[k].key);
+        pool_parse(k);
+        if (!(pool_raw[k] = malloc(pools[k].n * PL(k)->stride)))
+            host_fatal("digest: out of memory");
+    }
+}
+
 /* the pad word this read gives (input.c), chosen by the frame with
    --replay */
 uint32_t host_input_poll(unsigned frame);
@@ -447,15 +461,9 @@ void port_digest_poll(void) {
     }
     {
         int k;
+        pools_init();
         for (k = 0; k < NPOOLS; k++) {
-            unsigned stride = PL(k)->stride, size = pools[k].n * stride;
-            if (!pool_nf[k]) {
-                if (!PL(k)->key || strcmp(PL(k)->key, pools[k].key))
-                    host_fatal("digest: gen/digest_pools.c isn't digest.c's pools (%s)", pools[k].key);
-                pool_parse(k);
-                if (!(pool_raw[k] = malloc(size)))
-                    host_fatal("digest: out of memory");
-            }
+            unsigned stride = PL(k)->stride;
             for (i = 0; i < (int)pools[k].n; i++) {
                 char key[16];
                 const char *e = pools[k].base + i * stride;
@@ -497,4 +505,112 @@ void port_digest_poll(void) {
             free(img);
         }
     }
+}
+
+/* ---- the state hash (docs/NETPLAY.md, "The state hash") ---------------------------- */
+
+/* The game's state as a 64-bit hash that is the same on every host: the
+   digest's fields, all of them, as values rather than text (FNV-1a over
+   each word's four bytes, low first): the scene, its sub-mode and flags,
+   the frame, the random generator (its index and all 56 words), the
+   stage's and the battle's records (the clocks, lives and scores), the
+   five entries (the players and the characters the scripts move) and
+   their models' positions and angles, and every entry of the object pools
+   field by field.  A pointer is hashed as what the digest writes for it:
+   the pool entry it points into and the N64's offset there, NULL, a small
+   number, or "some other pointer" (that pointers differ between hosts is
+   the reason for all this).  The digest's fields were checked against the
+   emulator's frame by frame (docs/PORT.md, "The gameplay digest"), and
+   are the same on i386, x86-64 and WebAssembly, so the hash is too. */
+static uint64_t hh;
+
+static void hw(u32 w) {
+    int b;
+    for (b = 0; b < 32; b += 8) {
+        hh ^= (w >> b) & 0xFF;
+        hh *= 0x100000001B3ull;
+    }
+}
+
+static void hwords(const u32 *w, int n) {
+    int i;
+    for (i = 0; i < n; i++)
+        hw(w[i]);
+}
+
+/* a pointer as pool_ptr writes it: NULL, the entry and the N64's offset
+   in it, a small number, or any other pointer */
+static void hptr(uintptr_t v) {
+    int k;
+    if (!v) {
+        hw(0);
+        return;
+    }
+    for (k = 0; k <= NPOOLS; k++) {
+        const struct port_digest_layout *l = PL(k);
+        uintptr_t b = (uintptr_t)(k < NPOOLS ? pools[k].base : (char *)D_800AEDF0);
+        unsigned n = k < NPOOLS ? pools[k].n : 5;
+        if (v >= b && v < b + n * l->stride) {
+            unsigned o = (unsigned)(v - b), r = o % l->stride;
+            hw(1);
+            hw((u32)k);
+            hw(o / l->stride);
+            hw(!r ? 0 : l->n64 ? l->n64[r] : r);
+            return;
+        }
+    }
+    if (v < 0x10000 || (v >= 0xFFFF0000u && v <= 0xFFFFFFFFu) || v >= (uintptr_t)-0x10000) {
+        hw(2);
+        hw((u32)v);
+        return;
+    }
+    hw(3);
+}
+
+uint64_t host_state_hash(void) {
+    int i, j, k;
+    hh = 0xCBF29CE484222325ull;
+    hw((u32)D_802AC5D4);
+    hw((u32)D_802AC5D8);
+    hw((u32)D_802AC5D0);
+    hw((u32)D_8029F600);
+    hw((u32)D_802ACFE0);
+    hwords(D_802ACFE8, 56);
+    hwords(D_802AC610, 20);
+    hwords(D_802AC660, 62);
+    for (i = 0; i < 5; i++) {
+        DigestEntry *e = &D_800AEDF0[i];
+        u32 w[] = { e->unk0,  e->unk4,  e->unk8,  e->unkC,  e->unk10, e->unk14, e->unk18, e->unk1C, e->unk20,
+                    e->unk24, e->unk34, e->unk38, e->unk3C, e->unk44, e->unk48, e->unk50, e->unk54, e->unk58,
+                    e->unk5C, e->unk60, e->unk64, e->unk68, e->unk6C, e->unk70, e->unk74, e->unk78, e->unk7C,
+                    e->unk80, e->unk84, e->unk88, e->unk8C, e->unk90, e->unk94, e->unk98, e->unk9C, e->unkA0,
+                    e->unkA4, e->unkA8, e->unkAC, e->unkB8, e->unkBC, e->unkC0, e->unkC4 };
+        hwords(w, (int)(sizeof w / sizeof w[0]));
+        if (e->unk28 && e->unk28->unk40) {
+            DigestModel *m = e->unk28->unk40;
+            u32 p[] = { f2u(&m->unk10), f2u(&m->unk14), f2u(&m->unk18), f2u(&m->unk20),
+                        f2u(&m->unk28), f2u(&m->unk2C), f2u(&m->unk30) };
+            hw(1);
+            hwords(p, 7);
+        } else
+            hw(0);
+    }
+    pools_init();
+    for (k = 0; k < NPOOLS; k++) {
+        unsigned stride = PL(k)->stride;
+        for (i = 0; i < (int)pools[k].n; i++) {
+            const unsigned char *e = (const unsigned char *)pools[k].base + i * stride;
+            for (j = 0; j < pool_nf[k]; j++) {
+                unsigned off = pool_fields[k][j] >> 8, kind = pool_fields[k][j] & 0xFF;
+                switch (kind) {
+                case 'w': hw(*(const u32 *)(e + off)); break;
+                case 'h': hw(*(const uint16_t *)(e + off)); break;
+                case 'b': hw(e[off]); break;
+                case 'P': hptr(*(const uintptr_t *)(e + off)); break;
+                default: hptr((uintptr_t)*(const u32 *)(e + off)); break;
+                }
+            }
+        }
+    }
+    return hh;
 }

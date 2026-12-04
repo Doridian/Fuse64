@@ -444,6 +444,9 @@
   "frames": "38fccc0ab533fb84a0c3a2f3a3e24538ac33ab53",
   "wav": "e407e6c5ec060c800b31b1a0dd19dea8aca41cc2"
  },
+ "us/netplay": {
+  "hashes": "2a812701a10d598b4eb56616bf372dfd3550715e"
+ },
  "us/story": {
   "checkpoints": {
    "10200": "9e4fd69f",

@@ -55,6 +55,9 @@
 #include "host.h"
 
 void host_snapshot_report(const HostSnapshot *s);
+NsPad host_netplay_gen(int p, unsigned vi, unsigned seed, unsigned from);
+void host_netmatch_init(const char *spec);
+int host_netmatch_run(void);
 
 static struct {
     int players, frames, delay, loss, lat, jitter, depth, every, draw, fault_peer;
@@ -125,8 +128,9 @@ static uint32_t mix(uint32_t a, uint32_t b, uint32_t c) {
 
 static int have_script;
 
-/* player p's pad at retrace vi */
-static NsPad gen(int p, unsigned vi) {
+/* player p's pad at retrace vi (from: the generated players' first
+   retrace; the match's, netmatch.c, too) */
+NsPad host_netplay_gen(int p, unsigned vi, unsigned seed, unsigned from) {
     static const int8_t dir[9][2] = { { 0, 0 },    { 80, 0 },  { 56, 56 },  { 0, 80 },  { -56, 56 },
                                       { -80, 0 }, { -56, -56 }, { 0, -80 }, { 56, -56 } };
     NsPad d = { 0, 0, 0 };
@@ -138,22 +142,24 @@ static NsPad gen(int p, unsigned vi) {
         d.y = h.y;
         return d;
     }
-    if (vi < opt.from)
+    if (vi < from)
         return d;
     {
-        uint32_t r = mix(opt.seed, (uint32_t)p, vi / 16);
+        uint32_t r = mix(seed, (uint32_t)p, vi / 16);
         int k = (int)(r % 12);
         if (k < 9) {
             d.x = dir[k][0];
             d.y = dir[k][1];
         }
-        if ((mix(opt.seed, (uint32_t)p + 8, vi / 6) & 7) == 0)
+        if ((mix(seed, (uint32_t)p + 8, vi / 6) & 7) == 0)
             d.buttons |= B_A;
-        if ((mix(opt.seed, (uint32_t)p + 16, vi / 6) & 31) == 0)
+        if ((mix(seed, (uint32_t)p + 16, vi / 6) & 31) == 0)
             d.buttons |= B_B;
     }
     return d;
 }
+
+static NsPad gen(int p, unsigned vi) { return host_netplay_gen(p, vi, opt.seed, opt.from); }
 
 static void set_pads(const NsPad in[4]) {
     HostPad h[4];
@@ -507,6 +513,11 @@ static int rollback_test(void) {
    boot), the pads the harness's (blank until it sets them) */
 void host_netplay_init(const char *mode, const char *spec) {
     static const HostPad none[4];
+    if (!strcmp(mode, "netplay")) {
+        host_netmatch_init(spec);
+        host_pads_set(none);
+        return;
+    }
     if (!strcmp(mode, "rollback-test"))
         opt.players = host_players > 1 ? host_players : 4;
     parse(spec);
@@ -518,6 +529,8 @@ void host_netplay_init(const char *mode, const char *spec) {
 int host_netplay_run(const char *mode, const char *spec) {
     (void)spec;
     have_script = host_input_script != NULL;
+    if (!strcmp(mode, "netplay"))
+        return host_netmatch_run();
     host_gfx_no_draw = !opt.draw;
     if (!strcmp(mode, "loopback"))
         return loopback();

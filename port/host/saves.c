@@ -14,11 +14,14 @@
 static uint8_t eeprom[512];
 static int loaded;
 static char path[1024];
+int host_eeprom_blank;
 
 static void load(void) {
     if (loaded)
         return;
     loaded = 1;
+    if (host_eeprom_blank)
+        return;
 #if defined(VERSION_JP)
     const char *v = "jp";
 #elif defined(VERSION_EU)
@@ -43,6 +46,8 @@ void host_eeprom_read(int block, void *dst) {
 void host_eeprom_write(int block, const void *src) {
     load();
     memcpy(eeprom + (block & 63) * 8, src, 8);
+    if (host_eeprom_blank)
+        return;
     FILE *f = fopen(path, "wb");
     if (f) {
         fwrite(eeprom, 1, sizeof eeprom, f);
@@ -52,6 +57,11 @@ void host_eeprom_write(int block, const void *src) {
     /* the page keeps it in IndexedDB (port/web/shell.html) */
     EM_ASM({ if (Module.syncSave) Module.syncSave(); });
 #endif
+}
+
+const uint8_t *host_eeprom_bytes(void) {
+    load();
+    return eeprom;
 }
 
 int host_pak_present(int pad) {

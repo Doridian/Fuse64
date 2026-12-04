@@ -250,7 +250,8 @@ WebRTC data channels, natively; the page has no transport yet. It needs
 if it finds one: nixpkgs' `libdatachannel`, say, with
 `-DCMAKE_PREFIX_PATH` at its `-dev` output; `ON`: the system's or fail) or fetches at `PORT_LIBDATACHANNEL_TAG` (v0.24.1) and builds into
 the executable (`-DPORT_NETPLAY=FETCH`: git and the network at the
-configure, a C++ compiler, OpenSSL's headers). Without it the build has
+configure, a C++ compiler, OpenSSL's headers; checked: a fetched build
+and one with nixpkgs' library play a match together). Without it the build has
 no transport (`--netplay` says so; the loopback harness needs none).
 
 The peers meet in a room of a signaling server that speaks

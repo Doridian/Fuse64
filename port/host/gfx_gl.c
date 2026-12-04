@@ -65,6 +65,7 @@
 #include "gfx.h"
 #include "gfx_gl_int.h"
 #include "host.h"
+#include "pack.h"
 
 int gl_fast;
 int gl_list;
@@ -793,6 +794,7 @@ static int z_target(void) {
 typedef struct {
     uint64_t key;
     GLuint tex;
+    int hd;                             /* a resource pack's texture k times as large (0: the tile's) */
 } TexEnt;
 
 #define TC_SIZE 4096
@@ -805,6 +807,7 @@ typedef struct {
     uint32_t gen;
     int params[10];
     GLuint tex;
+    int hd;
 } TexMemo;
 #define TM_SIZE 1024
 static TexMemo tmemo[TM_SIZE];
@@ -844,14 +847,18 @@ static void tile_dims(const GfxTile *t, int *w, int *h) {
 
 static uint8_t decode_buf[1024 * 1024 * 4];
 
-static GLuint tile_texture(int tile) {
+/* the tile's texture; *hd: a resource pack's k times as large one's k
+   (host/pack.c: gl-fast scaled only, the exact path never), else 0 */
+static GLuint tile_texture(int tile, int *hd) {
     const GfxTile *t = &gs.tile[tile & 7];
     int w, h;
     tile_dims(t, &w, &h);
     int params[10] = { t->fmt, t->siz, t->line, t->tmem, t->pal, w, h, (int)(gs.om_h >> 14 & 3), 0, 0 };
     TexMemo *m = &tmemo[(gfx_tmem_gen * 31u + (uint32_t)t->tmem * 7u + (uint32_t)t->pal) & (TM_SIZE - 1)];
-    if (m->tex && m->gen == gfx_tmem_gen && !memcmp(m->params, params, sizeof params))
+    if (m->tex && m->gen == gfx_tmem_gen && !memcmp(m->params, params, sizeof params)) {
+        *hd = m->hd;
         return m->tex;
+    }
     uint64_t k = hash_bytes(0xCBF29CE484222325ull, params, sizeof params);
     k = hash_bytes(k, gfx_tmem, sizeof gfx_tmem);
     if (!k)
@@ -862,7 +869,7 @@ static GLuint tile_texture(int tile) {
     if (!tcache[i].key) {
         if (tc_count > TC_SIZE / 2) {
             tc_sweep();
-            return tile_texture(tile);
+            return tile_texture(tile, hd);
         }
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
@@ -872,6 +879,10 @@ static GLuint tile_texture(int tile) {
                 for (int c = 0; c < 4; c++)
                     d[c] = (uint8_t)o[c];
             }
+        /* a resource pack's higher-resolution picture of these texels
+           (docs/PORT.md, "Resource packs"): drawn instead, scaled only */
+        int hk = 0, hid, tw = w, th = h;
+        const uint8_t *img = gl_fast && gl_scale > 1 ? pack_hd_texture(decode_buf, w, h, &hk, &hid, &tw, &th) : NULL;
         GLuint tex;
         glGenTextures(1, &tex);
         glBindTexture(GL_TEXTURE_2D, tex);
@@ -879,15 +890,21 @@ static GLuint tile_texture(int tile) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, w, h, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, decode_buf);
+        if (img)
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, tw * hk, th * hk, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, img);
+        else
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, w, h, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, decode_buf);
         tcache[i].key = k;
         tcache[i].tex = tex;
+        tcache[i].hd = img ? hk : 0;
         tc_count++;
         st_tex_decoded++;
     }
     m->gen = gfx_tmem_gen;
     memcpy(m->params, params, sizeof params);
     m->tex = tcache[i].tex;
+    m->hd = tcache[i].hd;
+    *hd = m->hd;
     return m->tex;
 }
 
@@ -947,7 +964,7 @@ static const char *fs_src =
 const char *gl_fs_lib =
     "uniform highp usampler2D u_tex0;\n"
     "uniform highp usampler2D u_tex1;\n"
-    "uniform ivec4 u_st[18];\n"
+    "uniform ivec4 u_st[19];\n"
     "int sxt(int v, int b) { return (v << (32 - b)) >> (32 - b); }\n"
     "int clamp9(int v) { v &= 0x1FF; return (v & 0x180) == 0x180 ? 0 : (v & 0x100) != 0 ? 255 : v; }\n"
     "int ccl(int v) { v &= 0x1FF; if ((v & 0x100) != 0) return (v & 0x80) != 0 ? 0 : 255; return v; }\n"
@@ -1013,13 +1030,32 @@ const char *gl_fs_lib =
     "    if (u == 0) return ivec4(texelFetch(u_tex0, clamp(ivec2(s, t), ivec2(0), textureSize(u_tex0, 0) - 1), 0));\n"
     "    return ivec4(texelFetch(u_tex1, clamp(ivec2(s, t), ivec2(0), textureSize(u_tex1, 0) - 1), 0));\n"
     "}\n"
+    /* a resource pack's texture k times as large (host/pack.c, gl-fast
+       scaled): a texel of it, x in its texels, wrapped and mirrored by the
+       tile's own texels (the k under one of those mirrored with it) */
+    "int hd_wrap(int x, int k, int cm, int mask) {\n"
+    "    int b = x >= 0 ? x / k : (x + 1) / k - 1;\n"
+    "    int sub = x - b * k;\n"
+    "    if (mask != 0 && (cm & 1) != 0 && ((b >> mask) & 1) != 0) sub = k - 1 - sub;\n"
+    "    return tmask(b, cm, mask) * k + sub;\n"
+    "}\n"
     "ivec4 sample_tile(int u, int s, int t, bool point) {\n"
     "    ivec4 A = u_st[11 + 3 * u], B = u_st[12 + 3 * u], C = u_st[13 + 3 * u];\n"
     "    ivec2 cs = tcoord(s, A.x, B.z, C.x, B.x, A.z), ct = tcoord(t, A.y, B.w, C.y, B.y, A.w);\n"
+    "    int k = u == 0 ? u_st[18].x : u_st[18].y;\n"
+    "    int s0, s1, t0, t1, fs, ft;\n"
+    "    if (k > 1) {\n"
+    "        int hs = cs.x * k + ((cs.y * k) >> 5), ht = ct.x * k + ((ct.y * k) >> 5);\n"
+    "        if (point) return fetch(u, hd_wrap(hs, k, B.x, A.z), hd_wrap(ht, k, B.y, A.w));\n"
+    "        s0 = hd_wrap(hs, k, B.x, A.z); s1 = hd_wrap(hs + 1, k, B.x, A.z);\n"
+    "        t0 = hd_wrap(ht, k, B.y, A.w); t1 = hd_wrap(ht + 1, k, B.y, A.w);\n"
+    "        fs = (cs.y * k) & 31; ft = (ct.y * k) & 31;\n"
+    "    } else {\n"
     "    if (point) return fetch(u, tmask(cs.x, B.x, A.z), tmask(ct.x, B.y, A.w));\n"
-    "    int s0 = tmask(cs.x, B.x, A.z), s1 = tmask(cs.x + 1, B.x, A.z);\n"
-    "    int t0 = tmask(ct.x, B.y, A.w), t1 = tmask(ct.x + 1, B.y, A.w);\n"
-    "    int fs = cs.y, ft = ct.y;\n"
+    "    s0 = tmask(cs.x, B.x, A.z); s1 = tmask(cs.x + 1, B.x, A.z);\n"
+    "    t0 = tmask(ct.x, B.y, A.w); t1 = tmask(ct.x + 1, B.y, A.w);\n"
+    "    fs = cs.y; ft = ct.y;\n"
+    "    }\n"
     "    if (fs + ft < 32) {\n"
     "        ivec4 c0 = fetch(u, s0, t0), c1 = fetch(u, s1, t0), c2 = fetch(u, s0, t1);\n"
     "        return c0 + (((c1 - c0) * fs + (c2 - c0) * ft + 0x10) >> 5);\n"
@@ -1671,7 +1707,7 @@ static void begin(int kind, int tile) {
             a[0] = t->shifts; a[1] = t->shiftt; a[2] = t->masks; a[3] = t->maskt;
             b[0] = t->cms; b[1] = t->cmt; b[2] = t->sl; b[3] = t->tl;
             c[0] = t->sh; c[1] = t->th;
-            d.tex[u] = tile_texture(tile + u);
+            d.tex[u] = tile_texture(tile + u, &d.st[S_HD][u]);
         }
         d.st[S_SEED][0] = (int32_t)gs.noise_task;
         /* the z image: compared (from its copy, as the memory is), updated */

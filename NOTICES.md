@@ -15,6 +15,7 @@ terms they are here. No package carries any of the ROM's data
 | GNU malloc (`gmalloc.c`, 1995) | `src/libmalloc/` | GNU GPL v2 or later (from the LGPL v2 or later); see below |
 | DozerEncore (a PC port of Blast Corps): decomp tools | `tools/elf_mips2.py` and others adapted from `../DozerEncore` | AGPL-3.0, same author |
 | DozerEncore: the PC port | parts of Fuse64 (`port/`) copied or adapted from `../DozerEncore/port` | AGPL-3.0, same author; see below |
+| stb_image 2.30 (Sean Barrett) | `port/third_party/stb/stb_image.h` (resource packs' PNGs and zip) | public domain or MIT, at your choice; see below |
 | parallel-rdp (Themaister): the RDP's triangle setup and interpolation, its depth test, blender and coverage rules; the VI's filters and scaling | adapted in `port/host/gfx_soft.c` (`rdp_tri`, `rdp_pixel`) and `port/host/vi.c` | MIT; see below |
 | mupen64plus-rsp-cxd4 (Iconoclast): the RSP's vector arithmetic | followed in `port/host/rsp.c` | CC0 1.0 (public domain dedication); see below |
 | SDL2 | the native build links it (statically on Windows; inside the AppImage); the WebAssembly build uses Emscripten's SDL2 port | zlib; see below |
@@ -109,6 +110,23 @@ commands. Its shaders are this port's: gfx_soft.c's pixel in GLSL
 `port/host/gfx_glfast.c`, draws as DozerEncore's gfx_gl.c draws (its
 triangles to the GPU's rasterizer with blending and the depth test, a
 draw per state run); the coverage resolve and the rest are this port's.
+
+Resource packs (docs/PORT.md, "Resource packs") follow DozerEncore's
+(its commit `0f6881d` and `209e0ce`, the same author's, AGPL-3.0):
+`port/host/pack_zip.c` (the zip reader; its CRC-32 made public) and
+`port/host/pack_yaml.c` (the YAML parser) are copied as they are,
+`port/host/pack_stb.c` and `port/host/pack.h` with this port's names,
+and `port/make_pack.py` and `port/host/pack.c` are adapted: the pack's
+layout and the image's build are this game's (its archives,
+`tools/assetlib`'s pictures and models).
+
+## stb_image
+
+`port/third_party/stb/stb_image.h` is Sean Barrett's stb_image 2.30
+(from DozerEncore's `port/third_party/stb/`), which resource packs use for
+PNGs and the zip's deflated members. It is public domain or MIT, at your
+choice; its header carries both, and the MIT text is in the file under
+"ALTERNATIVE A - MIT License".
 
 ## parallel-rdp
 

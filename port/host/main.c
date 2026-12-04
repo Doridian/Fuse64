@@ -30,6 +30,7 @@
 
 #include "fiber.h"
 #include "host.h"
+#include "pack.h"
 
 void port_spin_wait(void);
 
@@ -154,6 +155,22 @@ int host_rom_ours(uint8_t *r, uint32_t n, char *err, size_t errn) {
 
 static void load_rom(const char *path) {
     char err[160];
+    /* a resource pack (pack.c): the ROM's image made from its files */
+    if (pack_is_pack(path)) {
+        int edited = 0;
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        rom = pack_build_rom(path, &rom_size, &edited);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        if (host_verbose || edited)
+            host_log("pack %s: the ROM image made in %.0f ms%s\n", path,
+                     (double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6,
+                     edited ? " (edited: not the ROM it was made from)" : "");
+        if (!host_rom_ours(rom, rom_size, err, sizeof err))
+            host_fatal("%s: %s", path, err);
+        host_rom_fill(rom, rom_size);
+        return;
+    }
     FILE *f = fopen(path, "rb");
     if (!f)
         host_fatal("can't open the ROM %s (give the path of your own %s ROM)", path, ROM_NAME);
@@ -294,7 +311,11 @@ static void deliver_pending(void) {
 static void usage(const char *argv0) {
     fprintf(stderr,
             "Fuse64 " FUSE64_VERSION ", a port of Bomberman 64\n"
-            "usage: %s [options] [ROM]   (default ROM: %s; with a window and none there, it asks)\n"
+            "usage: %s [options] [ROM | PACK]   (default ROM: %s; with a window and none there, it asks)\n"
+            "  PACK, --pack PACK   a resource pack (a .zip from port/make_pack.py, or its unpacked\n"
+            "                      directory) instead of the ROM: docs/PORT.md, \"Resource packs\"\n"
+            "  --no-hd-textures    the enhancement off: a pack's higher-resolution textures (NAME.hd.png)\n"
+            "                      not drawn (gl-fast scaled draws them; --hd-textures)\n"
             "  --headless          no window and no sound (implies --deterministic)\n"
             "  --deterministic     a virtual clock: the same run every time\n"
             "  --frames N          stop after N retraces\n"
@@ -325,7 +346,8 @@ static void usage(const char *argv0) {
             "  --no-interpolation  the enhancement off\n"
             "  --display-hz N|auto the rate --interpolation presents at (with a window, auto: the display's;\n"
             "                      headless 120)\n"
-            "  --no-enhancements   every enhancement off (--no-scale --no-widescreen --no-interpolation): with a\n"
+            "  --no-enhancements   every enhancement off (--no-scale --no-widescreen --no-interpolation\n"
+            "                      --no-hd-textures): with a\n"
             "                      window, the exact gl\n"
             "  --renderer NAME     the renderer: soft (the game's microcode on the RSP, the RDP in software:\n"
             "                      exact), hle-sw (the microcode's commands in C, the same RDP),\n"
@@ -458,7 +480,13 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--no-scale"))
             no_scale = 1;
         else if (!strcmp(a, "--no-enhancements"))
-            no_scale = 1, wide = 0, interp = 0;
+            no_scale = 1, wide = 0, interp = 0, pack_hd_enabled = 0;
+        else if (!strcmp(a, "--pack") && i + 1 < argc)
+            rom_path = argv[++i];
+        else if (!strcmp(a, "--hd-textures"))
+            pack_hd_enabled = 1;
+        else if (!strcmp(a, "--no-hd-textures"))
+            pack_hd_enabled = 0;
         else if (!strcmp(a, "--interpolation"))
             interp = 1;
         else if (!strcmp(a, "--no-interpolation"))

@@ -22,6 +22,9 @@ Every archive (docs/LAYOUT.md) becomes a directory `assets/bankNN/`:
 - its 96 stage maps are `NNN.map.yaml` (each layer a grid of one
   character per cell, and a legend of the cells' values;
   tools/assetlib/bm64stage.py), rebuilt the same way;
+- its three stored tables (220, 221, 267) are `NNN.tbl.yaml` (records
+  as the code reads them; tools/assetlib/bm64table.py), rebuilt and
+  stored;
 - in an overlay bank, entry 0 is the bank's index (a count, then one
   `(u16 file id, u8 entry)` per overlay) and is written as `index.yaml`
   when it rebuilds to the same bytes.  bank0B's count (9) is more than
@@ -53,7 +56,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hudson_lzss  # noqa: E402
 import layout  # noqa: E402
-from assetlib import bm64image, bm64model, bm64stage  # noqa: E402
+from assetlib import bm64image, bm64model, bm64stage, bm64table  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLE_SIZE = 0x2008
@@ -143,6 +146,17 @@ def extract_bank(rom, num, base, slot_end, out_dir):
                 manifest.append({"file": "index.yaml", "lzss": False})
                 continue
         stem = f"{i:0{width}d}"
+        if data is None and base == layout.ASSET_BANK and i in bm64table.ENTRIES:
+            # a stored table: its records (assetlib/bm64table.py)
+            try:
+                table = bm64table.parse(blob, bm64table.ENTRIES[i])
+            except ValueError as err:
+                print(f"bank{num:02X} entry {i}: kept as .raw ({err})")
+            else:
+                (out_dir / f"{stem}.tbl.yaml").write_text(bm64table.to_yaml(
+                    table, f"# {stem}: stored table, see tools/assetlib/bm64table.py\n"))
+                manifest.append({"file": f"{stem}.tbl.yaml", "lzss": False})
+                continue
         model = picture = stage = None
         if data is not None and base == layout.ASSET_BANK:
             # a model (with or without pictures in front), else a picture
@@ -216,6 +230,12 @@ def build_bank(src_dir, override=None):
             blobs.append(compress(bm64model.pack(bm64model.load(y, path.name[:-9], src_dir))))
         elif path.name.endswith(".map.yaml"):
             blobs.append(compress(bm64stage.pack(bm64stage.from_yaml(path.read_text()))))
+        elif path.name.endswith(".tbl.yaml"):
+            try:
+                t = bm64table.pack(bm64table.from_yaml(path.read_text()))
+            except ValueError as err:
+                sys.exit(f"{path}: {err}")
+            blobs.append(compress(t) if e["lzss"] else t)
         elif path.suffix == ".yaml":
             blobs.append(pack_index(yaml.safe_load(path.read_text())))
         elif e["lzss"]:

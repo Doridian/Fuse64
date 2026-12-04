@@ -153,6 +153,9 @@ static void parse(const char *spec) {
 
 /* before the boot: the controllers plugged in, the save */
 void host_netmatch_init(const char *spec) {
+#ifndef PORT_HAVE_RTC
+    host_fatal("--netplay: this build has no WebRTC transport (libdatachannel: docs/PORT.md, \"Netplay\")");
+#endif
     parse(spec);
     host_netplay_active = 1;
     if (host_players < opt.players)
@@ -162,10 +165,7 @@ void host_netmatch_init(const char *spec) {
 
 #ifndef PORT_HAVE_RTC
 
-int host_netmatch_run(void) {
-    host_fatal("--netplay: this build has no WebRTC transport (libdatachannel: docs/PORT.md, \"Netplay\")");
-    return 1;
-}
+int host_netmatch_run(void) { return 3; }
 
 #else
 
@@ -591,6 +591,7 @@ int host_netmatch_run(void) {
             if (hout)
                 fprintf(hout, "%u %016llx\n", host_vi_count, (unsigned long long)h);
             frame++;
+            last = now_ms();
             due += period;
             if (opt.pace && now > due + 4 * period)
                 due = now;      /* (fell behind: no more catching up) */

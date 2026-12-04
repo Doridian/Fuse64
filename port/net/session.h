@@ -65,4 +65,10 @@ int ns_desync(const NetSession *s, uint32_t *frame, int *peer);
 /* how many of the peers' hashes were compared with this peer's */
 unsigned long ns_compared(const NetSession *s);
 
+/* player's pads known for every frame below this; the frame below which
+   peer has acknowledged every one of this peer's (a match's end: a peer
+   lingers until the others have all its inputs) */
+uint32_t ns_have(const NetSession *s, int player);
+uint32_t ns_acked(const NetSession *s, int peer);
+
 #endif

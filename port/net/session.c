@@ -210,3 +210,11 @@ int ns_desync(const NetSession *s, uint32_t *frame, int *peer) {
 }
 
 unsigned long ns_compared(const NetSession *s) { return s->compared; }
+
+uint32_t ns_have(const NetSession *s, int player) {
+    return player >= 0 && player < s->np ? s->have[player] : 0;
+}
+
+uint32_t ns_acked(const NetSession *s, int peer) {
+    return peer >= 0 && peer < s->np ? s->acked[peer] : 0;
+}

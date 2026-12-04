@@ -77,6 +77,7 @@ int host_gfx_gl(void);                      /* whether the renderer has a GL con
 /* the renderer chosen for a window run (no --renderer): gl-fast with an
    enhancement on, else gl; soft where there is no OpenGL */
 void host_gfx_policy(int enhanced);
+void host_gfx_webgl(void);                  /* (the page: what WebGL 2 can't draw, soft) */
 /* widescreen (docs/PORT.md, "Widescreen"; gl-fast scaled only): the
    picture's aspect asked for, width over height (0: 4:3, off; -1: the
    window's, --aspect window), and the window's drawable as it is now

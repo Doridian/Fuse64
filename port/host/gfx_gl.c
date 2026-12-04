@@ -54,7 +54,9 @@
 #define PORT_GL_EGL
 #include <epoxy/egl.h>
 #endif
+#ifndef __EMSCRIPTEN__
 #include <epoxy/gl.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,6 +127,23 @@ static int egl_up(void) {
 #endif
 
 int gfx_gl_available(void) { return host_video_gl() || egl_up(); }
+
+#ifdef PORT_GLES
+/* (WebGL 2) what ES 3.0 lacks, reached: a bug of the port's (host_gfx_init
+   keeps the page to the approximate path scaled) */
+void gl_es_missing(const char *what, ...) { host_fatal("gl: %s on WebGL 2", what); }
+
+int gl_es_has_ext(const char *name) {
+    GLint n = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &n);
+    for (GLint i = 0; i < n; i++) {
+        const char *e = (const char *)glGetStringi(GL_EXTENSIONS, (GLuint)i);
+        if (e && !strcmp(e, name))
+            return 1;
+    }
+    return 0;
+}
+#endif
 
 /* ---- the images: the GPU's copies, read back where something reads ----------------------------- */
 
@@ -320,9 +339,13 @@ void gl_resolve(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 }
 
-/* the read-back of what the texture holds now, into its buffer */
+/* the read-back of what the texture holds now, into its buffer (WebGL 2:
+   none started; img_sync reads at once, es_read) */
 static void img_start_read(Img *m) {
     img_drop_read(m);
+#ifdef PORT_GLES
+    return;
+#endif
     glBindFramebuffer(GL_READ_FRAMEBUFFER, rd_fbo);
     GLenum att = m->z && ZDEPTH ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT0;
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, att, GL_TEXTURE_2D, m->tex, 0);
@@ -340,6 +363,72 @@ static void img_start_read(Img *m) {
     m->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 }
 
+#ifdef PORT_GLES
+/* (WebGL 2) the texture read at once, 4 bytes a pixel as the buffer
+   mapped elsewhere: RGBA8 as it is; the R32UI z image and the depth
+   texture's floats (drawn into an R32UI texture first: ES reads no depth)
+   through RGBA_INTEGER, the one integer read ES has */
+static uint32_t es_rb[TW * TH * 4];
+static GLuint es_zprog, es_ztex, es_zfbo, es_zvao;
+static GLuint new_tex(GLint ifmt, GLenum fmt, GLenum type);
+static const uint8_t *es_read(Img *m) {
+    GLuint t = m->tex;
+    if (m->z && ZDEPTH) {
+        if (!es_zprog) {
+            static const char *vs =
+                "void main() {\n"
+                "    gl_Position = vec4(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1), 0.0, 1.0);\n"
+                "}\n";
+            static const char *fs = "uniform highp sampler2D u_d;\n"
+                                    "layout(location = 0) out highp uint o;\n"
+                                    "void main() { o = floatBitsToUint(texelFetch(u_d, ivec2(gl_FragCoord.xy), 0).r); }\n";
+            es_zprog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, &vs), gl_compile(GL_FRAGMENT_SHADER, 1, &fs));
+            glUseProgram(es_zprog);
+            glUniform1i(glGetUniformLocation(es_zprog, "u_d"), 7);
+            es_ztex = new_tex(GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT);
+            glGenFramebuffers(1, &es_zfbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, es_zfbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, es_ztex, 0);
+            glGenVertexArrays(1, &es_zvao);
+        }
+        GLint vp[4], pr, va, at, tb;
+        glGetIntegerv(GL_VIEWPORT, vp);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &pr);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &va);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
+        glActiveTexture(GL_TEXTURE7);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tb);
+        glBindTexture(GL_TEXTURE_2D, m->tex);
+        glBindFramebuffer(GL_FRAMEBUFFER, es_zfbo);
+        glViewport(0, 0, TW, TH);
+        glUseProgram(es_zprog);
+        glBindVertexArray(es_zvao);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindTexture(GL_TEXTURE_2D, (GLuint)tb);
+        glActiveTexture((GLenum)at);
+        glBindVertexArray((GLuint)va);
+        glUseProgram((GLuint)pr);
+        glViewport(vp[0], vp[1], vp[2], vp[3]);
+        t = es_ztex;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, rd_fbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    if (!m->z)
+        glReadPixels(0, 0, TW, TH, GL_RGBA, GL_UNSIGNED_BYTE, es_rb);
+    else {
+        glReadPixels(0, 0, TW, TH, GL_RGBA_INTEGER, GL_UNSIGNED_INT, es_rb);
+        for (int i = 0; i < TW * TH; i++)
+            es_rb[i] = es_rb[4 * i];
+    }
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    return (const uint8_t *)es_rb;
+}
+#endif
+
 /* RDRAM made what the GPU drew: each pixel's halfword and hidden bits, but
    where the CPU wrote since the last task drew there (RDRAM isn't its
    shadow), which keeps the CPU's */
@@ -347,6 +436,9 @@ static void img_sync(Img *m) {
     if (!m->addr || !m->newer)
         return;
     flush();
+#ifdef PORT_GLES
+    const uint8_t *src = es_read(m);
+#else
     if (!m->fence)
         img_start_read(m);
     glClientWaitSync(m->fence, GL_SYNC_FLUSH_COMMANDS_BIT, 10000000000ull);
@@ -355,6 +447,7 @@ static void img_sync(Img *m) {
     const uint8_t *src = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)TW * TH * 4, GL_MAP_READ_BIT);
     if (!src)
         host_fatal("gl: can't map the read-back");
+#endif
     uint8_t *hb = img_hb(m);
     const uint8_t *sh = m->shadow, *shb = m->shadow + TW * TH * 2;
     int all = img_same(m);
@@ -384,8 +477,10 @@ static void img_sync(Img *m) {
             hb[i] = (uint8_t)(v & 3);
         }
     }
+#ifndef PORT_GLES
     glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+#endif
     img_keep(m);
     m->newer = 0;
     if (kept) {
@@ -404,11 +499,16 @@ static void sync_all(void) {
    resolve at the scale), at the images' width now (GW: widescreen's) */
 static void img_ms_alloc(Img *m) {
     int z = m->z;
+#ifdef GL_MS_RB
+    if (!m->ms)
+        glGenRenderbuffers(1, &m->ms);
+#else
     if (!m->ms) {
         glGenTextures(1, &m->ms);
         glGenTextures(1, &m->ms_id);
         glGenTextures(1, &m->ms_cnt);
     }
+#endif
     if (gl_scale > 1 && !z) {
         if (!m->hi)
             glGenTextures(1, &m->hi);
@@ -417,6 +517,12 @@ static void img_ms_alloc(Img *m) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     }
+#ifdef GL_MS_RB
+    glBindRenderbuffer(GL_RENDERBUFFER, m->ms);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, gl_samples, z ? GL_DEPTH_COMPONENT32F : GL_RGBA8,
+                                     GW * gl_scale, TH * gl_scale);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+#else
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m->ms);
     glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, z ? GL_DEPTH_COMPONENT32F : GL_RGBA8,
                             GW * gl_scale, TH * gl_scale, GL_TRUE);
@@ -427,6 +533,7 @@ static void img_ms_alloc(Img *m) {
     glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, GL_RG16F, GW * gl_scale, TH * gl_scale,
                             GL_TRUE);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
+#endif
     m->ms_newer = 0;
 }
 
@@ -487,16 +594,16 @@ static void attach(Img *c, Img *z) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     if (gl_samples) {
         if (c != cur_c) {
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE,
-                                   c ? c->ms : ms_scratch_c, 0);
+            GL_MS_ATTACH(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, c ? c->ms : ms_scratch_c);
+#ifndef GL_MS_RB
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE,
                                    c ? c->ms_id : ms_scratch_id, 0);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE,
                                    c ? c->ms_cnt : ms_scratch_cnt, 0);
+#endif
         }
         if (z != cur_z)
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE,
-                                   z ? z->ms : ms_scratch_z, 0);
+            GL_MS_ATTACH(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, z ? z->ms : ms_scratch_z);
     } else {
         if (c != cur_c)
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, c ? c->tex : scratch_c, 0);
@@ -1235,10 +1342,20 @@ const char *gl_fs_main =
     "#endif\n"
     "}\n";
 
+/* (GLSL 3.30, or on WebGL 2 GLSL ES 3.00: its precisions, and no
+   noperspective, which the shaders' vertices, all with w 1, don't need) */
+#ifdef PORT_GLES
+#define GLSL_VERSION                                                                                         \
+    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"             \
+    "precision highp usampler2D;\nprecision highp isampler2D;\n#define noperspective\n"
+#else
+#define GLSL_VERSION "#version 330 core\n"
+#endif
+
 /* a shader of n strings, after the version and how the memory is read */
 GLuint gl_compile(GLenum type, int n, const char *const *src) {
     GLuint s = glCreateShader(type);
-    const char *srcs[8] = { n > 0 && !strncmp(src[0], "#version", 8) ? "" : "#version 330 core\n",
+    const char *srcs[8] = { n > 0 && !strncmp(src[0], "#version", 8) ? "" : GLSL_VERSION,
                             type == GL_FRAGMENT_SHADER && mem_how == MEM_FETCH && !gl_fast
                                 ? "#extension GL_EXT_shader_framebuffer_fetch : require\n#define MEM_FETCH 1\n"
                                 : "" };
@@ -2242,6 +2359,16 @@ static void wide_set(int off) {
 static void wide_scratch(void) {
     GLuint *t[4] = { &ms_scratch_c, &ms_scratch_z, &ms_scratch_id, &ms_scratch_cnt };
     static const GLenum f[4] = { GL_RGBA8, GL_DEPTH_COMPONENT32F, GL_RGBA32UI, GL_RG16F };
+#ifdef GL_MS_RB
+    /* (renderbuffers: the color and the depth) */
+    for (int k = 0; k < 2; k++) {
+        if (!*t[k])
+            glGenRenderbuffers(1, t[k]);
+        glBindRenderbuffer(GL_RENDERBUFFER, *t[k]);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, gl_samples, f[k], GW * gl_scale, TH * gl_scale);
+    }
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+#else
     for (int k = 0; k < 4; k++) {
         if (!*t[k])
             glGenTextures(1, t[k]);
@@ -2249,6 +2376,7 @@ static void wide_scratch(void) {
         glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, gl_samples, f[k], GW * gl_scale, TH * gl_scale, GL_TRUE);
     }
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
+#endif
     if (gl_scale > 1) {
         if (!hi_z)
             glGenTextures(1, &hi_z);
@@ -2416,10 +2544,21 @@ static void gl_init_images(void) {
         host_log("gl: each pixel's fragments kept, replayed as the RDP's memory\n");
     else if (gl_fast) {
         GLint mc = 0, md = 0;
+#ifdef GL_MS_RB
+        /* (renderbuffers: GL_MAX_SAMPLES, 4 or more) */
+        glGetIntegerv(GL_MAX_SAMPLES, &mc);
+        md = mc;
+#else
         glGetIntegerv(GL_MAX_COLOR_TEXTURE_SAMPLES, &mc);
         glGetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES, &md);
+#endif
         const char *e = getenv("PORT_GL_MSAA");
         int want = e && *e ? atoi(e) : 8;
+#ifdef PORT_GLES
+        /* (ES 3.0: the scaled path only, so 2 samples at least) */
+        if (want < 2)
+            want = 2;
+#endif
         gl_samples = want < 2 ? 0 : want;
         if (gl_samples > mc)
             gl_samples = mc;
@@ -2441,13 +2580,20 @@ static void gl_init_images(void) {
     if (gl_samples) {
         wide_scratch();
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+#ifdef GL_MS_RB
+        GL_MS_ATTACH(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, ms_scratch_c);
+        GL_MS_ATTACH(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, ms_scratch_z);
+#else
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_c, 0);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_id, 0);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_cnt, 0);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, ms_scratch_z, 0);
+#endif
         static const GLenum three[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
-        glDrawBuffers(3, three);
+        glDrawBuffers(GL_MS_BUFS, three);
+#ifndef GL_MS_RB
         gl_sample_locations();
+#endif
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             host_fatal("gl: the multisampled framebuffer is incomplete");
         glGenFramebuffers(1, &res_fbo);
@@ -2834,6 +2980,9 @@ int gfx_gl_vi_make(const ViSetup *v, int read) {
         vi_img_addr = m->addr;
         vi_img_gen = m->gen;
     }
+#ifdef PORT_GLES
+    (void)read;                 /* (WebGL 2: read when it is asked for, gfx_gl_vi_read) */
+#else
     if (read) {
         /* (started now, waited for when it is read) */
         glBindFramebuffer(GL_READ_FRAMEBUFFER, vi_pic_fbo);
@@ -2845,6 +2994,7 @@ int gfx_gl_vi_make(const ViSetup *v, int read) {
         vi_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         glFlush();
     }
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     st_vi_gpu++;
     return 1;
@@ -2900,7 +3050,15 @@ void gfx_gl_vi_read(uint32_t *out, int *w, int *h) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, vi_pic_fbo);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
+#ifdef PORT_GLES
+        /* (ES reads RGBA bytes: each pixel's red and blue swapped into the
+           0xAARRGGBB words the others read) */
+        glReadPixels(0, 0, vi_pic_w, vi_pic_h, GL_RGBA, GL_UNSIGNED_BYTE, out);
+        for (int i = 0; i < vi_pic_w * vi_pic_h; i++)
+            out[i] = (out[i] & 0xFF00FF00u) | (out[i] >> 16 & 0xFF) | (out[i] & 0xFF) << 16;
+#else
         glReadPixels(0, 0, vi_pic_w, vi_pic_h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, out);
+#endif
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     }
     *w = vi_pic_w;
@@ -2917,7 +3075,14 @@ void gfx_gl_vi_upload(const uint32_t *px, int w, int h) {
     glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, vi_pic_tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+#ifdef PORT_GLES
+    static uint32_t sw[640 * 288];
+    for (int i = 0; i < w * h; i++)
+        sw[i] = (px[i] & 0xFF00FF00u) | (px[i] >> 16 & 0xFF) | (px[i] & 0xFF) << 16;
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, sw);
+#else
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+#endif
     vi_pic_w = w;
     vi_pic_h = h;
 }

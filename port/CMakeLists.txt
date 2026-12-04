@@ -22,6 +22,10 @@ if(NOT PORT_VERSION MATCHES "^(us|eu|jp)$")
 endif()
 string(TOUPPER "VERSION_${PORT_VERSION}" PORT_VERSION_DEFINE)
 option(PORT_SDL "a window and sound (SDL2); off: headless only" ON)
+# the OpenGL renderer (--renderer gl, host/gfx_gl.c): an offscreen OpenGL
+# 3.3 core context through EGL, its functions through libepoxy, or the
+# window's (on the page WebGL 2's, below)
+option(PORT_GL "the OpenGL renderer (--renderer gl): libepoxy and EGL, or WebGL 2" ON)
 set(PORT_SANITIZE "" CACHE STRING "the -fsanitize= list, for the game and the host")
 option(PORT_SANITIZE_RECOVER "a sanitizer's report doesn't stop the run" OFF)
 
@@ -611,12 +615,22 @@ elseif(EMSCRIPTEN)
     # every function that has one caller whatever its size, and a fiber
     # switch rewinds every frame on the stack by walking its body to the
     # call (DozerEncore's port/CMakeLists.txt).  The renderer never switches
-    # fibers, so Asyncify leaves it alone (web/asyncify_remove.txt).
+    # fibers, so Asyncify leaves it alone (web/asyncify_remove.txt; the
+    # page with WebGL 2, web/asyncify_remove_gl.txt too).
+    set(ASYNCIFY_REMOVE ${CMAKE_CURRENT_SOURCE_DIR}/web/asyncify_remove.txt)
+    if(PORT_WASM_TARGET STREQUAL "web" AND PORT_GL)
+        file(READ ${CMAKE_CURRENT_SOURCE_DIR}/web/asyncify_remove.txt AR_ALL)
+        file(READ ${CMAKE_CURRENT_SOURCE_DIR}/web/asyncify_remove_gl.txt AR_GL)
+        set(ASYNCIFY_REMOVE ${CMAKE_CURRENT_BINARY_DIR}/asyncify_remove.txt)
+        file(WRITE ${ASYNCIFY_REMOVE} "${AR_ALL}${AR_GL}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/asyncify_remove.txt ${CMAKE_CURRENT_SOURCE_DIR}/web/asyncify_remove_gl.txt)
+    endif()
     target_link_options(fuse64 PRIVATE -O2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sGLOBAL_BASE=268435456 -sTABLE_BASE=65536
         -sINITIAL_MEMORY=384MB -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB --profiling-funcs
         -sBINARYEN_EXTRA_PASSES=--one-caller-inline-max-function-size=200
-        -sASYNCIFY_REMOVE=@${CMAKE_CURRENT_SOURCE_DIR}/web/asyncify_remove.txt)
-    set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/asyncify_remove.txt)
+        -sASYNCIFY_REMOVE=@${ASYNCIFY_REMOVE})
+    set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${ASYNCIFY_REMOVE})
     if(PORT_WASM_TARGET STREQUAL "node")
         target_link_options(fuse64 PRIVATE -sNODERAWFS=1 -sEXIT_RUNTIME=1 -sENVIRONMENT=node)
         set_target_properties(fuse64 PROPERTIES SUFFIX ".js")
@@ -631,6 +645,13 @@ elseif(EMSCRIPTEN)
             --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
         set_target_properties(fuse64 PROPERTIES SUFFIX ".html")
         set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+        # the OpenGL renderer's approximate path, scaled, on WebGL 2 (the
+        # canvas's context: OpenGL ES 3.0, GLSL ES 3.00; docs/PORT.md "WebGL
+        # 2"); without it in the browser, the soft renderer
+        if(PORT_GL)
+            target_compile_definitions(fuse64 PRIVATE PORT_HAVE_GL)
+            target_link_options(fuse64 PRIVATE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2)
+        endif()
     endif()
     target_link_libraries(fuse64 PRIVATE m)
 else()
@@ -638,9 +659,6 @@ else()
     target_link_libraries(fuse64 PRIVATE Threads::Threads m)
     target_compile_definitions(fuse64 PRIVATE PORT_HAVE_PTHREAD)
 endif()
-# the OpenGL renderer (--renderer gl, host/gfx_gl.c): an offscreen OpenGL
-# 3.3 core context through EGL, its functions through libepoxy
-option(PORT_GL "the OpenGL renderer (--renderer gl): libepoxy and EGL" ON)
 # PORT_STATIC: SDL2 and libepoxy linked into the executable, which is then
 # the one file (the default on Windows, where there is no system SDL2:
 # docs/PORT.md, "Packages")

@@ -1,0 +1,54 @@
+# The OpenGL renderer's functions on the page (WebGL 2: gfx_gl.c, gfx_glfast.c),
+# and interpolation's in-between passes (gfx.c), which Asyncify leaves alone
+# as the others in asyncify_remove.txt: they never switch a fiber.  Added to
+# that list where the page is built with WebGL 2 (port/CMakeLists.txt), so
+# that the builds without them aren't warned of names they lack.
+# gfx_gl.c: the images, the batches, the VI's passes
+attach
+begin
+flush
+push
+target
+z_target
+img_use
+img_sync
+img_upload
+snap_keep
+tile_texture
+write_tex
+gfx_gl_vi_make
+vi_src
+vi_init
+vi_link
+vi_fbo_of
+gl_init
+gl_init_images
+gl_fast_init
+gl_compile
+gl_link
+gl_reset
+gl_resolve
+gl_retrace
+gl_sync
+gl_task_end
+gl_texture_source
+gl_tri
+gl_fill_rect
+gl_tex_rect
+gl_twin_begin
+gl_twin_shot
+# gfx_glfast.c: the approximate path
+glf_init
+glf_flush
+glf_begin
+glf_tri
+glf_fill_rect
+glf_tex_rect
+quad
+wide_band
+# gfx.c: the display lists run again for an in-between image
+host_gfx_between
+run
+i_match
+i_vtx
+i_tex_keep

@@ -227,6 +227,12 @@ void host_reset_button(void) {
     host_raise(14);             /* OS_EVENT_PRENMI */
 }
 
+#if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
+/* the retraces so far, for the page's checks (Module._host_retraces():
+   the speed, docs/PORT.md "The page") */
+EMSCRIPTEN_KEEPALIVE unsigned host_retraces(void) { return host_vi_count; }
+#endif
+
 /* the game's spin after the reset's wipe (6BBE0.c): until the NMI */
 void port_nmi_wait(void) { port_spin_wait(); }
 
@@ -540,6 +546,9 @@ int main(int argc, char **argv) {
             interp = 1;
         host_gfx_policy(host_gfx_scale > 1);
     }
+#ifdef __EMSCRIPTEN__
+    host_gfx_webgl();
+#endif
     /* (headless, deterministic and replayed runs, and an explicit
        --renderer, only when asked: --renderer gl-fast --scale 3
        --interpolation; host_gfx_init turns it off where the renderer can't) */

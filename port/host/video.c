@@ -121,9 +121,21 @@ void host_video_init(void) {
     /* the OpenGL renderer: a window with an OpenGL 3.3 core context, which
        the renderer draws with and the picture is shown from */
     if (host_gfx_gl()) {
+#ifdef __EMSCRIPTEN__
+        /* (the page: WebGL 2, OpenGL ES 3.0 to SDL; and no
+           emscripten_sleep(0) in each SDL_GL_SwapWindow, a 4 ms timer and
+           an Asyncify unwind: the loop gives the browser its turn itself,
+           main.c's wait_display, as DozerEncore's.  SDL reads the hint at
+           each swap: soft's SDL renderer keeps its sleep, as before) */
+        SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0");
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
 #ifdef __APPLE__
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
@@ -134,12 +146,15 @@ void host_video_init(void) {
         if (win) {
             glctx = SDL_GL_CreateContext(win);
             if (glctx && SDL_GL_MakeCurrent(win, glctx) == 0) {
+#ifndef __EMSCRIPTEN__      /* (the page shows the canvas when the loop gives the browser its turn: main.c) */
                 SDL_GL_SetSwapInterval(1);
+#endif
                 return;
             }
         }
         /* (else the renderer's own context, offscreen, and the picture read
-           back for SDL's software renderer, as without the window's) */
+           back for SDL's software renderer, as without the window's; on
+           the page, without WebGL 2, the soft renderer: host_gfx_init) */
         host_log("SDL: no window with an OpenGL 3.3 core context (%s): the picture is read back\n",
                  SDL_GetError());
         if (glctx)
@@ -272,7 +287,7 @@ static int clocked;
 
 void host_video_interp(void) {
     clocked = 1;
-#ifdef PORT_HAVE_SDL
+#if defined(PORT_HAVE_SDL) && !defined(__EMSCRIPTEN__)
     if (glctx)
         SDL_GL_SetSwapInterval(0);
 #endif

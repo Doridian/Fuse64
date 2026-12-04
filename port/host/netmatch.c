@@ -321,6 +321,8 @@ int host_netmatch_run(void) {
     int draw_was = host_gfx_no_draw;
 
     memset(link, 0, sizeof link);
+    for (i = 0; i < NT_MAX_LINKS; i++)
+        link[i].slot = -1;
     for (i = 0; i < NS_MAXP; i++)
         slot_link[i] = -1;
     memset(&me, 0, sizeof me);
@@ -358,7 +360,6 @@ int host_netmatch_run(void) {
             case NT_EV_OPEN:
                 if (l) {
                     l->open = 1;
-                    l->slot = -1;
                     host_log("netplay: connected to %s\n", nt_link_id(t, ev.link));
                 }
                 break;

@@ -15,9 +15,14 @@ model is what [matchbox](https://github.com/johanhelsing/matchbox) plus
 | session / rollback | GGRS               | a small C session layer in `port/net/`                      |
 | game               | your `World`       | the decompiled game, stepped one frame at a time            |
 
-Nothing here is written yet. It depends on the port (docs/ROADMAP.md, phases
-6–7), and the determinism work below starts with the port itself. Adding it
-afterwards would be much harder.
+Status (2026-12-04): phases 1 and 2 below are done, without a network:
+the four controllers are set as one each frame, the console's whole state
+can be saved and restored, a pointer-free state hash is the same on x86-64
+and WebAssembly, and a loopback harness plays two or four games in one
+process over a simulated lossy link with their hashes compared every frame
+(`test.py netplay`). "Where the port stands" has the requirements check,
+"What is built" the parts and their measurements. There is no transport
+yet: WebRTC (phase 3) is next.
 
 ## Requirements the port has to meet first
 
@@ -59,6 +64,175 @@ DozerEncore (a PC port of Blast Corps):
    chosen field by field once the structs are known (docs/TYPES.md when it
    exists). A replay test that runs two different hosts, such as native
    and node, must give identical hashes every frame.
+
+## Where the port stands
+
+The requirements above, checked against the port as of 2026-12-04:
+
+| # | requirement | status |
+|---|---|---|
+| 1 | inputs alone | **met with the virtual clock** (`--deterministic`, implied by `--headless`, `--replay`, `--pads` and the harness). The game reads the clock only for the RNG's seed (40040.c, `osGetTime` at each main_code init; 14B0.c's scheduler times its frames with `osGetTime` too, but nothing reads those times: func_80001698 is a ZeroJump target no ROM code calls) and never the retrace count (52270.c's counter `D_802A8954`, func_80237F34, has no caller). With the virtual clock `osGetTime` is the run's own time, part of the snapshot, so the seed is the same on every peer given the same inputs. **Not met in a window's run**: that paces the retraces by the host's clock, and the seed comes from it. A peer has to run the virtual clock and pace frames itself (phase 3). The EEPROM is part of the state: peers must start from the same save (the battle setup reads none that was seen, but the lobby should send a hash of it, or start every peer from a blank one). |
+| 2 | one step on demand | **met inside the process**: main.c's loop is split at the frame's boundary (`run_to_retrace`, `do_retrace`), and `host_frame()` plays one frame from one boundary to the next with the pads set before it (`host_pads_set`). Drawing is optional (`host_gfx_no_draw`, `PORT_NO_DRAW`'s switch: the game's logic gives the same digest without it, docs/PORT.md "The TAS"). Missing: a window's and the page's main loop driven this way (they still run the loop by the clock). |
+| 3 | lag frames | **met: a step is a retrace, and every retrace is a frame.** The port has no lag (docs/PORT.md, "Timing": the game's work takes no time on the virtual clock), so 412F0.c's frame counter `D_8029F600` goes up by one at each step; were a frame ever to span two retraces, it would do so the same way on every peer, since the clock is in the state. |
+| 4 | bit-identical floats | **met where checked**: the game's C, port/src and the host side are built with `-ffp-contract=off`, x86 with `-msse2 -mfpmath=sse` (i386 too), no `-ffast-math`, and `-fno-builtin` for the N64 side; `sinf`, `cosf` and `sqrtf` are port/src/gu.c's (libultra's algorithms; `sqrtf` is IEEE's correctly rounded square root). The host's libm is never called from game logic. Checked: x86-64 and wasm32 (node) give the same state hash at each of 2000 frames of a four-player battle (`test.py netplay`). Not checked here: i386 (no 32-bit toolchain on this machine now; its digest was x86-64's before), aarch64. |
+| 5 | save and restore | **met on Linux (ucontext threads, an ELF build with the reset's sections)**: "Snapshots" below; 5.7 MiB. Not on WebAssembly (Asyncify's fibers), Windows (the OS's fibers and stacks), macOS (host threads) or the scattered layout: there the contexts are the host's, and `--loopback`/`--rollback-test` stop with a message. |
+| 6 | a cross-host hash | **met**: "The state hash" below. Bomberman 64 has no bomb or fire grid: the bombs, the fire, the blocks and the items are entries of the object pools, which the hash covers field by field. |
+
+## What is built
+
+All of it in `port/` (the host side, `port/net/`, and state functions in
+port/src); nothing in `src/` changed, so the ROM build is untouched.
+
+### Input
+
+The four controllers are set as one, each frame, at the frame's boundary
+(port/host/input.c): by a program (`host_pads_set`, the session's), or
+from a file, `--pads FILE` (`retrace W1 W2 W3 W4` lines, each pad in the
+input scripts' word, held from that retrace on: what the harness records).
+`--players N` says how many are plugged in; the game asks at boot, and the
+battle setup then makes those players human ("MAN"). Without either, the
+old sources stay as they were (controller 1 from `--input`, `--replay`,
+the monkey or the live pad; test.py's references are unchanged).
+
+A frame here is the retrace that starts it: frame n's pads are set at the
+boundary where `host_vi_count` is n - 1, and every read of the controllers
+during that frame gets them.
+
+### Snapshots
+
+port/host/state.c (its comment has the list): at a boundary no game
+thread runs, so a snapshot is a copy of regions each module names
+(`host_*_state`, `port_n64_state`):
+
+- the N64 side's C's variables, the soft reset's sections `fuse64rd` and
+  `fuse64rb` (the game's C, port/src, libaudio, gmalloc), and the
+  overlay in the slot's own sections, the slot and which overlay is in it
+  (so an overlay swap mid-match, the result screen and the next arena, is
+  inside the snapshot: the rollback test crosses several);
+- the fixed-address names (the image), the sbrk arena whole (gmalloc's
+  heap: past its bump pointer it keeps what was there before main_code's
+  init set the pointer back, and gmalloc doesn't clear what it hands
+  out: a snapshot up to the pointer let one game's bytes into another's,
+  which the harness found), port_alloc's arena up to its high-water mark;
+- the loop's clock and pending events (main.c), the threads (threads.c),
+  their fibers' contexts (fiber_ucontext.c's, now a static pool instead of
+  calloc), 530C0's tasks (coro.c), the AI's queue, the VI's registers, the
+  audio microcode's DMEM, the EEPROM;
+- of each stack in use, from the lowest stack pointer a context suspended
+  on it had (recorded at each switch) to its top, less fiber_enter's
+  64 KiB gap below a thread's first frame.
+
+Not in it: the renderer's state and RDRAM's hidden bits (only drawn),
+the sound played, the input sources, files. Pointers are the process's
+own, so a snapshot is good only in the process that made it.
+
+`PORT_STATE_SKIP=NAME,...` leaves regions out (a debugging aid). Leaving
+out any of these was found by the harness, as a desync of the hashes or
+of the final states, or a crash: the clock, the AI's queue, the VI's
+registers, the audio DMEM, port_alloc's arena, the overlay slot, the
+threads' sequence counter, the stacks, the tasks' buffers, `fuse64rd`.
+
+### The state hash
+
+`host_state_hash()` (port/host/digest.c): a 64-bit FNV-1a over the
+gameplay digest's fields as values (docs/PORT.md, "The gameplay digest",
+checked frame by frame against the emulator): the scene, its sub-mode and
+flags, the frame counter, the RNG's index and all 56 words, the stage's
+and the battle's records (clocks, lives, scores), the five entries (the
+players) and their models' positions and angles, and every object pool
+entry field by field, with each pointer hashed as the digest writes it
+(the pool entry and N64 offset it points to, NULL, a small number, or
+"another pointer"). 0.03 ms a frame. `--state-hash FILE` writes it at
+every boundary (`retrace hash`).
+
+### The session
+
+port/net/session.c (transport-agnostic; its header has the model): a
+mesh of 2 to 4 peers, one player each, delay-based lockstep (the first
+`delay` frames blank, a peer plays frame f when every player's pad for f
+has arrived). Each packet carries every input the receiver hasn't
+acknowledged (up to 64), the newest frame the sender has of the
+receiver's, and the sender's latest 8 state hashes, which the receiver
+compares with its own as they meet. Unreliable and unordered is fine;
+loss costs only time. This is the core of phase 3; WebRTC only has to
+carry its packets.
+
+### The loopback harness
+
+`fuse64 --headless --input battle.us.txt --loopback players=4,...`
+(port/host/netplay.c; its comment has the SPEC's keys). The game's
+variables are the process's globals, so two games can't run side by side
+in one process; instead they take turns: each has a snapshot of the
+whole console, restored before its frame and saved after it (separate
+processes would need the transport first). That makes the harness a
+check of the snapshot too: anything it missed leaks from one game into
+another, and since the peers drift apart by up to the input delay it
+shows. Each game is a session peer; the link delays (`lat`, `jitter`:
+which also reorders) and loses (`loss`, percent) packets. Player 1 plays
+battle.us.txt (the menus into battle mode), the others are made up from
+retrace 1300 on (the stick one way or another for 16 frames, A and B now
+and then, from a hash of the seed, the player and the retrace). Every
+game's hash is compared at every frame, the sessions compare theirs, and
+at the end the games' whole snapshots are compared byte for byte. `record=`
+writes the pads played, for `--pads`.
+
+`--rollback-test depth=K,every=E,from=F,frames=N` (one game): every E
+frames, save; play K frames; keep their hashes and the state; restore;
+play them again: the hashes and the whole state must be the same.
+
+`test.py netplay BUILD [BUILD...]` runs (us, 2026-12-04, x86-64 and
+wasm32 under node; 5 seconds):
+
+| check | what |
+|---|---|
+| loopback 2 | 2000 frames, delay 3, loss 10%, latency 2 + 0-2 frames |
+| loopback 4 | 2000 frames, delay 2, loss 20%, latency 3 + 0-4: 68,088 packets, 13,592 lost, peers waited 3,670 ticks each; the menus, the four-player arena from about frame 1230 |
+| loopback fault | one pad bit changed on one peer at frame 1400: must be found (it is, at that frame) |
+| rollback | 2000 frames, 8 restored and played again every 7 (143 rollbacks), through the menus, the scene changes and the arena |
+| replay BUILD | loopback 4's recorded pads with `--pads` on each build: every frame's hash the harness's (x86-64 and WebAssembly alike), and test_refs.json's `us/netplay` |
+
+It fails (exit 1) on any difference. Found and fixed with it: the sbrk
+arena (above). Longer runs, all the same: four players for 3000 frames,
+two rounds and the result screen; the rollback test for 5000 frames
+from the arena (265 rollbacks); and with drawing (`draw=1`, soft: the
+framebuffers come out the same after a rollback too).
+
+### Measurements
+
+us, x86-64, this machine (release flags `-O2`):
+
+| | |
+|---|---|
+| snapshot | 5.7 MiB in about 70 regions: `fuse64rb` 2.6 MiB (the framebuffers 300 KiB, the display lists 500 KiB, the work area), the image 2.2 MiB (the sbrk arena 2 MiB of it), the audio heap 600 KiB (8-byte pointers' copy), the overlay slot 128 KiB, port_alloc's arena 100 KiB, the stacks in use under 100 KiB |
+| save | 0.08-0.1 ms warm (a game saved every frame), 0.4-0.9 ms cold |
+| restore | 0.08-0.1 ms warm, 0.3-0.5 ms cold |
+| a frame, not drawn | 0.06-0.3 ms (the menus to the arena) |
+| a frame, drawn by soft | 18 ms (the RSP interpreter and the RDP in software) |
+| the hash | 0.03 ms |
+
+So a rollback of 8 frames costs about a restore and 8 undrawn frames,
+saves and hashes: 2-4 ms. Depth is not limited by the snapshot; the
+budget is the last frame's drawing (gl-fast in a window). Smaller
+snapshots, if they are ever wanted: the framebuffers and Z buffer (450
+KiB, only drawn), the sbrk arena to a high-water mark.
+
+## What is left
+
+- **Phase 3 (lockstep over WebRTC)**: the transport (libdatachannel,
+  the browser's), signaling; a frame loop driven by the session and
+  paced by the host (the virtual clock, a frame per 1/60 s, waiting when
+  an input is late; the window's and the page's loops as `host_frame`
+  steps); the version, ROM and save handshake; drawing only the frame
+  shown.
+- **Phase 4 (rollback)**: prediction and re-simulation on the session's
+  inputs (the snapshot and the harness are ready); undrawn re-simulated
+  frames; the audio of re-simulated frames (played once, not again).
+- **Snapshots elsewhere**: WebAssembly (Asyncify's fiber stacks are in
+  linear memory, so it can be done), Windows (fibers on stacks of our
+  own, or ucontext-like switching), macOS.
+- **eu and jp**: not run here (this machine can't extract another
+  version now: the ROM build's venv and IDO want the old system's
+  `/usr/bin`); nothing in this is version-specific.
 
 ## Phases
 
@@ -105,11 +279,18 @@ DozerEncore (a PC port of Blast Corps):
 
 ## Open questions
 
-- Is the battle-mode logic a fixed step per retrace, or does it scale by
-  elapsed frames like many N64 games? This decides what "a frame" is for
-  (3) above. Answer it during the decompile of the main loop.
-- Overlay swaps mid-match (the results screen and the next round) have to
-  be part of the snapshot or at match boundaries only.
+- ~~Is the battle-mode logic a fixed step per retrace, or does it scale by
+  elapsed frames?~~ **A fixed step per frame.** 40040.c's main loop runs
+  one frame per iteration and waits for one retrace message at its end
+  (func_80226E84 → func_80237F44); nothing reads how many retraces passed
+  (52270.c's retrace counter has no caller, osGetTime only seeds the RNG),
+  and the game's clocks count frames. The emulator lags (0.78 frames a
+  retrace in battle) and the port doesn't, yet their digests agree field
+  by field at every frame (docs/PORT.md, "The gameplay digest"), which a
+  game scaling by elapsed retraces wouldn't. So "a frame" is one
+  iteration of the main loop, which in the port is one retrace.
+- ~~Overlay swaps mid-match~~: inside the snapshot (the overlay's
+  sections, the slot, which one is in it).
 - Battle mode is one shared arena view, so every peer draws the same
   picture. Menus before the match (character and rule select) are driven
   by all four controllers too, so the session covers them, or the lobby

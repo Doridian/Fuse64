@@ -428,6 +428,24 @@ docs/NETPLAY.md. Its port requirements (determinism, a stepping API,
 snapshots and cross-host hashes) start in phase 6. The network code comes
 after the port runs battle mode correctly.
 
+- [x] The open question: battle mode is a fixed step per frame (one main
+  loop iteration, one retrace in the port), not scaled by elapsed
+  retraces; the requirements checked (NETPLAY.md, "Where the port
+  stands").
+- [x] NETPLAY.md phase 1, input: the four controllers set as one each
+  frame, by a program or `--pads FILE`; `--players N`.
+- [x] Snapshots of the console's whole state (5.7 MiB, about 0.1 ms to
+  save or restore warm) and a pointer-free state hash, the same on
+  x86-64 and WebAssembly; Linux's ucontext builds only.
+- [x] NETPLAY.md phase 2, the loopback harness: two and four games in
+  one process over a simulated lossy link, hashes compared every frame,
+  a rollback smoke test; `test.py netplay`.
+- [ ] Phase 3, delay-based lockstep over WebRTC (the session,
+  port/net/session.c, is written; the transport, the paced loop and the
+  handshake aren't).
+- [ ] Phase 4, rollback; phase 5, the lobby; snapshots on WebAssembly,
+  Windows and macOS.
+
 ## Out of scope, for now
 
 - The **Japan** ROM in this directory (`NHAJ`) is a different game:

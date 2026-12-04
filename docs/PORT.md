@@ -64,6 +64,10 @@ a virtual clock), `--deterministic`, `--frames N`, `--screenshot PREFIX`
 and `--every N` (BMP files), `--input FILE` (a scripted controller in the
 shift check's format, `tools/inputs`), `--replay FILE` (controller 1
 from a gameplay digest, by the game's frame: "The gameplay digest"),
+`--pads FILE` (all four controllers by retrace), `--players N` (how
+many are plugged in), `--state-hash FILE` (the pointer-free state hash at
+every frame), `--loopback SPEC` and `--rollback-test SPEC` (the netplay
+harness: docs/NETPLAY.md, "What is built"),
 `--save-dir DIR` (the EEPROM file
 `fuse64.<v>.eep`), `--wav FILE`, `--hash` (each retrace's picture
 hash), `--vi-raw` (the color image as it is, without the VI: "The VI"),
@@ -480,7 +484,9 @@ sound (`--wav`) and the EEPROM file.
 
 `--save` records them. `test.py same A B` compares two builds' runs with
 each other (a cross build under qemu, a sanitized build, the WebAssembly
-build against x86). `--renderer R` and `--audio A` pass the build's
+build against x86). `test.py netplay BUILD [BUILD...]` runs the netplay
+harness and replays its recorded pads on each build (docs/NETPLAY.md,
+"The loopback harness"). `--renderer R` and `--audio A` pass the build's
 own options (the references are `soft`'s and `hle`'s), `--keep DIR`
 keeps each run's sound as `DIR/<v>-<scenario>.wav`. Recorded: legal, menus, battle and story in us, eu
 and jp (on Linux i386; eu's and jp's story checked by screenshots

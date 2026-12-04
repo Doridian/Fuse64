@@ -24,6 +24,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include "gfx.h"
 #include "host.h"
@@ -2080,6 +2083,47 @@ void host_gfx_policy(int enhanced) {
     (void)enhanced;
 #endif
 }
+
+#ifdef __EMSCRIPTEN__
+/* (the page) WebGL 2 has the approximate path scaled only: ES 3.0 has no
+   texture barriers or framebuffer fetch (the exact gl), and no
+   multisampled textures or storage buffers (gl-fast at 1x); else soft.
+   So is a browser without WebGL 2, or whose WebGL 2 is drawn by the CPU
+   (SwiftShader, llvmpipe: Chromium's SwiftShader stops its GPU process in
+   gl-fast's first frames, and would be slower than soft anyway;
+   PORT_WEBGL_SOFTWARE=1 tries it all the same) */
+void host_gfx_webgl(void) {
+#ifdef PORT_HAVE_GL
+    if (be != &gfx_gl && be != &gfx_gl_fast)
+        return;
+    if (host_gfx_scale <= 1 || be == &gfx_gl) {
+        host_log("gfx: WebGL 2 has gl-fast scaled only (--scale 2 or more): the soft renderer\n");
+        host_gfx_renderer("soft");
+        host_gfx_scale = 1;
+        return;
+    }
+    /* (a canvas of its own, asked what draws: 0 no WebGL 2, 1 the CPU, 2 a GPU) */
+    int k = EM_ASM_INT({
+        var g = document.createElement('canvas').getContext('webgl2');
+        if (!g)
+            return 0;
+        var e = g.getExtension('WEBGL_debug_renderer_info');
+        var r = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER));
+        var l = g.getExtension('WEBGL_lose_context');
+        if (l)
+            l.loseContext();
+        console.log('gfx: WebGL 2: ' + r);
+        return /swiftshader|llvmpipe|softpipe|software/i.test(r) ? 1 : 2;
+    });
+    const char *e = getenv("PORT_WEBGL_SOFTWARE");
+    if (k == 2 || (k == 1 && e && *e == '1'))
+        return;
+    host_log("gfx: %s: the soft renderer\n", k ? "WebGL 2 drawn by the CPU" : "no WebGL 2");
+    host_gfx_renderer("soft");
+    host_gfx_scale = 1;
+#endif
+}
+#endif
 
 void host_gfx_init(void) {
 #ifdef PORT_HAVE_GL

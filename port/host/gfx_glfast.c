@@ -68,7 +68,11 @@
  */
 #ifdef PORT_HAVE_GL
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5.h>
+#else
 #include <epoxy/gl.h>
+#endif
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -119,7 +123,7 @@ static unsigned long long st_draws, st_flushes, st_verts;
 static uint32_t seq;                    /* the primitives' numbers (the last one's) */
 
 /* widescreen: is the scissor the frame's, over all 320 columns but a
-   border of up to WIDE_EDGE each side? (then the wide image's: begin; the
+   border of up to WIDE_EDGE each side? (then the wide image's: glf_begin; the
    game's is 8 to 311, its picture's black border) */
 #define WIDE_EDGE 16
 static int wide_scissor(void) { return gs.sc_xh <= WIDE_EDGE << 2 && gs.sc_xl >= (TW - WIDE_EDGE) << 2; }
@@ -292,8 +296,11 @@ static const char *fs_head =
        weight as the second source's alpha) */
     "#ifdef MSAA\n"
     "layout(location = 0) out vec4 o_col;\n"
+    /* (WebGL 2's renderbuffers: the color alone, MS_RB) */
+    "#ifndef MS_RB\n"
     "layout(location = 1) out uvec4 o_id;\n"
     "layout(location = 2) out vec4 o_cnt;\n"
+    "#endif\n"
     "uint g_fl = 0u;\nfloat g_z;\nvec4 g_cnt = vec4(1.0, 0.0, 0.0, 1.0);\n"
     "#ifdef SAMPLE_MASK\n"
     "uniform int u_map[MSAA];\n"
@@ -303,7 +310,11 @@ static const char *fs_head =
        SRC_ALPHA); else the coverage written, (cvg + 1) / 8, which a
        FORCE_BL blend weighing the memory by its coverage takes as
        DST_ALPHA) */
+    "#ifdef MS_RB\n"
+    "#define OUT(c, w, cv) { o_col = vec4((c).rgb, g_m1 ? (w) : float((cv) + 1) / 8.0); }\n"
+    "#else\n"
     "#define OUT(c, w, cv) { o_col = vec4((c).rgb, g_m1 ? (w) : float((cv) + 1) / 8.0); o_id = uvec4(v_seq, uint(u_st[17].y) | (uint(cv) << 1) | g_fl, floatBitsToUint(g_z), 0u); o_cnt = g_cnt; }\n"
+    "#endif\n"
     "#else\n"
     "layout(location = 0, index = 0) out vec4 o_col;\n"
     "layout(location = 0, index = 1) out vec4 o_f;\n"
@@ -613,16 +624,20 @@ static const char *up_fs_src =
     /* (interpolation's twin: from a scaled image, as large as the target) */
     "uniform int u_hi;\n"
     "layout(location = 0) out vec4 o_col;\n"
+    "#ifndef MS_RB\n"
     "layout(location = 1) out uvec4 o_id;\n"
     "layout(location = 2) out vec4 o_cnt;\n"
+    "#endif\n"
     "void main() {\n"
     "    vec4 t = u_hi != 0 ? texelFetch(u_src, ivec2(gl_FragCoord.xy), 0)\n"
     "                       : texelFetch(u_src, ivec2(gl_FragCoord.xy) / SCALE - ivec2(u_off, 0), 0);\n"
     "    gl_FragDepth = u_z != 0 ? t.r : 0.0;\n"
     "    o_col = vec4(t.rgb, (floor(t.a * 7.0 + 0.5) + 1.0) / 8.0);\n"
+    "#ifndef MS_RB\n"
     "    uint cv = uint(t.a * 7.0 + 0.5);\n"
     "    o_id = uvec4(u_seq, 1u | (cv << 1) | (1u << 30), 0u, 0u);\n"
     "    o_cnt = vec4(0.0);\n"
+    "#endif\n"
     "}\n";
 static GLuint up_prog, up_fbo, up_vao;
 static GLint up_u_z, up_u_seq, up_u_off, up_u_hi;
@@ -640,6 +655,7 @@ static GLint up_u_z, up_u_seq, up_u_off, up_u_hi;
    blend and full coverage, and a silhouette's pixel the front primitive's
    color and its coverage less one, which the VI's filter then blends with
    the pixels around as it does the RDP's */
+#ifndef GL_MS_RB                        /* (WebGL 2: a blit, glf_resolve) */
 static const char *rs_fs_src =
     "uniform sampler2DMS u_c;\n"
     "uniform usampler2DMS u_id;\n"
@@ -756,6 +772,7 @@ static const char *rs_fs_src =
     "}\n";
 static GLuint rs_prog;
 static GLint rs_u_n;
+#endif
 
 /* The fragment lists (gl_list: at 1x, OpenGL 4.3).  Each primitive is drawn
    over the pixels its coverage may touch (the exact path's box), and
@@ -774,10 +791,11 @@ static GLint rs_u_n;
    are bounded by its primitives' boxes; a flush that would pass the
    buffer's room is made before the primitive. */
 #define LIST_CAP (1 << 22)
+static long long list_bound;            /* the records the primitives since the flush may make, at most */
+#ifndef PORT_GLES
+static uint32_t list_seq0;              /* the number before the flush's first primitive */
 static GLuint list_prog, lres_prog, list_fbo, list_head, list_buf[3];
 static GLint list_u_st, lres_u_seq0;
-static long long list_bound;            /* the records the primitives since the flush may make, at most */
-static uint32_t list_seq0;              /* the number before the flush's first primitive */
 static size_t list_stcap;
 static unsigned long long st_lrec, st_lflush;
 
@@ -1034,6 +1052,11 @@ static void list_flush(void) {
     }
     list_bound = 0;
 }
+#else
+/* (WebGL 2: no fragment lists, no storage buffers or image load/store) */
+static void list_init(void) {}
+static void list_flush(void) {}
+#endif
 
 /* Multisampled, whether the shader picks the samples it writes (GL 4.0's
    gl_SampleMask, or ARB_sample_shading's): the RDP's eight samples mapped
@@ -1101,17 +1124,31 @@ static void map_samples(void) {
     host_log("gl-fast: the RDP's samples mapped to the driver's, at most %.3f pixels apart\n", sqrt(bestd));
 }
 
+#ifdef PORT_GLES
+/* (WebGL 2) EXT_depth_clamp, where the browser has it (not Firefox):
+   without it what is past the far plane is clipped */
+static int dclamp;
+#endif
+
 void glf_init(void) {
+#ifdef PORT_GLES
+    emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "EXT_depth_clamp");
+    dclamp = gl_es_has_ext("GL_EXT_depth_clamp");
+    if (!dclamp)
+        host_log("gl: no EXT_depth_clamp: clipped at the far plane\n");
+#endif
     if (gl_list)
         list_init();
+#ifndef GL_MS_RB
     if (gl_samples)
         map_samples();
+#endif
     for (int k = 0; k < (gl_list ? 0 : 2); k++) {
         const char *vsrc[1] = { vs_src };
-        static char ms[128];
-        snprintf(ms, sizeof ms, "%s#define MSAA %d\n#define SCALE %d\n",
+        static char ms[160];
+        snprintf(ms, sizeof ms, "%s%s#define MSAA %d\n#define SCALE %d\n",
                  sample_mask && gl_scale == 1 ? "#extension GL_ARB_sample_shading : enable\n#define SAMPLE_MASK 1\n" : "",
-                 gl_samples, gl_scale);
+                 GL_MS_DEFINE, gl_samples, gl_scale);
         const char *fsrc[5] = { gl_samples ? ms : "#define SCALE 1\n", k ? "#define FRAG_Z 1\n" : "", fs_head,
                                 gl_fs_lib, fs_main };
         prog[k] = gl_link(gl_compile(GL_VERTEX_SHADER, 1, vsrc), gl_compile(GL_FRAGMENT_SHADER, 5, fsrc));
@@ -1125,7 +1162,7 @@ void glf_init(void) {
     if (gl_samples) {
         const char *uv[1] = { up_vs_src }, *uf[1] = { up_fs_src };
         static char sc[64];
-        snprintf(sc, sizeof sc, "#define SCALE %d\n", gl_scale);
+        snprintf(sc, sizeof sc, "%s#define SCALE %d\n", GL_MS_DEFINE, gl_scale);
         const char *uf2[2] = { sc, up_fs_src };
         (void)uf;
         up_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 2, uf2));
@@ -1137,6 +1174,7 @@ void glf_init(void) {
         up_u_hi = glGetUniformLocation(up_prog, "u_hi");
         glGenFramebuffers(1, &up_fbo);
         glGenVertexArrays(1, &up_vao);
+#ifndef GL_MS_RB                        /* (WebGL 2: the resolve a blit, glf_resolve) */
         const char *rf[2] = { sc, rs_fs_src };
         rs_prog = gl_link(gl_compile(GL_VERTEX_SHADER, 1, uv), gl_compile(GL_FRAGMENT_SHADER, 2, rf));
         glUseProgram(rs_prog);
@@ -1149,6 +1187,7 @@ void glf_init(void) {
         /* (the depths one surface's samples may differ by: about 400 of the
            RDP's z, a pixel across a steep slope) */
         glUniform1f(glGetUniformLocation(rs_prog, "u_tol"), 0.0015f);
+#endif
     }
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
@@ -1209,8 +1248,12 @@ static void black_sides(int z) {
             glClearBufferfv(GL_DEPTH, 0, far_);
         } else {
             glClearBufferfv(GL_COLOR, 0, black);
+#ifndef GL_MS_RB
             glClearBufferuiv(GL_COLOR, 1, id0);
             glClearBufferfv(GL_COLOR, 2, black);
+#else
+            (void)id0;
+#endif
         }
     }
     glDisable(GL_SCISSOR_TEST);
@@ -1221,24 +1264,36 @@ static void black_sides(int z) {
 void glf_ms_black_sides(GLuint ms, GLuint ms_id, GLuint ms_cnt) {
     static const GLenum c012[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
     glBindFramebuffer(GL_FRAMEBUFFER, up_fbo);
+#ifdef GL_MS_RB
+    (void)ms_id, (void)ms_cnt;
+    GL_MS_ATTACH(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, ms);
+    GL_MS_ATTACH(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, 0);
+#else
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, ms, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, ms_id, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE, ms_cnt, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, 0, 0);
-    glDrawBuffers(3, c012);
+#endif
+    glDrawBuffers(GL_MS_BUFS, c012);
     black_sides(0);
     glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
 }
 
 static void ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z, int hi) {
     glBindFramebuffer(GL_FRAMEBUFFER, up_fbo);
+#ifdef GL_MS_RB
+    (void)ms_id, (void)ms_cnt;
+    GL_MS_ATTACH(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, z ? 0 : ms);
+    GL_MS_ATTACH(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, z ? ms : 0);
+#else
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms_id, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D_MULTISAMPLE, z ? 0 : ms_cnt, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, z ? ms : 0, 0);
+#endif
     static const GLenum c012[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 },
                         none[1] = { GL_NONE };
-    glDrawBuffers(z ? 1 : 3, z ? none : c012);
+    glDrawBuffers(z ? 1 : GL_MS_BUFS, z ? none : c012);
     /* (widescreen: the sides black, or far, and the image in the middle) */
     if (gl_off && !hi)
         black_sides(z);
@@ -1266,6 +1321,22 @@ static void ms_upload(GLuint tex, GLuint ms, GLuint ms_id, GLuint ms_cnt, int z,
     glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
 }
 
+#ifdef GL_MS_RB
+/* (WebGL 2) the scaled resolve, the samples' average, as rs_fs_src's: the
+   multisampled color image (fbo's) blitted into the framebuffer bound (the
+   image's scaled texture), its alpha then made 1 */
+void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z) {
+    (void)ms, (void)ms_id, (void)ms_cnt, (void)ms_z;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, gl_fbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glBlitFramebuffer(0, 0, GW * gl_scale, TH * gl_scale, 0, 0, GW * gl_scale, TH * gl_scale, GL_COLOR_BUFFER_BIT,
+                      GL_NEAREST);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+#else
 /* PORT_GLF_PROBE=X,Y[,FROM]: each resolve (from retrace FROM) logs the
    pixel's samples, as the resolve reads them (a debugging aid: what the
    replay of a pixel that differs from soft's started from) */
@@ -1354,6 +1425,7 @@ void glf_resolve(GLuint ms, GLuint ms_id, GLuint ms_cnt, GLuint ms_z) {
     }
     glActiveTexture(GL_TEXTURE0);
 }
+#endif
 
 void glf_reset(void) {
     nv = nruns = nfst = 0;
@@ -1429,7 +1501,10 @@ void glf_flush(void) {
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)nv * (GLsizeiptr)sizeof(FVtx), vb, GL_STREAM_DRAW);
     glEnable(GL_SCISSOR_TEST);
-    glEnable(GL_DEPTH_CLAMP);
+#ifdef PORT_GLES
+    if (dclamp)
+#endif
+        glEnable(GL_DEPTH_CLAMP);
     if (gl_samples) {
         /* (the writes counted: ONE, SRC_ALPHA with alpha 1 adds) */
         glBlendFunc(GL_ONE, GL_SRC_ALPHA);
@@ -1448,7 +1523,10 @@ void glf_flush(void) {
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_DEPTH_CLAMP);
+#ifdef PORT_GLES
+    if (dclamp)
+#endif
+        glDisable(GL_DEPTH_CLAMP);
     glDepthMask(GL_TRUE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     if (gl_samples)
@@ -1479,7 +1557,7 @@ void glf_flush(void) {
 static GLuint ov_tex;
 static int32_t ov_tile[3][4];
 
-static FVtx *begin(int kind, int tile, int n, int area) {
+static FVtx *glf_begin(int kind, int tile, int n, int area) {
     /* (the fragment lists: the flush made first where the records could
        pass the room) */
     if (gl_list && nv && list_bound + area > LIST_CAP)
@@ -1566,8 +1644,10 @@ static FVtx *begin(int kind, int tile, int n, int area) {
     runs[nruns - 1].count += n;
     gl_drawn(fst[nfst - 1].cmask, fst[nfst - 1].dmask);
     FVtx *v = vb + nv;
+#ifndef PORT_GLES
     if (!nv)
         list_seq0 = seq;
+#endif
     nv += n;
     list_bound += area;
     seq++;
@@ -1864,7 +1944,7 @@ void glf_tri(const uint32_t *w) {
     }
     double bw = fmin(ceil(bhi[0]), TW) - fmax(floor(blo[0]), 0), bh = fmin(ceil(bhi[1]), TH) - fmax(floor(blo[1]), 0);
     int area = bw > 0 && bh > 0 ? (int)(bw * bh) : 0;
-    FVtx *v = begin(K_TRI, tile, 3 * (m - 2), area);
+    FVtx *v = glf_begin(K_TRI, tile, 3 * (m - 2), area);
     /* each corner's attributes: the RDP steps them from the major edge's
        start (the line yh is on) along the edge and across, a pixel's at
        its top left corner; GL's pixel is drawn where its centre is covered
@@ -1948,7 +2028,7 @@ static void wide_box(int *b) {
 
 /* a quad over whole pixels (fill and copy modes), s and t at its corners */
 static void quad(int kind, int tile, const int *b, const float *s, const float *t, const int32_t *a01) {
-    FVtx *v = begin(kind, tile, 6, (b[2] - b[0]) * (b[3] - b[1]));
+    FVtx *v = glf_begin(kind, tile, 6, (b[2] - b[0]) * (b[3] - b[1]));
     static const int ci[6] = { 0, 1, 2, 0, 2, 3 };
     uint32_t st = v[0].st;
     for (int i = 0; i < 6; i++) {
@@ -2195,8 +2275,14 @@ void glf_reduce(GLuint hi) {
     }
     GLint vp[4], pr, va, at, tb;
     GLboolean sc = glIsEnabled(GL_SCISSOR_TEST), bl = glIsEnabled(GL_BLEND), dt = glIsEnabled(GL_DEPTH_TEST);
+#ifdef PORT_GLES
+    /* (WebGL 2: glf_resolve, just before, left the mask all on; WebGL's
+       getParameter for it was 3% of the page's thread) */
+    static const GLboolean cm[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+#else
     GLboolean cm[4];
     glGetBooleani_v(GL_COLOR_WRITEMASK, 0, cm);
+#endif
     glGetIntegerv(GL_VIEWPORT, vp);
     glGetIntegerv(GL_CURRENT_PROGRAM, &pr);
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &va);

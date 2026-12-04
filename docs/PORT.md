@@ -18,7 +18,7 @@ As of 2026-11-21:
 | Linux i386 (`-m32`) | yes | the legal screen, title, file select, the opening, the world select, the first stage played; battle mode against three CPU players: `test.py`'s four scenarios, in us, eu and jp (the references are this build's); us's seven scenarios and 77 stage runs under ASan and UBSan too |
 | Windows i386 (zig `x86-windows-gnu`, under wine) | yes | the four scenarios are Linux i386's, in us, eu and jp |
 | WebAssembly (emscripten), node | yes | the seven scenarios and the 77 stage runs are Linux i386's (the digest's hashes too), in us, eu and jp; the three TAS movies every frame the emulator's |
-| WebAssembly, a page (`PORT_WASM_TARGET=web`) | yes | plays in a browser (headless Chromium, us, eu and jp: the legal screen, the opening, the attract demos), the ROM from a file picker or `?rom=`, the save in IndexedDB |
+| WebAssembly, a page (`PORT_WASM_TARGET=web`) | yes | plays in a browser (headless Chromium, us, eu and jp: the legal screen, the opening, the attract demos), the ROM from a file picker or `?rom=`, the save in IndexedDB; gl-fast scaled on WebGL 2 (us through the attract demos, eu and jp their opening, at full speed), soft without a GPU's |
 | big-endian MIPS and PowerPC, mipsel, armhf (zig, qemu-user) | yes | the four scenarios are Linux i386's, in us, eu and jp; big-endian MIPS: the seven in eu and jp too, and stage runs ("Every stage") |
 | Linux x86-64 | yes | the four scenarios are Linux i386's, in us, eu and jp ("Where pointers are 8 bytes"); under ASan and UBSan too, with the arena and with the host's malloc, in us, eu and jp: the seven scenarios and the 77 stage runs |
 | Windows x64 (zig `x86_64-windows-gnu`, under wine) | yes | the four scenarios are Linux i386's, in us, eu and jp; us's seven |
@@ -204,6 +204,35 @@ that is behind doesn't hold the tab. Checked in headless Chromium
 the attract demos at full speed. `port/tools/web_audio.mjs` plays the
 page in headless Chromium (Playwright's `playwright-core`, muted) and
 prints the sound's underruns and queue every 5 s, and the game's speed.
+
+It draws with the GPU, as a window does: gl-fast scaled on the canvas's
+WebGL 2 context (`-sMIN_WEBGL_VERSION=2`, the window's context through
+SDL; "WebGL 2" in "Graphics"), so without `?args=` the page runs `gl-fast
+--scale 3 --widescreen`. Where the browser has no WebGL 2, or its WebGL 2
+is drawn by the CPU (SwiftShader, llvmpipe: gfx.c's `host_gfx_webgl` asks
+a canvas of its own, "gfx: WebGL 2: ..." in the console), and for
+`--renderer gl` or gl-fast at 1x, which ES 3.0 can't draw, the page's
+renderer is soft. Interpolation is off: the browser doesn't tell SDL the
+display's rate, so the page takes 60 Hz; `?args=--display-hz 120` (the
+display's) turns it on. `Module._host_retraces()` gives the retraces so
+far, for a script's speed.
+
+Measured in headless Chromium 158 on the host above (2026-12-03, us, 6 s
+of the opening at retrace 1200; the self time a CPU profile gives the
+page's thread):
+
+| the page | retraces/s | the page's thread busy |
+|---|---|---|
+| soft (before; and now with SwiftShader's WebGL) | 60.0 | 52-57%: rdp_tri 17-21%, rsp_run 7%, the rasterizer's row 6%, gfx_texel 4-5%, port_image_off 4%, the audio's sample 3% |
+| gl-fast, 3x, 8 samples, widescreen (the GPU: ANGLE on Vulkan) | 60.0 | 11-13%: readPixels 2% (gl_texture_source's read-back, at once), the HLE front end and the audio the rest |
+| the same with `--display-hz 120` (interpolation) | 60.0 | 21% |
+
+So a machine at a fifth of this one's speed still keeps up on the GPU, and
+soft's 85% in the RDP (the node build's profile) is gone. SwiftShader can't
+run gl-fast at all: its GPU process stops (exit code 133) in the first
+frames, even at 2x with 2 samples and 4:3 (and it isn't Chromium's
+fallback for WebGL any more without `--enable-unsafe-swiftshader`), hence
+the CPU's WebGL is soft's.
 
 ### Packages
 
@@ -2717,9 +2746,10 @@ surface (Mesa's surfaceless platform); with a window, the window's (SDL's,
 video.c), which shows the VI's picture the GPU made (below). Where SDL
 can't give the window such a context, the renderer's is EGL's as headless
 and the picture is read back for SDL's software renderer. It
-is built where libepoxy is found (`-DPORT_GL=OFF` leaves it out; not the
-WebAssembly build yet). `--renderer soft` stays the default, and the one
-for deterministic runs and replays.
+is built where libepoxy is found (`-DPORT_GL=OFF` leaves it out), and in
+the page on WebGL 2, the approximate path scaled only ("WebGL 2" below).
+`--renderer soft` stays the default, and the one for deterministic runs
+and replays.
 
 It isn't an approximation of the RDP but gfx_soft.c's pixel in GLSL
 integers:
@@ -2892,8 +2922,9 @@ to SDL's software renderer as before. A window on a display (GLX or EGL
 on X11, Wayland, Windows, macOS) and its vsync are untried.
 
 What it doesn't do yet: scaling (gl-fast's, below) or anything but 1x;
-the enhancements but interpolation ("Interpolation", "The exact path's"); WebGL2 (the z image's write mask is
-`glColorMaski`, which GLES 3.0 lacks, and the context is EGL's).
+the enhancements but interpolation ("Interpolation", "The exact path's"); WebGL 2 (its
+texture barriers, the z image's write mask `glColorMaski`, which ES 3.0
+lacks: the page's exact path is soft).
 
 **The approximate path.** `--renderer gl-fast` (port/host/gfx_glfast.c)
 is OpenGL's second path, DozerEncore's way: the triangles go to the GPU's
@@ -2940,6 +2971,52 @@ window's renderer is soft (`host_gfx_init`; "gfx: no OpenGL"). An explicit
 `--renderer` is always taken as it is (`--scale` then 1 unless given).
 The window itself is untried here (the runs are headless): the chosen
 renderer and scale are logged ("gfx: the gl-fast renderer, scaled").
+
+**WebGL 2.** The page (`PORT_WASM_TARGET=web`, "The page") builds the
+OpenGL back end against emscripten's OpenGL ES 3.0 (`PORT_GLES`,
+gfx_gl_int.h; `-sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2`), on the
+SDL window's context (an ES 3.0 one, video.c), as DozerEncore's page. The
+shaders are the same text: gl_compile's prologue is `#version 300 es`
+with high precision and `noperspective` defined away (`#version 330
+core` natively). ES 3.0 has no multisampled textures, storage buffers,
+image load/store or texture barriers, so only the approximate path scaled
+runs there (gfx.c's `host_gfx_webgl`: else soft, "The page"), and with
+these differences from the native one:
+
+- The multisampled images are renderbuffers (color RGBA8 and depth
+  `DEPTH_COMPONENT32F`, `GL_MS_RB`), without the primitives' ids and the
+  writes' counts the native resolve reads (their attachments and the
+  shaders' outputs left out under `MS_RB`). The resolve is a blit, the
+  samples' average, and the coverage then full (alpha 1); the native
+  resolve gives each pixel the coverage the RDP leaves ("Coverage"). An
+  image's upload into its multisampled copy is the same draw, to one
+  attachment. 2 samples at least (`PORT_GL_MSAA`), `GL_MAX_SAMPLES` at
+  most (8 on the GPU here, against 4 SwiftShader has), and the samples at
+  the driver's places (no `ARB_sample_locations`).
+- What reads an image back (`img_sync`) reads it at once with
+  `glReadPixels`, not through a fence and a mapped buffer started
+  earlier; the depth texture, which ES can't read, is drawn first into an
+  R32UI texture as its floats' bits (`es_read`). The VI's picture is read
+  and uploaded as RGBA, ES having no BGRA.
+- The depth clamp is `EXT_depth_clamp`'s where the browser has it (else
+  none: near geometry may be cut). `glColorMaski`, `glEnablei` and
+  `glGetBooleani_v` act on the color attachment alone, which is all the
+  renderbuffers have.
+- SDL's swap doesn't `emscripten_sleep(0)` (`SDL_HINT_EMSCRIPTEN_ASYNCIFY`
+  off with the GL context; soft's SDL renderer keeps it) and there is no
+  swap interval: main.c's loop gives the browser its turn. The GL
+  renderer's functions that the link keeps are left out of Asyncify
+  (`port/web/asyncify_remove_gl.txt`, appended to asyncify_remove.txt for
+  the page with GL; emcc's `-sASYNCIFY_ADVISE` shows them all "in the
+  remove-list", and no warnings).
+
+The native builds compile the same files as before: with them their
+pictures were unchanged (2026-12-03, x86-64 on radeonsi, us, 1500
+retraces' `--hash` from a deterministic headless run, before and after,
+the same for `--renderer gl`, `gl-fast`, `gl-fast --scale 3 --widescreen`
+and `gl-fast --scale 2 --interpolation`; and 4200 retraces, through the
+first attract demo and its captures, for `gl-fast --scale 3
+--widescreen`).
 
 At 1x with OpenGL 4.3 (the default there; `PORT_GL_LIST=0` the
 multisampled replay below instead) the replay's input is each pixel's

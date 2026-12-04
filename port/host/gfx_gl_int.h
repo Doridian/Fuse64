@@ -10,12 +10,57 @@
 #ifndef GFX_GL_INT_H
 #define GFX_GL_INT_H
 
-#include <epoxy/gl.h>
 #include <stdint.h>
+
+#ifdef __EMSCRIPTEN__
+/* WebGL 2 (the page: docs/PORT.md, "WebGL 2"): OpenGL ES 3.0 through
+   emscripten, the SDL window's context, GLSL ES 3.00 (gl_compile's
+   prologue).  Only the approximate path scaled runs there (gfx.c's
+   host_gfx_webgl: ES 3.0 has no multisampled textures, image load/store,
+   storage buffers, framebuffer fetch or texture barriers): its
+   multisampled images are renderbuffers, resolved by a blit (GL_MS_RB),
+   and what reads the images back reads them at once (no mapped buffers).
+   What the exact path calls that ES 3.0 lacks stops the program if it is
+   reached anyway. */
+#define PORT_GLES 1
+#include <GLES3/gl3.h>
+void gl_es_missing(const char *what, ...);
+int gl_es_has_ext(const char *name);
+#define epoxy_gl_version() 30
+#define epoxy_has_gl_extension(n) gl_es_has_ext(n)
+/* (index 0 only: the multisampled images have no second attachment here) */
+#define glColorMaski(i, r, g, b, a) ((i) == 0 ? glColorMask(r, g, b, a) : (void)0)
+#define glEnablei(cap, i) ((i) == 0 ? glEnable(cap) : (void)0)
+#define glDisablei(cap, i) ((i) == 0 ? glDisable(cap) : (void)0)
+#define glGetBooleani_v(p, i, v) glGetBooleanv(p, v)
+#define GL_DEPTH_CLAMP 0x864F           /* EXT_depth_clamp, where the browser has it */
+#define GL_SRC1_ALPHA 0x8589
+#define GL_TEXTURE_2D_MULTISAMPLE 0x9100
+#define GL_SAMPLE_POSITION 0x8E50
+#define GL_FRAMEBUFFER_PROGRAMMABLE_SAMPLE_LOCATIONS_ARB 0x9342
+#define glTexImage2DMultisample(...) gl_es_missing("glTexImage2DMultisample", __VA_ARGS__)
+#define glGetMultisamplefv(...) gl_es_missing("glGetMultisamplefv", __VA_ARGS__)
+#define glTextureBarrier() gl_es_missing("glTextureBarrier")
+#define glDrawArraysInstancedBaseInstance(...) gl_es_missing("glDrawArraysInstancedBaseInstance", __VA_ARGS__)
+#define glFramebufferParameteri(...) gl_es_missing("glFramebufferParameteri", __VA_ARGS__)
+#define glFramebufferSampleLocationsfvARB(...) gl_es_missing("glFramebufferSampleLocationsfvARB", __VA_ARGS__)
+/* the multisampled images: renderbuffers, and their color only (no
+   primitives' or writes' attachments: the scaled resolve is the samples'
+   average, a blit); the shaders told (MS_RB) */
+#define GL_MS_RB 1
+#define GL_MS_DEFINE "#define MS_RB 1\n"
+#define GL_MS_BUFS 1
+#define GL_MS_ATTACH(tgt, att, t) glFramebufferRenderbuffer(tgt, att, GL_RENDERBUFFER, t)
+#else
+#include <epoxy/gl.h>
 
 /* epoxy's gl.h brings windows.h on Windows, whose DrawState is a macro
  * (DrawStateA) */
 #undef DrawState
+#define GL_MS_DEFINE ""
+#define GL_MS_BUFS 3
+#define GL_MS_ATTACH(tgt, att, t) glFramebufferTexture2D(tgt, att, GL_TEXTURE_2D_MULTISAMPLE, t, 0)
+#endif
 
 #define TW 320
 #define TH 240

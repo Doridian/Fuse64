@@ -284,8 +284,13 @@ the origin, the floor depth, and per layer its height and its cells as a
 text grid, one character per cell with a legend of the u16 values (the
 attributes 87D80's collision, floor and placement code tests). All rebuild
 byte for byte in us, eu and jp, edits work; docs/ASSETS.md, "Stage maps as
-yaml". Next: the stored tables (220, 221, 267), sound, the meaning of the
-animation tracks' fields and of the cells' untested bits.
+yaml". The three stored tables (220, 221, 267) are a yaml each
+(`tools/assetlib/bm64table.py`), in the shape their readers in main_code
+take them: 220's keyed records of placement lists and percentage rows,
+221's 20-byte records, 267's offset records. All rebuild byte for byte in
+us, eu and jp, edits work; docs/ASSETS.md, "Stored tables as yaml". Next:
+sound (with the audio blocks 71, 72), the meaning of the animation
+tracks' fields, of the cells' untested bits and of the tables' keys.
 
 ## Phase 6 — PC port
 

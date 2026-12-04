@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Self-test for the picture, model and stage map converters
-(tools/assetlib/bm64image.py, bm64model.py, bm64stage.py).
+"""Self-test for the picture, model, stage map and table converters
+(tools/assetlib/bm64image.py, bm64model.py, bm64stage.py, bm64table.py).
 
 Without a ROM (CI runs this): synthetic CI4, CI8 and RGBA32 files go to PNGs
 and back byte for byte, and editing a pixel of a PNG changes the built
@@ -17,6 +17,9 @@ the 11 pictures with a model behind them), with
 a vertex and a texel edited; and the same for the 96 stage maps, with a
 cell of a grid edited.  A synthetic map goes to its yaml and back, a cell
 and a legend edit change only that cell, and a wider layer grows the file.
+The three stored tables (220, 221, 267) rebuild to the ROM's bytes and a
+field edit changes only that field; synthetic tables of each kind go to
+yaml and back, and an item or record more moves what follows.
 
   test_assets.py [--rom us|eu|jp ...]
 """
@@ -36,6 +39,7 @@ import hudson_lzss  # noqa: E402
 from assetlib import bm64image as B  # noqa: E402
 from assetlib import bm64model as M  # noqa: E402
 from assetlib import bm64stage as G  # noqa: E402
+from assetlib import bm64table as T  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSIONS = ("us", "eu", "jp")
@@ -378,6 +382,106 @@ def test_stage_rom(version):
     print(f"{version}: {n} stage maps rebuild byte for byte; a cell edit of entry {i} changes that cell")
 
 
+# ---- stored tables (tools/assetlib/bm64table.py) ----
+
+def build_stored(d, name, text):
+    """The stored entry's bytes as `make` builds them from `text`."""
+    (d / f"{name}.tbl.yaml").write_text(text)
+    (d / "archive.yaml").write_text(yaml.safe_dump({
+        "bank": "0x18", "rom": "0x0", "slot": "0x100000", "tail": "",
+        "entries": [{"file": f"{name}.tbl.yaml", "lzss": False}]}))
+    bank = assets.build_bank(d)
+    off, size = struct.unpack_from(">II", bank, 8)
+    return bank[assets.TABLE_SIZE + off:assets.TABLE_SIZE + off + size]
+
+
+def byte_diff(a, b):
+    return [i for i in range(min(len(a), len(b))) if a[i] != b[i]]
+
+
+def must_fail(t, what):
+    try:
+        T.pack(t)
+    except ValueError:
+        return
+    raise AssertionError(f"packed {what}")
+
+
+def test_table_synthetic():
+    t220 = {"reader": "func_8027A640", "tail": None, "records": [
+        {"key": [1, 3, 2], "mode0": [[9, 2, 5, 1]], "mode1": [],
+         "rows": [{"row": 0, "mode1": [10, 20, 30], "mode0": [40, 50, 60]}]},
+        {"key": [10, 1, 1], "mode0": [], "rows": []}]}
+    t221 = {"reader": "func_80285A8C", "tail": None, "records": [
+        {k: (0x12345678 if k == "unk24" else -5 if k == "unk2C" else n)
+         for n, (k, _) in enumerate(T.REC221)} for _ in range(3)]}
+    t267 = {"reader": "func_802883B0", "tail": None, "records": [
+        {"unk0": 3, "unk1": 114, "pos": [-9, 55, 90], "unk2": 160},
+        {"unk0": 8, "unk1": 45, "pos": [-16, 33, 74], "unk2": 120}]}
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        for tab in (t220, t221, t267):
+            data = T.pack(tab)
+            assert len(data) % 2 == 0
+            assert T.parse(data, tab["reader"]) == tab, tab["reader"]
+            assert build_stored(d, "000", T.to_yaml(tab)) == data, tab["reader"]
+
+        # 220: the directory; a row value; an item more moves record 1's data
+        data = T.pack(t220)
+        # record 0: 4 + F8 + 88 + 7 + F0 = 14 bytes; record 1: 88 F0
+        assert data[:15] == bytes([1, 3, 2, 0, 0, 0, 14, 10, 1, 1, 0, 14, 0, 2, 0x80]), data[:15].hex()
+        y = T.to_yaml(t220).replace("mode0: [40, 50, 60]", "mode0: [40, 51, 60]")
+        new = build_stored(d, "000", y)
+        assert byte_diff(data, new) == [15 + 6 + 5] and len(new) == len(data)
+        y = T.to_yaml(t220).replace("mode0: [[9, 2, 5, 1]]", "mode0: [[9, 2, 5, 1], [4, 4, 4, 4]]")
+        new = build_stored(d, "000", y)
+        grown = T.parse(new, "func_8027A640")
+        assert grown["records"][0]["mode0"][1] == [4, 4, 4, 4]
+        assert grown["records"][1] == t220["records"][1] and new[11] == 18
+        for bad in ([9, 0x88, 5, 1], [0xF8, 2, 5, 1]):
+            r = dict(t220["records"][0], mode0=[bad])
+            must_fail(dict(t220, records=[r]), f"220 with {bad}")
+        must_fail(dict(t220, records=[dict(t220["records"][1], rows=[
+            {"row": 10, "mode1": [0, 0, 0], "mode0": [0, 0, 0]}])]), "220 row 10")
+
+        # 221: one field, as signed bytes 30-31
+        data = T.pack(t221)
+        recs = [dict(r) for r in t221["records"]]
+        recs[1]["unk2C"] = 300
+        assert byte_diff(data, build_stored(d, "000", T.to_yaml(dict(t221, records=recs)))) == [30, 31]
+
+        # 267: a position, then the count and the 16-record limit
+        data = T.pack(t267)
+        assert len(data) == 20 and data[0] == 2 and data[-1] == 0
+        y = T.to_yaml(t267).replace("pos: [-16, 33, 74]", "pos: [-16, 33, -2]")
+        assert byte_diff(data, build_stored(d, "000", y)) == [16, 17]
+        assert T.pack(dict(t267, records=t267["records"] * 8))[0] == 16
+        must_fail(dict(t267, records=t267["records"] * 9), "267 with 18 records")
+    print("synthetic tables: 220, 221, 267 round trip, a field edit each, an item and a record more")
+
+
+def test_table_rom(version):
+    rom = (ROOT / f"baserom.{version}.z64").read_bytes()
+    entries, _ = assets.layout.archive_entries(rom, assets.layout.ASSET_BANK)
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        for i, reader in T.ENTRIES.items():
+            at, size = entries[i]
+            data = rom[at:at + size]
+            assert assets.try_lzss(data) is None, f"entry {i} is stored"
+            y = T.to_yaml(T.parse(data, reader))
+            assert build_stored(d, f"{i:03d}", y) == data, f"entry {i}: table round trip"
+        # entry 221, record 0's unk2C (bytes 10-11)
+        at, size = entries[221]
+        data = rom[at:at + size]
+        tab = T.parse(data, "func_80285A8C")
+        tab["records"][0]["unk2C"] += 1
+        new = build_stored(d, "221", T.to_yaml(tab))
+        dif = byte_diff(data, new)
+        assert len(new) == len(data) and dif and set(dif) <= {10, 11}, dif
+    print(f"{version}: tables 220, 221, 267 rebuild byte for byte; an edit of 221 changes that field")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rom", nargs="*", choices=VERSIONS, help="versions to check (default: those present)")
@@ -385,10 +489,12 @@ def main():
     test_synthetic()
     test_model_synthetic()
     test_stage_synthetic()
+    test_table_synthetic()
     for v in a.rom if a.rom is not None else [v for v in VERSIONS if (ROOT / f"baserom.{v}.z64").exists()]:
         test_rom(v)
         test_model_rom(v)
         test_stage_rom(v)
+        test_table_rom(v)
 
 
 if __name__ == "__main__":

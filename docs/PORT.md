@@ -78,7 +78,10 @@ approximate path"), `--widescreen` (the 3D world to the window's shape,
 on by default with a window), `--aspect W:H|window`, `--no-widescreen`
 and `--no-hud-sides` (the HUD left in the middle: "Widescreen"), `--interpolation` (in-between images for a display
 faster than the game, on by default with a window), `--no-interpolation`
-and `--display-hz N|auto` ("Interpolation"), `--no-scale` and
+and `--display-hz N|auto` ("Interpolation"), `--pack PACK` (a resource
+pack in place of the ROM, as is a pack given as the ROM) and
+`--no-hd-textures` (its higher-resolution textures not drawn:
+"Resource packs"), `--no-scale` and
 `--no-enhancements`, `--audio hle` (the audio microcode in C, the
 default) or `lle` (the game's audio microcode on the RSP interpreter,
 also `PORT_AUDIO_LLE=1`: "Audio"), `-v`. With a window the
@@ -1800,6 +1803,105 @@ Not counted, and so left:
   objects are CMakeFiles' (the post-link check's): the build directory
   also has cdata.py's probes (`gen/cdata/*.probe.o`), the game's C with
   its data, which is the ROM's.
+
+### Resource packs
+
+The port can take a resource pack instead of the ROM: a zip of the ROM's
+assets as editable files (docs/ASSETS.md, "The pack"), which the player
+makes from their own ROM and may edit, as DozerEncore's (its docs/PORT.md,
+"Resource packs"). Pictures and models can be changed without the Python
+tooling, and a texture can have a picture of a higher resolution for the
+OpenGL renderer.
+
+```
+port/make_pack.py baserom.us.z64             # fuse64-us-pack.zip (17 s, 6.4 MB, 3,358 files)
+port/make_pack.py baserom.us.z64 --dir mypack    # the tree, unzipped
+build-port/fuse64 fuse64-us-pack.zip         # or --pack FILE; its directory works too
+```
+
+A file is a pack when it starts with a zip's signature or is a directory
+with a `pack.yaml`; anything else is taken as a ROM, as before.
+make_pack.py needs PyYAML and pypng (`.env`'s, which it runs itself again
+under) and builds `build/tools/libhudson_lzss.so` if it isn't there (the
+check that the archive rebuilds compresses every entry).
+
+**At startup** (`host/pack.c`, in `load_rom`, before anything reads the
+ROM) the port makes the ROM's image from the pack, all in C, and then
+treats it as it treats a ROM (`host_rom_ours`'s checks, the fill of the
+game's data, the PI's DMAs): `host/pack_zip.c` reads the zip (stored and
+deflated members, through stb_image's zlib decoder, CRCs checked),
+`host/pack_yaml.c` the YAML (both DozerEncore's, as they are), the
+picture and model builders are bm64image.py's and bm64model.py's `load`
+and `pack` in C (an indexed PNG's indices and palette by a reader of its
+own, any other PNG through stb_image), every LZSS entry is compressed by
+Hudson's encoder (`host/pack_lzss.c` compiles tools/src/hudson_lzss.c
+itself, the encoder `make lzss-check` checks), and the archive is laid
+out as tools/assets.py's `pack_bank`. `rom/`'s pieces go where
+`pack.yaml` puts them. From an unmodified ROM's pack the image is the ROM
+byte for byte (its sha1 against `pack.yaml`'s; `-v` says so,
+`PORT_PACK_DUMP=FILE` writes it). It takes about 1.1 s from the zip
+natively (x86-64, us), most of it the YAML of the 652 models.
+
+**Edits** need no special path: Hudson's compression is lossless and the
+encoder exact, so an edited picture or model is packed and compressed like
+the others, and the game inflates the edited entry where the archive's
+table now says it is. An edited picture can change size (the "64"
+container's records are made from it), an edited model's blocks can grow
+(the labels are resolved after the layout); the archive must fit its slot
+(an error says by how much it doesn't). The port says which entries
+aren't the ROM's (by `pack.yaml`'s CRCs) and that the image isn't the
+ROM's. The game's state doesn't depend on what a picture looks like, so a
+painted texture changes the pictures and nothing else (checked below).
+
+**Higher resolutions** (`NAME.hd.png` beside a picture's or a texture's
+PNG, any PNG k = 2 to 16 times as wide and high; the enhancement,
+`--no-hd-textures` turns it off, as `--no-enhancements` does). The game
+never sees it: its texels are the PNG's, as above. The pack keeps each
+hd picture with a hash of the texture's texels as the RDP decodes them
+(gfx_texel's RGBA: a CI texture through its PNG's palette as RGBA16),
+and gl-fast, scaled only (the exact `gl`, soft and gl-fast at 1x never
+use it), looks a newly decoded tile up by its texels (`tile_texture`:
+the tile's texels are the texture's, or a clamped tile's with one more
+each way): found, the unit gets the hd picture and `u_st[S_HD]` its k.
+`sample_tile` then takes the tile's coordinate (a texel and its five
+fraction bits, after the tile's clamp) to the hd picture's
+(`texel * k + (fraction * k >> 5)`, the rest of the fraction the
+filter's), wraps and mirrors each hd texel by the tile's own texel under
+it (`hd_wrap`: the k under a mirrored texel mirrored with it), and
+filters between hd texels as the tile's filter does (the three-point
+filter too). A tile that holds part of a texture (a background loaded in
+strips) keeps the N64's texels.
+Checked by eye: a pack with every one of us's 2,467 PNGs at 4x with a
+dark line along each texel's top and left (`--renderer gl-fast --scale 4`,
+menus.txt to the first stage): the grass, walls, pots, fences and the
+HUD's digits drawn with the lines, aligned with the texels, nothing
+garbled (every picture from retrace 900 on differs); with
+`--no-hd-textures` every picture is the ROM's gl-fast's, and the exact
+`--renderer gl` from that pack gives the ROM's pictures (to retrace 1500).
+
+**Checked:**
+
+- make_pack.py on us's, eu's and jp's ROMs; from each pack the image is
+  the ROM byte for byte (pack.c's builder, linked alone with the eu and
+  jp builds' version, for eu and jp: no eu or jp port build here, "What's
+  left").
+- Edits that move things (model 830 one vertex longer and another
+  changed, picture 37 cropped to 150x18, a texture of 830 with other
+  texels and colours): pack.c's archive is tools/assets.py's
+  `build_bank`'s of the same files, byte for byte.
+- `test.py run BUILD --pack us.zip` (x86-64, us): legal, menus and battle
+  give the ROM's references in every hash (the pictures, the sound, the
+  save, the gameplay digest).
+- `test.py pack BUILD --pack us.zip`: the same, then from a copy with
+  two palettes painted magenta (`PACK_EDIT`: the title's PUSH START banner,
+  entry 37, and a texture of model 830, which the menus draw), whose
+  sound, save and gameplay digest must be the references' and whose
+  pictures must not.
+- The `.wasm` under node (emscripten, `-sNODERAWFS`): the image from
+  the zip the ROM's (1.06 s), `test.py run --pack` legal the reference.
+- `rom_free_check.py --max 0` (the x86-64 executable with `--assets`
+  too, the `.wasm` with `--objects`): none of the ROM's bytes (the pack
+  code holds the formats' layouts only).
 
 ### Memory
 
@@ -4597,6 +4699,18 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   Windows x64 has run the seven scenarios in us only, big-endian MIPS
   in eu and jp only (us there: the stage runs), the other cross hosts
   the four.
+- **Resource packs, the rest** ("Resource packs"; DozerEncore has them):
+  the page's pack (its file picker and IndexedDB, `?pack=URL`), the
+  native ROM finder's (romfind.c takes a ROM only); the stage maps and
+  the sound as editable files (`NNN.bin`/`NNN.raw` in a pack until
+  tools/assetlib converts them: a pack then holds whatever extract
+  writes, and pack.c needs their builders in C); a pack without the code
+  (DozerEncore's `--no-code`: here `rom/` is the code and the overlay
+  archives as the ROM has them). Not run here (2026-12-04: the host has
+  no 32-bit toolchain and no MIPS binutils, so no i386, eu or jp port
+  build): the quick tier from eu's and jp's packs (their images are their
+  ROMs byte for byte, which is what the port reads), i386, the page and
+  the other hosts (x86-64 natively and the `.wasm` under node were).
 - **The gameplay digest against the emulator** (docs/ROADMAP.md, phase
   6, ticked 2026-11-28): every set of "Every room" (census, monkey @m1,
   battle setup, extras, `ovl`, 4908M's route) is the same in us, eu and

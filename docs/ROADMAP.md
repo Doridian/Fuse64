@@ -401,8 +401,17 @@ docs/PORT.md), for accuracy and fidelity alike:
       blended between two frames, the frame's loads (matrices, vertices,
       textures) replayed; on the exact path drawn by the exact shader
       from the images as the frame found them, t = 1 the next picture
-      exactly; us, eu and jp; docs/PORT.md, "Interpolation"). Not done: resource
-      packs.
+      exactly; us, eu and jp; docs/PORT.md, "Interpolation"); resource
+      packs, a first slice (`port/make_pack.py` makes a zip of the asset
+      archive's pictures and models as PNGs and yaml from the player's
+      ROM, the port takes it with `--pack` and builds the ROM's image from
+      it in C, byte for byte from an unmodified pack in us, eu and jp, an
+      edited picture or model rebuilt and compressed again; `NAME.hd.png`
+      textures k times as large drawn by gl-fast scaled,
+      `--no-hd-textures`; us's quick tier from the pack the ROM's;
+      docs/PORT.md, "Resource packs"). Left: the page's pack upload, the
+      stage maps and the sound as editable files, eu's and jp's quick
+      tier from their packs on the port.
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

@@ -186,13 +186,24 @@ cmake --build build-port-web     # fuse64.html, .js, .wasm: serve the three
 
 `port/web/shell.html` (after DozerEncore's): the ROM from a file picker, or
 `?rom=URL` (your own copy on your own server), kept with the save in
-IndexedDB (IDBFS at `/save`); `?args=` adds options (`-v`). SDL2's canvas,
-keyboard and game controllers, and WebAudio. The loop gives the page its
+IndexedDB (IDBFS at `/save`); `?args=` adds options (`-v`), `?env=`
+environment (`?env=PORT_NO_DRAW=1,PORT_AUDIO_SKEW=1.001`). SDL2's canvas,
+keyboard and game controllers. The sound goes to an `AudioWorklet` of
+the port's own (audio.c, DozerEncore's: "Audio", "The page's sound"): the
+browser's audio thread plays the game's samples from a ring, at the DAC's
+rate, steered against the drift between the page's clock and the device;
+where the page has none (no secure context: plain HTTP from another host
+than localhost) through SDL's WebAudio, a `ScriptProcessorNode` whose
+callback runs on the page's thread between the loop's turns (1024-sample
+buffers). The page resumes a suspended `AudioContext` on any key or
+click. The loop gives the page its
 turn after a retrace when it hasn't had one for 12 ms (the next animation
 frame, or a timer on a hidden page: main.c's `wait_display`), so a game
 that is behind doesn't hold the tab. Checked in headless Chromium
 (scratch: a Playwright script) through the legal screen, the opening and
-the attract demos at full speed.
+the attract demos at full speed. `port/tools/web_audio.mjs` plays the
+page in headless Chromium (Playwright's `playwright-core`, muted) and
+prints the sound's underruns and queue every 5 s, and the game's speed.
 
 ### Packages
 
@@ -4007,6 +4018,73 @@ port's exact against. What differs, and the port now does as 2.0I:
   528 or 544 samples a retrace, 533.4 on average (640 in eu, at 50 Hz).
   It read 0 before, and every frame was the most, 640 (20% too much
   sound: in real time SDL's queue cap dropped buffers).
+- **The page's sound** (audio.c, DozerEncore's `AudioWorklet`, 2026-12-03).
+  It went through SDL's WebAudio, a `ScriptProcessorNode` whose callback
+  runs on the page's thread (it waits while the loop holds the thread)
+  and which SDL fed at 48 kHz, resampled there; and the game makes sound
+  on the page's clock (`performance.now`), the device plays on its own,
+  so a queue drifts dry or full. Now each buffer the game queues is
+  posted, as s16, to a worklet on the browser's audio thread, which plays
+  it from a ring of its own (floats; 1 s), in an `AudioContext` at the
+  DAC's rate, 32006 Hz (eu 31995), which Chromium allows (the browser
+  resamples; otherwise the worklet would). It steers the queue's low
+  points (the lowest level in each 128 ms, averaged over about a second)
+  to 30 ms: while they are more than 5 ms off, up to 0.5% faster or
+  slower (Catmull-Rom), otherwise the samples as they are (after a
+  correction it creeps a ten-thousandth fast to the next whole sample).
+  Run dry, it is silent until 40 ms are queued; over 250 ms (a hidden
+  page) it drops all but 40. Without a secure context (plain HTTP from
+  another host than localhost) there is no `AudioWorklet` and the sound
+  goes through SDL as before (1024-sample buffers now, 512 before), as
+  with `PORT_AUDIO_SDL=1`. `PORT_AUDIO_SKEW=X` plays X times as fast as
+  the game makes sound and `PORT_AUDIO_TARGET=MS` moves the target (tests,
+  through `?env=`). The native and node builds, `--wav` and the headless
+  runs are as they were (us's 1,500 frames' `--wav` the same file,
+  native x86-64 and node, before and after).
+
+  Measured with `port/tools/web_audio.mjs` in headless Chromium 158 on
+  Linux (muted; SwiftShader), us, 60 s from the legal screen through the
+  opening and the attract demos, counted from 15 s on:
+  - Headless Chromium's device takes the worklet's output 42 ms at a
+    time (10 quanta at once; `outputLatency` 112 ms), and takes 0.2-0.3%
+    more than the page's clock gives (the correction settles at ×0.997).
+    With DozerEncore's 20 ms target the lowest level touched 0 a few
+    times a minute (11 underruns, 158 ms silent, in 45 s): the low points
+    swing by about a buffer with the beat between the game's buffers (a
+    retrace apart, in bursts at the page's turns) and the device's
+    pulls. With 25 ms: 0 to 8 underruns a run (up to 56 ms silent); with
+    30 ms: none in three runs, the lowest level 6-24 ms, 45-56 ms queued
+    on average.
+  - These with `PORT_NO_DRAW=1`: the game at full speed, the page's
+    thread its logic and its sound. With the device 0.1% fast or slow
+    (`PORT_AUDIO_SKEW=1.001`, `0.999`; the 25 ms target) 0 underruns and
+    1 (2 ms); with the page's CPU throttled 2x (CDP) 0 in 30 s. eu (50
+    Hz, 640-sample buffers, the context at 31995 Hz): 2 underruns of 1-4
+    ms in 45 s, the rest as us. On a loaded machine (load average 8-12:
+    other builds) the page itself stalls for 100-1000 ms now and then,
+    and those are silent whatever the queue (2 and 12 underruns, 5 and
+    485 ms, with the skews at 30 ms).
+  - Recorded beside the destination (a second worklet) and compared with
+    the same run's `--wav` (`port/tools/web_audio_cmp.mjs`): where no
+    correction runs the output is the game's samples exactly (19% of us's
+    30 s, 49% of eu's 60 s; 22-37% is the game's own silence), and the
+    corrected stretches follow them continuously (the sound 33 dB over
+    the residual against the samples interpolated at the best offset,
+    the worst window 17 dB; a jump or a gap would be near 0).
+  - Through SDL, at full speed the `ScriptProcessorNode` ran late 0-2
+    times every 5 s, with no gap in what it played: headless Chromium's
+    112 ms of output latency hides it.
+  - **With the soft renderers the game itself is slow in the page**
+    (`--renderer soft` and `hle-sw`: 80-90% of real time on the legal
+    screen, 30-55% from the opening on), and then the game makes less
+    sound than real time: 528 samples every other retrace (the AI's
+    queue empty at each, `-v -v -v`), so any output runs dry, about half
+    the time silent, through the worklet or SDL alike. The page's
+    retraces and its pictures still come 60 a second; the thread was 68%
+    idle in a profile of `hle-sw` (the rest the RDP: `rdp_tri`, the span
+    rows, the texels), and a longer turn for the loop (12 ms to 40)
+    changed nothing. That is the renderer's (gl-fast on WebGL 2), not
+    the sound's.
 - **The microcode, in C** (port/host/aspmain.c, the default, `--audio
   hle`): each command is the microcode's routine (its text `D_8029E750`,
   read from its disassembly) written out: the same vector operations, in

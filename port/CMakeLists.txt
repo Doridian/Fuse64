@@ -627,7 +627,7 @@ elseif(EMSCRIPTEN)
         target_compile_definitions(fuse64 PRIVATE PORT_WASM_WEB PORT_HAVE_SDL)
         target_compile_options(fuse64 PRIVATE -sUSE_SDL=2)
         target_link_options(fuse64 PRIVATE -sUSE_SDL=2 -sENVIRONMENT=web -lidbfs.js -sFORCE_FILESYSTEM
-            -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sEXPORTED_RUNTIME_METHODS=callMain,FS,IDBFS
+            -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sEXPORTED_RUNTIME_METHODS=callMain,FS,IDBFS,ENV
             --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
         set_target_properties(fuse64 PROPERTIES SUFFIX ".html")
         set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)

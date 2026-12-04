@@ -448,16 +448,17 @@ decompilation's tools, without a ROM) is unchanged.
 Checked locally (2026-11-27): actionlint 1.7.12 with shellcheck (no
 errors; SC2086 notes as in DozerEncore's), the linux job's build in
 `port/tools/ci/linux.Containerfile` (x86-64) (build, `appimage.py` with linuxdeploy, on a tag), the web job's
-with emsdk 6.0.10 (the page's three files). Not run: the workflow on GitHub itself, the
-Windows job (MSYS2; the zig cross build stands in for it), the arm64
-runner's build (zig's aarch64 cross build stands in for it), the Pages deploy and the release upload.
+with emsdk 6.0.10 (the page's three files). On GitHub every job passes
+(2026-12-03, releases v0.2.0 and v0.2.1): the Windows, arm64 and macos
+builds, the Pages deploy (the page played from there) and the release
+upload.
 The macos job's steps are DozerEncore's, which pass on `macos-26` there
 (its run of 2026-11-16: the SDL2 build, `sips`/`iconutil`, dylibbundler,
 `codesign`, `hdiutil`); what is Fuse64's own was checked from Linux as far
 as that goes ("Packages", macOS): the Mach-O build (zig), its host code
-against SDL2 2.32.10's macOS headers, `Info.plist` (plistlib). Not run:
-Apple's clang on the port (cdata.py's AST and i386 probe with it
-included), ld64, the app itself.
+against SDL2 2.32.10's macOS headers, `Info.plist` (plistlib). The job
+now passes on GitHub (Apple's clang through cdata.py, ld64, the app
+started with `--help`); not run: the app itself on a Mac.
 
 ## Testing
 
@@ -4686,10 +4687,10 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   built and tried, the ROM finder is in ("Packages"), the port builds
   from the snapshot without the ROM ("The snapshot") and CI builds and
   releases the packages ("Releases"), macOS's app too (cross-built and
-  checked from Linux, "Packages"). Left there: the workflow's first run
-  on GitHub, the macos job's included; the app on a Mac (Apple's clang
-  through cdata.py, ld64, the window, sound and ROM dialog, the scenarios
-  against the references); notarizing it; the shorter runs.
+  checked from Linux, "Packages"). The workflow passes on GitHub, every
+  job (releases v0.2.0 and v0.2.1, the page on GitHub Pages). Left
+  there: the app on a Mac (the window, sound and ROM dialog, the
+  scenarios against the references); notarizing it; the shorter runs.
 - **Renderer**: checked task by task against angrylion and the game's
   microcode ("Graphics": `gfx_ref.py`); the microcode runs on the port's
   RSP interpreter, so every task's RDP commands are the N64's, and with

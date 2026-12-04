@@ -12,10 +12,11 @@ has the phases. Phases 0-2 are done: the ROM is built from its pieces
 (stage 1) and every code segment from splat's asm (stage 2), and a
 shifted build runs the same as the original. Phase 3 has libultra named
 (2.0I, docs/LIBULTRA.md) and all of it as source in `src/libultra`, and Hudson's allocator as GNU gmalloc's source
-(`src/libmalloc`, docs/LIBMALLOC.md). Phase 4's C pipeline works
-(docs/DECOMPILING.md), with a few objects decompiled. Each module's
-`.data`/`.rodata`/`.bss` is cut per object as far as its C objects from
-its first on are listed in `data_split.txt` (docs/DECOMPILING.md, "Data").
+(`src/libmalloc`, docs/LIBMALLOC.md). Phase 4 is done: every function
+and all the game's data are C (docs/DECOMPILING.md), only the handwritten
+objects and the microcode stay asm. The port (phase 6, docs/PORT.md) plays
+the whole game natively and in the browser; CI builds and releases its
+packages and deploys the page to GitHub Pages (phase 7).
 
 ## Versions
 
@@ -159,7 +160,10 @@ outlive the session belongs in either.
 - **Port-only changes are `#ifdef TARGET_PC`.** The port must stay
   deterministic from the start: docs/NETPLAY.md, "Requirements", lists
   what online play needs from it.
-- Straight to `main`; no branches.
+- **Changes go through pull requests.** Work on a branch, push it to
+  `origin` (GitHub) and open a PR with `gh pr create`; never push to
+  `main` directly. Agents' worktree branches are merged into a PR
+  branch, not into `main`.
 
 ## Pointers
 

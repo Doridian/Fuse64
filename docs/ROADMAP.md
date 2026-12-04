@@ -201,7 +201,7 @@ docs/LIBULTRA.md has the details.
 - Only library code gets real names until the game's code is understood.
   Don't guess names.
 
-## Phase 4 — decompilation (us, then eu)
+## Phase 4 — decompilation (done)
 
 The pipeline is in place (docs/DECOMPILING.md has the loop and the
 evidence for the flags):
@@ -218,60 +218,40 @@ evidence for the flags):
 - Tools: `tools/m2c.sh`, `tools/fdiff.py` (and asm-differ's
   `diff_settings.py`), `tools/permute.sh`, `tools/progress.py` (per module,
   overlays per bank or each).
-- Done so far, matching in us, eu and jp: `main_code_entry` (func_80225800,
-  `-g`), `40040` (func_80225840, main_code's main function, with its
-  `.data`), `40300` (all seven functions: a bump allocator and Hudson's
-  string/memory helpers, and its `.data`), `80420` (four of five;
-  func_80265D10 is a run of 13 empty functions spimdisasm sees as one),
-  and all of ovl_09_01: its entry and `120010` (seven functions and the
-  twelve empty ones, with its `.data`, `.rodata` jump table and `.bss`).
-  Then, data-free functions only: `404C0` (the ROM file system: 15 of
-  18), `40FB0` (the overlay loader, all six, `-O3`), `5E090` (7 of 7),
-  `87190` (the resource cache, 8 of 8), `87730` (9 of 10), `99F40`
-  (the tile maps, 12 of 14), `A4860` (game flags, all 13) and `B11F0`
-  (19 of 25). Complete `-O3` objects, owning their data where it's
-  theirs (placed through data_split.txt): `412F0` (the graphics thread),
-  `41FD0` (viewports), `530C0` (the thread scheduler), `53D70`
-  (controller input), `995C0` (menu cursor), `9BFD0` (screen fades), and
-  `54BE0`; all of bank 0x09 (`ovl_09_02`-`04` like `ovl_09_01`).
-  Drafts one or two functions short (register allocation) are 4DE50 +
-  4E030, 4ED50, 86680, ACA00, AFBF0, 9A5F0 and ovl_0A_01-05.
+- Every function of the game is C, matching in us, eu and jp, and so
+  is every `.data`, `.rodata` and `.bss` of boot_code, main_code and the
+  overlays (`asm/data` is empty; each module's objects are listed in
+  `data_split.txt`). `tools/progress.py` counts what is left: only the
+  handwritten objects (`hasm`: boot_code's entry, zerojump in
+  `src/zerojump.s`, each module's ZeroJump stub block, setjmp/longjmp and
+  the WatchLo `mtc0`), which stay asm by design, and the RSP microcode
+  (`src/ucode/*.s` with its extracted binaries). The port uses none of it.
+  No NON_MATCHING drafts are left (`nonmatching/` is gone).
   docs/DECOMPILING.md has how `-O3` objects are told apart and what
   Hudson's C looks like.
-- libultra (phase 3): 246 objects in `src/libultra`, ultralib's files
-  with the game's differences where it has them, built with 2.0I's flags,
-  32 of them owning their data through `data_split.txt`'s placements, and
-  libultra's `.s` files assembled by IDO.
+- libultra (phase 3): ultralib's files in `src/libultra` with the game's
+  differences where it has them, built with 2.0I's flags, owning their
+  data, and libultra's `.s` files assembled by IDO.
+- Types: each struct is defined once (`tools/structs.py --check`, its
+  allow-lists for the rest), no byte offsets (`M2C_FIELD` and the like:
+  0), and the remaining pointer casts counted against baselines.
+  main_code's prototypes are in `include/<obj>.h`, the overlays' ZeroJump
+  stubs in `src/overlays/common/zerojump.h`.
 - eu from the same C: `tools/vermap.py` (docs/LAYOUT.md, "The US to EU
   map") aligns eu's functions to us's by masked bodies and maps the data
   through them (`vermap.eu.txt`). `make extract` for eu renames splat's
   names to us's through it, so eu's asm and the C use us's names
-  everywhere, and eu-only things get a `_eu` suffix (there are none yet:
-  99.9% of the functions are identical, the other 8 changed).
-- jp from the same C, matching from the start (the stage 2 build, the
-  shift check, libultra's C and every decompiled object): `vermap.jp.txt`
-  pairs 98.5% of the functions as identical (59 changed, 46 us-only, 33
-  jp-only, in boot_code, main_code and 10 overlays; docs/LAYOUT.md, "The
-  US to JP map"). jp's objects carry us's names, so the C files are the
-  same objects, and `tools/split.py` gets splat to write their GLOBAL_ASM
-  functions. Its assets (text pictures, voices, 870 entries) extract and
-  rebuild like us's (docs/ASSETS.md, "US and JP").
+  everywhere, and eu-only things get a `_eu` suffix.
+- jp from the same C: `vermap.jp.txt` pairs 98.5% of the functions as
+  identical (59 changed, 46 us-only, 33 jp-only, in boot_code, main_code
+  and 10 overlays; docs/LAYOUT.md, "The US to JP map"). The differences
+  are `#if VERSION_EU`/`#if VERSION_JP` in the C (`tools/version_ifs.py`,
+  as DozerEncore's). Its assets (text pictures, voices, 870 entries)
+  extract and rebuild like us's (docs/ASSETS.md, "US and JP").
 
-**Not yet:**
-- Per-object data beyond the cut (phase 2): an object outside the run
-  `data_split.txt` lists from its module's first must still produce no
-  `.data`/`.rodata`/`.bss`, unless data_split.txt places its sections on
-  their own (so far only library objects, whose addresses
-  `tools/data_split.py --place` finds). Each module's cut grows from its start as
-  objects are decompiled with their data (docs/DECOMPILING.md, "Data");
-  main_code's .data/.rodata boundary isn't shown yet.
-- `#if VERSION_EU`/`#if VERSION_JP` in the C for the changed functions
-  and the versions' data, and `version_ifs.py` (DozerEncore) for
-  version-specific GLOBAL_ASM lines, when the first of those is
-  decompiled (docs/DECOMPILING.md, "Versions").
-- Hudson's game code is likely all C. Only libultra's `.s` files are real
-  asm (`src/libultra/os/exceptasm.s` so far), and the port doesn't use
-  those.
+**Left:** guessed values the C holds to match (`/* fake:` markers, about
+330), burned down as they are understood (the passes of 2026-11-28/29
+found few per object, and paused).
 
 ## Phase 5 — assets
 
@@ -427,12 +407,20 @@ docs/PORT.md), for accuracy and fidelity alike:
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from
       the player's ROM at startup: docs/PORT.md, "The ROM's data").
+      Done: CI builds the packages from the snapshot (AppImages for
+      x86-64 and aarch64, the Windows `.exe`, the macOS dmg, the page) and
+      a `v*` tag releases them (v0.1.0 to v0.2.1); the page is hosted on
+      GitHub Pages (docs/PORT.md, "Releases"). Left: the macOS app played
+      on a Mac (CI only starts it with `--help`).
 
-## Phase 7 — WebAssembly
+## Phase 7 — WebAssembly (done)
 
 emsdk, headless under node for the tests, and a page (`port/web/`) that
-asks the player for their own ROM. GitHub Pages builds it from the
-repository alone, as DozerEncore's `pages.yml` does.
+asks the player for their own ROM. Done: `.github/workflows/build.yml`'s
+`web` and `pages` jobs build the page from the repository alone and
+deploy it to GitHub Pages on every push to `main` (played from there,
+2026-12-03). The page draws with gl-fast scaled on WebGL 2 (soft without
+it) and plays its sound through an AudioWorklet (docs/PORT.md).
 
 ## Phase 8 — online multiplayer
 

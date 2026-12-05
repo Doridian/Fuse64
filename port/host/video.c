@@ -34,6 +34,13 @@ int host_video_gl(void) {
 
 static int quit;
 
+/* the port's own pictures and keys (netscreen.c: the lobby screen, the
+   match's overlay) */
+static int (*ev_hook)(const void *ev);
+int host_video_overlay_on;
+static const uint32_t *ov_px;
+static int ov_w, ov_h;
+
 extern uint16_t host_live_buttons[4];
 extern int8_t host_live_x[4], host_live_y[4];
 extern int host_live_present[4];
@@ -253,6 +260,186 @@ static void keyboard(void) {
 }
 #endif
 
+/* ---- the port's own pictures (netscreen.c) -------------------------------------------------- */
+
+void host_video_hook(int (*fn)(const void *ev)) { ev_hook = fn; }
+
+int host_video_window(void) {
+#ifdef PORT_HAVE_SDL
+    return win != NULL;
+#else
+    return 0;
+#endif
+}
+
+void host_video_overlay(const uint32_t *px, int w, int h) {
+    ov_px = px;
+    ov_w = w;
+    ov_h = h;
+}
+
+void host_video_clipboard(const char *text) {
+#ifdef PORT_HAVE_SDL
+    if (win)
+        SDL_SetClipboardText(text);
+#else
+    (void)text;
+#endif
+}
+
+#ifdef PORT_HAVE_SDL
+static void bmp_write(const char *path, const uint32_t *px, int w, int h) {
+    uint32_t row = (uint32_t)(w * 3 + 3) & ~3u, size = row * (uint32_t)h;
+    uint8_t hdr[54] = { 'B', 'M' }, pad[3] = { 0 };
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        host_log("can't write %s\n", path);
+        return;
+    }
+    port_wle32(hdr + 2, 54 + size);
+    port_wle32(hdr + 10, 54);
+    port_wle32(hdr + 14, 40);
+    port_wle32(hdr + 18, (uint32_t)w);
+    port_wle32(hdr + 22, (uint32_t)h);
+    port_wle16(hdr + 26, 1);
+    port_wle16(hdr + 28, 24);
+    port_wle32(hdr + 34, size);
+    fwrite(hdr, 1, sizeof hdr, f);
+    for (int y = h - 1; y >= 0; y--) {
+        for (int x = 0; x < w; x++) {
+            uint32_t c = px[(size_t)y * w + x];
+            uint8_t b[3] = { (uint8_t)c, (uint8_t)(c >> 8), (uint8_t)(c >> 16) };
+            fwrite(b, 1, 3, f);
+        }
+        fwrite(pad, 1, row - (uint32_t)w * 3, f);
+    }
+    fclose(f);
+}
+
+static SDL_Texture *ptex, *otex;
+static int ptex_w, ptex_h, otex_w, otex_h;
+
+static SDL_Texture *texture_of(SDL_Texture *t, int *tw, int *th, int w, int h) {
+    if (!t || w != *tw || h != *th) {
+        if (t)
+            SDL_DestroyTexture(t);
+        t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+        *tw = w;
+        *th = h;
+    }
+    return t;
+}
+
+/* the window as drawn so far (before the present): a BMP */
+static void window_shot(const char *path) {
+    int w = 0, h = 0;
+    uint32_t *px;
+    if (glctx)
+        SDL_GL_GetDrawableSize(win, &w, &h);
+    else
+        SDL_GetRendererOutputSize(ren, &w, &h);
+    if (w <= 0 || h <= 0 || !(px = malloc((size_t)w * h * 4)))
+        return;
+#ifdef PORT_HAVE_GL
+    if (glctx)
+        gfx_gl_window_read(px, w, h);
+    else
+#endif
+    {
+        int lw, lh;
+        SDL_RenderGetLogicalSize(ren, &lw, &lh);
+        SDL_RenderSetLogicalSize(ren, 0, 0);
+        SDL_RenderSetViewport(ren, NULL);
+        if (SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_XRGB8888, px, w * 4) != 0)
+            host_log("SDL: can't read the window back: %s\n", SDL_GetError());
+        SDL_RenderSetLogicalSize(ren, lw, lh);
+    }
+    bmp_write(path, px, w, h);
+    free(px);
+}
+
+/* PORT_WINDOW_SHOT=N:FILE: the window as presented at retrace N (the
+   game's picture and what is drawn over it: the match's overlay), a BMP */
+static void retrace_shot(void) {
+    static int init;
+    static unsigned at;
+    static const char *path;
+    if (!init) {
+        const char *e = getenv("PORT_WINDOW_SHOT");
+        init = 1;
+        if (e && strchr(e, ':')) {
+            at = (unsigned)strtoul(e, NULL, 10);
+            path = strchr(e, ':') + 1;
+        }
+    }
+    if (path && host_vi_count == at)
+        window_shot(path);
+}
+
+/* the match's overlay over the picture, at its top left (its pixels as
+   large as the window's height makes 360 lines' of them) */
+static void overlay_gl(int dw, int dh) {
+#ifdef PORT_HAVE_GL
+    if (host_video_overlay_on && ov_px) {
+        int k = dh / 360 > 1 ? dh / 360 : 1;
+        gfx_gl_picture(ov_px, ov_w, ov_h, 0, 0, ov_w * k, ov_h * k, dw, dh, 0);
+    }
+#else
+    (void)dw, (void)dh;
+#endif
+}
+
+static void overlay_sdl(void) {
+    int lw, lh;
+    if (!host_video_overlay_on || !ov_px)
+        return;
+    SDL_RenderGetLogicalSize(ren, &lw, &lh);
+    int k = lh / 360 > 1 ? lh / 360 : 1;
+    SDL_Rect r = { 0, 0, ov_w * k, ov_h * k };
+    otex = texture_of(otex, &otex_w, &otex_h, ov_w, ov_h);
+    if (!otex)
+        return;
+    SDL_UpdateTexture(otex, NULL, ov_px, ov_w * 4);
+    SDL_RenderCopy(ren, otex, NULL, &r);
+}
+#endif
+
+/* a picture of the port's own (the lobby screen: w by h, XRGB, at its
+   shape) as the window's, instead of the game's; shot: the window as
+   presented, to that BMP too */
+void host_video_picture(const uint32_t *px, int w, int h, const char *shot) {
+#ifdef PORT_HAVE_SDL
+    if (!win)
+        return;
+    if (glctx) {
+#ifdef PORT_HAVE_GL
+        int dw, dh, pw, ph;
+        SDL_GL_GetDrawableSize(win, &dw, &dh);
+        pw = dw, ph = (int)((long long)dw * h / w);
+        if (ph > dh)
+            ph = dh, pw = (int)((long long)dh * w / h);
+        gfx_gl_picture(px, w, h, (dw - pw) / 2, (dh - ph) / 2, pw, ph, dw, dh, 1);
+        if (shot)
+            window_shot(shot);
+        SDL_GL_SwapWindow(win);
+#endif
+        return;
+    }
+    ptex = texture_of(ptex, &ptex_w, &ptex_h, w, h);
+    if (!ptex)
+        return;
+    SDL_UpdateTexture(ptex, NULL, px, w * 4);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    SDL_RenderCopy(ren, ptex, NULL, NULL);
+    if (shot)
+        window_shot(shot);
+    SDL_RenderPresent(ren);
+#else
+    (void)px, (void)w, (void)h, (void)shot;
+#endif
+}
+
 /* PORT_INTERP_LOG=FILE: a line for each present, "NS VI KIND T": the
    host's time (ns), the retrace, R a retrace's (the frame: without the
    display clock), B an in-between image at T, F the display clock's with
@@ -327,8 +514,13 @@ void host_video_events(void) {
                     pads[i] = SDL_GameControllerOpen(e.cdevice.which);
                     break;
                 }
-        } else if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_ESCAPE)
+        } else if (ev_hook && ev_hook(&e))
+            continue;
+        else if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_ESCAPE)
             quit = 1;
+        else if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_F3 && !e.key.repeat &&
+                 host_netplay_active)
+            host_video_overlay_on = !host_video_overlay_on;   /* (the match's overlay: netscreen.c) */
         else if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_F9 && !e.key.repeat)
             host_reset_button();        /* the console's reset button (main.c) */
     }
@@ -363,6 +555,8 @@ void host_video_frame(void) {
         host_gfx_win_h = dh;
         if (!clocked) {
             host_vi_show(dw, dh);
+            overlay_gl(dw, dh);
+            retrace_shot();
             SDL_GL_SwapWindow(win);
         }
         return;
@@ -380,6 +574,8 @@ void host_video_frame(void) {
     SDL_UpdateTexture(tex, NULL, px, w * 4);
     SDL_RenderClear(ren);
     SDL_RenderCopy(ren, tex, NULL, NULL);
+    overlay_sdl();
+    retrace_shot();
     SDL_RenderPresent(ren);
 #endif
 }

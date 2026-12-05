@@ -33,6 +33,7 @@ typedef struct {
     int lobby;                  /* no players= given: the lobby decides them */
     int host, want, ready, start, late_watch, watch, leave_cpu, die;
     char name[NM_NAME + 1];
+    int screen, overlay;        /* a window's lobby screen (default 1), the match's overlay (default 0) */
 } NmOpt;
 
 extern NmOpt nm_opt;
@@ -72,6 +73,26 @@ void nm_lobby_late(int link, const uint8_t *b, size_t n);
    player), whether it is gone (its connection closed) */
 int nm_roster_slot(const char *id);
 int nm_roster_gone(int slot);
+
+/* the page's, the terminal's and the lobby screen's word (netlobby.c):
+   what 0 a wish (a slot 0-3, NM_ANY, NM_WATCH), 1 ready (v), 2 start */
+void fuse64_lobby(int what, int v);
+
+/* a native window's lobby screen (netscreen.c): begun (1: there is one,
+   it takes the window's keys), each turn of the lobby's loop (its choices
+   through fuse64_lobby; 1: Leave chosen), a status line (kind 0, 1 good,
+   2 bad), the end (the lobby's status: a refusal stays shown a while) */
+typedef struct {
+    const NmRoster *roster;     /* the host's last (joined: one has come) */
+    const char *self;           /* this peer's id ("" before the server's word) */
+    int joined, host, can_start, want, ready;
+} NmLobbyView;
+int nm_screen_begin(void);
+int nm_screen_tick(const NmLobbyView *v);
+void nm_screen_status(int kind, const char *fmt, ...);
+void nm_screen_end(int status, const NmLobbyView *v);
+/* the match's overlay (netscreen.c): these lines over the picture (n 0: none) */
+void nm_overlay(const char *const *lines, int n);
 
 /* a spectator's run (netwatch.c): the match's confirmed frames, from the
    start, from a player */

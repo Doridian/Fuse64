@@ -43,6 +43,19 @@ void host_frame_shot(const char *path); /* the shown picture to a BMP */
 /* the window's OpenGL context is current, the OpenGL renderer's (gfx_gl.c
    then has no EGL context of its own) */
 int host_video_gl(void);
+/* the port's own pictures and keys (netscreen.c: the lobby screen, the
+   match's overlay): whether there is a window; each window event (an
+   SDL_Event) to fn first, which takes it (1) or leaves it; a picture as
+   the window's instead of the game's (w by h, XRGB, at its shape; shot:
+   the window as presented to that BMP too); a picture over the game's at
+   its top left while host_video_overlay_on (F3 in a match; NULL: none);
+   text to the clipboard */
+int host_video_window(void);
+void host_video_hook(int (*fn)(const void *ev));
+void host_video_picture(const uint32_t *px, int w, int h, const char *shot);
+extern int host_video_overlay_on;
+void host_video_overlay(const uint32_t *px, int w, int h);
+void host_video_clipboard(const char *text);
 
 /* vi.c: the VI's picture */
 extern int host_vi_raw;

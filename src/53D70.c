@@ -140,6 +140,14 @@ void func_8023A104(void) {
         D_802AC410[i].unk4 = 0;
     }
     func_80298040(D_802AC410);
+#ifdef TARGET_PC
+    /* a netplay match: the menus' controller 1 once player 1 is the CPU's
+       (port/src/netcpu.c) */
+    i = port_netplay_menu_pad();
+    if (i != 0) {
+        D_802AC410[0] = D_802AC410[i];
+    }
+#endif
     for (i = 0; i < 4; i++) {
         prev = &D_802AC428[i][D_802AC5A8[i]];
         D_802AC5A8[i] = func_8023A0E4(D_802AC5A8[i]);

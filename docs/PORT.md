@@ -295,6 +295,12 @@ of one's own; `room=new` implies it), `start=N` (the host starts once N
 players are in and ready), `slot=K|any|watch`, `ready=0` (not ready until
 `ready` is typed), `name=`, `late=watch|refuse` (a peer coming after the
 start watches or is refused, exit 3; refused by default), `leave=cpu|end`.
+If the host leaves before the start, the lowest id of the rest hosts the
+lobby (each player keeps its slot) and starts it by its own `start=N`,
+Start or `start`. A player who leaves the match is handed to the game's
+CPU; when it was player 1, the menus that read controller 1 alone (the
+mode menu, say) take the lowest-numbered player's pad still in, while
+battle's screens between rounds take every player's anyway.
 With `players=N` there is no lobby: each player runs
 
 ```
@@ -350,7 +356,10 @@ player 1 `--input`'s script, the others made up; the default headless),
 `seed=`, `from=`, `pace=0` (frames as fast as the pads come), `draw=0|1`,
 `loss=P` (drop P% of the packets sent), `lag=MS` (hold them MS ms
 first: latency, to try rollback on one machine), `log=N` (libdatachannel's log,
-0 to 6), `die=F` (exit at frame F, to test a player leaving). The loopback harness takes `rollback=W` too (`--loopback`,
+0 to 6), and the checks' `die=F` (exit at frame F, to test a player
+leaving), `diedecide=1` (exit as the decider, a leaver's decision sent
+to one player), `dielobby=MS` (leave the lobby MS ms in) and
+`script=1` (play `--input`'s script whatever the player). The loopback harness takes `rollback=W` too (`--loopback`,
 docs/NETPLAY.md). `test.py netplay` plays matches between processes over it
 ("Testing", docs/NETPLAY.md "The match over WebRTC"), and
 `port/tools/web_netplay.mjs WEB_BUILD NATIVE_BUILD ROM` matches between

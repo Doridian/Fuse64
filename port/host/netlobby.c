@@ -18,7 +18,9 @@
  * comes later, or waited for a slot, is told the started roster and
  * refused (exit 3), or watches with late=watch; a player that leaves
  * before the match begins is handed to the CPU from its first frame.
- * Without the host the lobby ends (exit 3).
+ * The host leaving before the start hands the lobby to the lowest id of
+ * its last roster still in (take_over); with no one, the lobby ends
+ * (exit 3).
  *
  * The messages, on the data channels as the match's ('F' 'B' 1 kind):
  *   kind 0, a join:   4 u8 wish (0-3 a slot, 0xFF any, 0xFD watch), u8 flags (1 ready,
@@ -40,6 +42,7 @@
 #endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <unistd.h>
 #endif
 
 #include "host.h"
@@ -345,6 +348,45 @@ static void terminal(void) {
 static void terminal(void) {}
 #endif
 
+/* ---- the host's handover ----------------------------------------------------------------- */
+
+/* The host gone before the start: the lowest id of the last roster's
+   others still connected (to this peer; self counts as connected) takes
+   it over.  Every peer works it out from the same roster, so they agree
+   unless they disagree on who is still connected; then two hosts meet
+   and the smaller id keeps the lobby, as for any two hosts.  The new host
+   starts its book from that roster (each player keeping its slot, each
+   one's readiness, the roster's input delay) and the joins go on from
+   there.  "" when the roster has no one else (no lobby). */
+static const char *successor(NetTransport *t, const NmRoster *r, const char *old, const char *self) {
+    const char *best = NULL;
+    for (int i = 0; i < r->n; i++) {
+        const char *id = r->e[i].id;
+        if (!strcmp(id, old) || (strcmp(id, self) && !nt_link_open(t, nt_link_find(t, id))))
+            continue;
+        if (!best || strcmp(id, best) < 0)
+            best = id;
+    }
+    return best ? best : "";
+}
+
+static void take_over(NetTransport *t, const NmRoster *r, const char *self) {
+    nbook = 0;
+    for (int i = 0; i < r->n && nbook < NM_MAX_ENTRIES; i++) {
+        Book *k;
+        int self_e = !strcmp(r->e[i].id, self);
+        if (r->e[i].host || (!self_e && !nt_link_open(t, nt_link_find(t, r->e[i].id))))
+            continue;
+        k = &book[nbook++];
+        memset(k, 0, sizeof *k);
+        k->e = r->e[i];
+        k->e.host = self_e;
+        k->link = self_e ? -1 : nt_link_find(t, r->e[i].id);
+        k->want = r->e[i].slot < NS_MAXP || r->e[i].slot == NM_WATCH ? r->e[i].slot : NM_ANY;
+    }
+    opt.delay = r->delay;
+}
+
 /* ---- the lobby ---------------------------------------------------------------------------- */
 
 /* the started roster: this peer's part in it (opt's players, player, delay,
@@ -489,9 +531,25 @@ int nm_lobby(void) {
                     book_remove(lid);
                     changed = 1;
                 }
-                if (ev.link == host_link) {
-                    host_log("netplay: the lobby's host left: no match\n");
-                    status = 3;
+                if (ev.link == host_link && !strcmp(lid, host_id)) {
+                    /* (the handover above: none but self left takes it too) */
+                    const char *next = successor(t, &cur, host_id, self);
+                    if (!next[0] || !self[0]) {
+                        host_log("netplay: the lobby's host left: no match\n");
+                        status = 3;
+                    } else if (!strcmp(next, self)) {
+                        host_log("netplay: the lobby's host left: this peer hosts the lobby now\n");
+                        take_over(t, &cur, self);
+                        me.host = opt.host = 1;
+                        me.want = book_find(self) ? book_find(self)->want : me.want;
+                        host_id[0] = 0;
+                        host_link = -1;
+                        changed = 1;
+                    } else {
+                        host_log("netplay: the lobby's host left: %s hosts the lobby now\n", next);
+                        snprintf(host_id, sizeof host_id, "%s", next);
+                        host_link = nt_link_find(t, next);
+                    }
                 }
                 break;
             case NT_EV_ERROR:
@@ -591,6 +649,12 @@ int nm_lobby(void) {
             shown = cur;
         }
         changed = 0;
+        if (opt.die_lobby && now - start > opt.die_lobby) {
+            /* (a check: gone from the lobby at once, as a killed process) */
+            host_log("netplay: dielobby=%d: leaving the lobby without a word\n", opt.die_lobby);
+            fflush(NULL);
+            _exit(9);
+        }
         if (opt.wait && now - start > opt.wait * 1000.0) {
             host_log("netplay: no match after %d s\n", opt.wait);
             status = 3;

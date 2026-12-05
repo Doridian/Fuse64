@@ -547,6 +547,16 @@ after the port runs battle mode correctly.
   one after another (the loopback harness's hashes), a late spectator, a
   late player refused, a player killed mid-match in lockstep and with
   rollback; web_netplay.mjs `--lobby` with a page hosting.
+- [x] Phase 5's rough edges: player 1 leaving (battle's screens between
+  rounds read every controller; the menus that read controller 1 alone
+  get the lowest-numbered player's still in, 53D70.c under `TARGET_PC`),
+  several players leaving at once and the decider among them (a report
+  counts only when it names the decider, its pads go to the session only
+  through the decision), the lobby's host leaving before the start (the
+  lowest id of its roster takes it over). `test.py netplay`: three
+  rounds after player 1 leaves, the menus driven by player 2, two
+  leavers a frame apart (lockstep and rollback), the decider leaving
+  with its decision half sent, the host leaving the lobby.
 - [ ] Snapshots (and so rollback) on Windows and macOS.
 
 ## Out of scope, for now

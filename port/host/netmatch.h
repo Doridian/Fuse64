@@ -32,6 +32,7 @@ typedef struct {
     /* phase 5 */
     int lobby;                  /* no players= given: the lobby decides them */
     int host, want, ready, start, late_watch, watch, leave_cpu, die;
+    int script, die_decide, die_lobby;                 /* (a check) this peer plays --input's script, whatever its player */
     char name[NM_NAME + 1];
 } NmOpt;
 

@@ -288,9 +288,22 @@ yaml". The three stored tables (220, 221, 267) are a yaml each
 (`tools/assetlib/bm64table.py`), in the shape their readers in main_code
 take them: 220's keyed records of placement lists and percentage rows,
 221's 20-byte records, 267's offset records. All rebuild byte for byte in
-us, eu and jp, edits work; docs/ASSETS.md, "Stored tables as yaml". Next:
-sound (with the audio blocks 71, 72), the meaning of the animation
-tracks' fields, of the cells' untested bits and of the tables' keys.
+us, eu and jp, edits work; docs/ASSETS.md, "Stored tables as yaml". The
+two sound entries (32 `S2`, the music; 33 `T2`, the effects) are a yaml
+each with their waves as WAVs (`tools/assetlib/bm64sound.py`): S2's
+sequence list and its ALBankFile (banks, instruments, sounds, envelopes,
+keymaps, books, loops) in the layout libultra's `ic` writes, T2's
+762-entry sound table (pan and volume or a script, priority, sound,
+rate) and its own ALSounds; the waves decoded from VADPCM, carrying
+their encoded bytes so an unedited WAV packs back exactly and an edited
+one is encoded again with its book. All rebuild byte for byte in us, eu
+and jp, edits work (a sample replaced is heard in the port);
+docs/ASSETS.md, "Sound as yaml, WAVs and sequences". The audio blocks
+71 and 72 turned out to be the text fonts. Next: the sequences as MIDI
+(kept as libaudio's compact sequences), T2's voice scripts as text
+(kept as bytes), the fonts' glyphs as pictures, the meaning of the
+animation tracks' fields, of the cells' untested bits and of the
+tables' keys.
 
 ## Phase 6 — PC port
 

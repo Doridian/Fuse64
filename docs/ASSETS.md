@@ -3,8 +3,9 @@
 What the archives hold, how the game finds it, and what is known about each
 format. This started as phase 5's inventory; the pictures ("Pictures as
 PNGs"), the models ("Models as yaml"), the stage maps ("Stage maps as
-yaml") and the stored tables ("Stored tables as yaml") are converted to
-editable files and rebuilt, the rest is still research. Offsets and addresses are US's
+yaml"), the stored tables ("Stored tables as yaml") and the sound ("Sound
+as yaml, WAVs and sequences") are converted to editable files and
+rebuilt, the rest is still research. Offsets and addresses are US's
 (`NBME`) unless said otherwise; the EU and JP differences are in "US and
 EU" and "US and JP" below.
 
@@ -40,9 +41,9 @@ Counts by class, bank 0x18 (`tools/inventory.py us`):
 | `model` | 639 | 2.14 MB | 5.03 MB | "64" container with F3DEX display lists (543 kind 0, 69 kind 5, 15 kind 8, 11 kind 6, 1 kind 1) |
 | `image` | 129 | 0.50 MB | 1.72 MB | "64" container of pictures: 81 CI4, 31 CI8, 17 RGBA32 |
 | `stage_map` | 96 | 0.09 MB | 1.26 MB | the stages' cell maps: layers of 8x8-cell blocks of u16 attributes ("Stage maps") |
-| `sound_seq` | 1 | 1.04 MB | 1.04 MB | entry 32, `"S2"`: 47 MIDI-like sequences and an ALBankFile |
-| `sound_wave` | 1 | 1.08 MB | 1.08 MB | entry 33, `"T2"`: a table of 762 8-byte records, then waves |
-| `audio_data` | 2 | 86 KB | 86 KB | entries 71, 72: 32-byte blocks (not understood) |
+| `sound_seq` | 1 | 1.04 MB | 1.04 MB | entry 32, `"S2"`: the music, 47 libaudio compact sequences and an ALBankFile with its waves ("Sound") |
+| `sound_wave` | 1 | 1.08 MB | 1.08 MB | entry 33, `"T2"`: the sound effects, a table of 762 entries, 417 ALSounds and their waves, the voice scripts |
+| `audio_data` | 2 | 86 KB | 86 KB | entries 71, 72: not sound but the text fonts, 4-bit glyphs ("Sound", the name is the inventory's first guess) |
 | `table` | 3 | 3.8 KB | 3.8 KB | entries 220, 221, 267, stored, read by main_code with the open-file API ("The stored tables") |
 | `model_nodl` | 2 | | | entries 79, 472: a "64" container without a display list |
 
@@ -395,35 +396,70 @@ returns 0.
 
 ## Sound (entries 32 and 33, 2.1 MB)
 
-**Entry 32, `S2`** (1,036,512 bytes in US, stored): `"S2"`, a u16 count of
-0x2F, and 47 `(offset, size)` u32 pairs, sorted by nothing in particular,
-pointing at the end of the file (0xE0D28 onward, and a few at 0xF4xxx). The
-pairs address **MIDI-like sequences**: each starts with a u32 `0x44`, a
-table of 16 track offsets (u32s, relative to the sequence), `0x1E0` (the
-division, 480 ticks), and then events: `00 ff 51 04 92 ff` is a tempo
-meta-event (`FF 51`, three bytes, with a delta time of 0 in front), `00
-c0 66` a program change, `1e b0 07 78` a volume controller. Then, at 0x17C,
-47 records of 16 bytes (`{volume | 0xFFFF, 0x470, 0x9448, 0x98B8}`: the
-three constants are the starts of the regions below) and then, at **0x470, an
-ALBankFile**: `42 31` (`"B1"`, the revision), a count of 3 banks and
-their offsets (0x9020, 0x9228, 0x9248), libultra's `ALBank`,
-`ALInstrument`, `ALSound` structures with their pointers relative to the
-bank file. Raw samples (ADPCM-looking data) fill 0x98B8 to 0xE0D28.
+Both are stored and read by Hudson's sound manager (`src/80580.c`, over
+libultra's audio library): the sound init `func_8026C77C` (`src/86680.c`)
+opens them and passes their ROM addresses to `func_802690DC` (32) and
+`func_80267730` (33), and the manager DMAs what it needs
+(`func_80269144`). The formats below are its readers'
+(`tools/assetlib/bm64sound.py` has them field by field; "Sound as yaml,
+WAVs and sequences" the editable form). Offsets are from the entry's
+start.
 
-**Entry 33, `T2`** (1,080,664 bytes, stored): `"T2"`, a u16 count of 0x2FA
-(762), then 762 records of 8 bytes: `{u16 flags|index, u16 level, u16 index,
-u16 rate}`; the last u16 is a sample rate in Hz (0x3E80 = 16000, 0x5622 =
-22050, 0x2B11 = 11025, 0x4E20 = 20000, ...). After that (from 0x17D4) there
-is a second header of offsets (0x17F8, 0xA830, 0xC028, 0xF4230, 0x100258)
-and the wave data. How the three (S2's ALBankFile, T2's table, T2's data)
-fit together is not worked out: libultra's ALBankFile points at its waves
-by offset into a `.tbl`, and T2 is the obvious `.tbl`, but T2's own table
-and S2's 0x98B8-0xE0D28 region do not fit that alone.
+**Entry 32, `S2`, the music** (1,036,512 bytes in us and jp, 1,038,936 in
+eu), read by `func_8026A164` (the setup, from `func_8026A754`) and
+`func_802691A0` (a sequence and its bank): a `SeqFile`
+(`"S2"`, a count of 47, and 47 `{offset, len}`), then per sequence a
+`SeqInfo` `{u8 bank, s8 vol, u16 0xFFFF, bankRom, bankLen, table}`: the
+`bankArray` index, the volume, and the ALBankFile and `.tbl` it plays
+with (all 47: bank 0, the file at 0x470, 0x9448 bytes, the `.tbl` at
+0x98B8). Then `0xFF` to 0x470, **libultra's ALBankFile** (`.ctl`, `"B1"`:
+3 banks of 126, 4 and 124 program slots, 58 instruments, 165 sounds and
+envelopes, 158 waves), its **`.tbl`** (0x98B8-0xE0D28: VADPCM, order 2,
+four predictors each), and the **47 sequences**, stored in another order
+(the nine 184-byte ones last). They are libaudio's compact sequences
+(`ALCSeq`, played by the `ALCSPlayer`, `alCSeqNew` in
+`src/libultra/audio/cseq.c`): 16 track offsets and the division (480),
+then per track the MIDI events with running status, note-ons carrying
+their duration (no note-offs), loop start/end metas (`FF 2E`, `FF 2D`)
+and `FE` back-references to earlier bytes of the track (`FE FE` is a
+literal `FE`). The `.ctl` is laid out exactly as libultra's instrument
+compiler (`ic`) writes one: per instrument in source order, its sounds'
+keymaps, envelopes, books, loops and wavetables, then the instrument;
+the banks last; everything 8-aligned. Instrument 0 is in no bank (ic
+wrote it all the same: a one-sound instrument whose wave is the first
+0x10BC bytes of the `.tbl`).
 
-**Entries 71 and 72** (73,992 and 12,392 bytes, stored) are 8 bytes of
-header (`00000000 00000108`, `00000000 00000068`) and then 32-byte blocks
-(2312 and 387) that start with `00 00` and look like frames of coded audio
-or of a table. 72 is mostly zeros. Unknown.
+**Entry 33, `T2`, the sound effects** (1,080,664 bytes in us and eu,
+1,127,160 in jp), read by `func_80269AFC`: `"T2"`, a count of 762, and
+762 8-byte **sound table** entries (`func_8026706C`'s `SndEntry`): a
+byte that is the pan (`>= 0`, the next byte the volume) or the top of a
+script number (`< 0`: `(b0 & 0x7F) << 8 | b1`), `unkE` (to `SndDef`),
+the priority (high nibble) and voice slot (low), the `ALSound` (15 bits;
+the top bit sets `SndDef.unkF`) and the rate in Hz (the pitch is
+`rate / outputRate`). 645 of the 762 run a script. At `4 + 8n + (4 +
+8n) % 8` (the code's own formula) a 0x1C-byte header `{count, rom, len,
+table, tableLen, scriptRom, s16 unk18, s16 scriptLen}`; then the
+**sounds' block** (0x17F8: 417 `ALSound`s, then per sound, the first
+time each is used, its envelope and its wave's loop, book and
+`ALWaveTable`; offsets in it are from the block's start, which
+`func_80269A84` relocates them by), the **wave data** (0xC028, 187 waves,
+jp 189: VADPCM, each 8-aligned, the block padded to `tableLen`) and the
+**voice scripts** (0x100258, 31,486 bytes: a u32 offset of a u16 table of
+the scripts' offsets, then the bytecode `func_80267A18` runs, 3 bytes
+of opcode and wait and then the operands: child sounds, loops, jumps and
+settings of the `VoiceScript`'s fields).
+
+**Entries 71 and 72 are not sound**: they are the text fonts. 9A5F0's
+glyph drawing (`func_80280358`, jp `func_802800B4_jp`) opens entry
+`D_802A1A34` (0x47 = 71 by default, or another set by its callers), reads
+the glyphs' offset at 4 and takes glyph `c` as `(w * h) / 2` bytes there
+(`D_802A1A38` by `D_802A1A3C` pixels at 4 bits, 24x24 by default: 71 is
+0x108 bytes of header and 256 glyphs of 288 bytes), and `func_802807A8`
+reads one of the 32-byte blocks between (`8 + 32 * n`; 16 colours, most
+likely the palette) of the same file. jp's 71 has the same size and
+other glyphs, most likely the Japanese ones the "Text" of "US and JP"
+looks for. They stay
+`NNN.raw` (the inventory's class for them is still `audio_data`).
 
 ## Text and fonts
 
@@ -468,9 +504,11 @@ same as us's (entry 32, the `S2` sequences, is us's, not eu's); 45 differ
 - **Models** 51 (a textured kind 0 card), 62 and 63 (kind 6, much
   smaller in jp: 96 and 175 triangles against us's 196 and 284;
   probably 3D lettering).
-- **Sound**: entry 33 (`T2`, the wave table and waves) is 1,127,160 bytes
-  (us 1,080,664, 46,496 more: Japanese voice samples, presumably) and
-  entry 71 (`audio_data`) has the same size and other contents.
+- **Sound**: entry 33 (`T2`, the sound effects) is 1,127,160 bytes
+  (us 1,080,664, 46,496 more: two waves and three envelopes more, other
+  waves and table entries; Japanese voices, presumably).
+- **Fonts**: entry 71 (the font, "Sound") has the same size and other
+  glyphs.
 
 In the classes: 126 pictures (79 CI4, 30 CI8, 17 RGBA32; 11 of them with a
 model behind them), the same 641 models (639, and 2 without a display
@@ -482,8 +520,9 @@ Every picture and model converts and rebuilds byte for byte as in us
 `0x8029F8C8`, us `0x802A01E8`), in another one-byte encoding: Latin
 letters and digits are us's (ASCII minus 0x27: `VS` is `2F 2C`), and
 bytes 0x60-0xFF, which us's text doesn't use, are the Japanese glyphs
-(0x0F is where us has a space). Where those glyphs are drawn from is not
-found yet: us's font pictures (304, 305) are the same in jp.
+(0x0F is where us has a space). us's font pictures (304, 305) are the
+same in jp; the glyphs are most likely entry 71's (jp's own, "Sound": the
+font 9A5F0's text drawing reads).
 
 ## Evidence and how to check
 
@@ -541,15 +580,19 @@ found yet: us's font pictures (304, 305) are the same in jp.
    `unk4`, `unk8`, `unkC` and `unk10` (220's key and mode) and
    `func_8027AA74`'s kinds are, which slot reads which 221 record, and
    what 221's and 267's fields do past the struct members they land in.
-   The audio blocks 71, 72 are still open.
-6. **Sound.** How S2's ALBankFile, S2's 0x98B8-0xE0D28 region and T2
-   relate; T2's second header; the encoding of the samples (VADPCM, as
-   libultra's would be, or something else); why the sequence blocks are
-   not `ALSeqFile`s. The `func_802690DC` and `func_80267730` code is the way in.
+   Entries 71 and 72 are the fonts ("Sound"); their glyphs as pictures
+   are not done.
+6. **Sound** is answered ("Sound" above, "Sound as yaml, WAVs and
+   sequences" below): S2 is Hudson's `SeqFile` of compact sequences
+   with a per-sequence bank, then the ALBankFile and its `.tbl`; T2 a
+   sound table, a header, its own ALSounds and waves, and the voice
+   scripts; the waves are VADPCM. Left: the sequences as MIDI (they are
+   kept as libaudio's compact sequences), the voice scripts' bytecode
+   as text (kept as bytes), and what the table's `unkE` and `unkF` do.
 7. **Kinds 1, 4** are answered: the header's `kind` is the first record's
    type, 4 is an end marker, 79 is a Fast3D leftover and 472 an empty
    hierarchy ("Models").
-8. **EU's longer sequences** (S2 sub-blocks 1 and 26): what was added.
+8. **EU's longer sequences** (S2's sequences 1 and 26): what was added.
 9. **Unreferenced entries.** Some entries may be used by nothing in the
    code; a complete id table (3) will show it.
 
@@ -862,6 +905,129 @@ numbers to their readers. The port reads the tables from the ROM through
 the game's own open-file API, so a ROM with the rebuilt bank is all it
 needs.
 
+## Sound as yaml, WAVs and sequences (phase 5, done)
+
+`make extract` turns the two sound entries of bank 0x18 (32 `S2`, 33
+`T2`) into a yaml each and a directory of WAVs and sequences, and `make`
+packs them back into the same bytes, stored as before:
+`tools/assetlib/bm64sound.py` is the converter (its docstring has the
+formats, "Sound" above the code that reads them), `tools/assets.py` calls
+it for those two entry numbers, and `tools/test_assets.py` tests it (both
+rebuild byte for byte in us, eu and jp, through the files; a WAV given
+another wave's samples is encoded again; synthetic files of each kind
+round trip, an envelope edit changes those four bytes, an edited WAV is
+encoded again with its loop's state following, a longer sequence moves
+the one after it, and what the code can't read is refused). The
+game-agnostic parts (libultra's ALBankFile, VADPCM) are where
+DozerEncore's `assetlib/audio.py` keeps the `.ctl` and `.tbl` as bytes;
+here they are taken apart.
+
+```
+assets/bank18/032.snd.yaml           S2: the sequences' list, the ALBankFile
+assets/bank18/032.snd/seq_NN.seq     its 47 sequences (libaudio compact sequences, as they are)
+assets/bank18/032.snd/wave_NNN.wav   its 158 waves
+assets/bank18/033.snd.yaml           T2: the sound table, the sounds
+assets/bank18/033.snd/wave_NNN.wav   its 187 waves (jp 189)
+assets/bank18/033.snd/scripts.bin    the voice scripts, as they are
+```
+
+```
+kind: S2  # see tools/assetlib/bm64sound.py
+pad: 0xFFFF  # SeqInfo's halfword after vol
+sequences:  # SeqData and SeqInfo: libaudio compact sequences, the bank's index, the volume
+- {file: 032.snd/seq_00.seq, bank: 0, vol: 127}  # 0
+...
+layout: [1, 2, 3, 4, 5, 6, 7, 8, 10, ...]  # the order they are stored in
+bankfile:  # the ALBankFile (.ctl) and its .tbl
+  banks:  # ALBank; instruments by index, null for an empty slot
+  - sampleRate: 32000
+    flags: 0
+    percussion: 57
+    instruments: [2, 1, 3, 5, 6, 7, null, 54, ...]
+  instruments:  # ALInstrument; sounds by index
+  - {volume: 127, pan: 64, priority: 5, flags: 0, trem: [0, 0, 0, 0], vib: [0, 0, 0, 0], bendRange: 200, sounds: [0]}  # 0
+  sounds:  # ALSound; keymap [velocityMin, velocityMax, keyMin, keyMax, keyBase, detune]
+  - {envelope: 0, wave: 0, keymap: [1, 127, 0, 127, 84, 0], pan: 64, volume: 127, flags: 0}  # 0
+  envelopes:  # ALEnvelope [attackTime, decayTime, releaseTime, attackVolume, decayVolume]
+  - [0, 400000, 1000, 127, 80]  # 0
+  waves:  # ALWaveTable: the samples, the VADPCM book, the loop (in samples)
+  - file: 032.snd/wave_000.wav  # 0
+    book: {order: 2, coefs: [-916, -814, ...]}
+  ...
+    loop: {start: 3990, end: 8508, count: -1}
+```
+
+```
+kind: T2  # see tools/assetlib/bm64sound.py
+table:  # SndEntry: {pan, vol} or {script}; unkE, prio, the ALSound, unkF, the rate (Hz)
+- {script: 0, unkE: 0, prio: 97, sound: 0, unkF: 1, rate: 16000}  # 0
+- {pan: 64, vol: 127, unkE: 0, prio: 97, sound: 2, unkF: 0, rate: 11025}  # 2
+...
+unk18: 0
+scripts: 033.snd/scripts.bin  # the voice scripts, as bytes
+sounds: ...  envelopes: ...  waves: ...  (as in S2's bankfile)
+```
+
+- **The layouts are regenerated.** The `.ctl` is written as ic writes
+  one (instruments in list order, each after its sounds, the sounds in
+  index order and each after its keymap, envelope and, the first time,
+  its wave's book, loop and wavetable; the banks last; 8-aligned), T2's
+  sounds' block as Hudson's tool did (the `ALSound`s, then per sound its
+  envelope and its wave's loop, book and wavetable the first time each
+  is used). The lists are in that order, so an unchanged file packs to
+  the same bytes; a record more or less, a longer book or another wave
+  just moves what follows, and the pointers, the header's offsets and
+  lengths, and every `SeqInfo` are written from it. The waves are in
+  the `.tbl` in list order, each 8-aligned. `parse` checks all of this by
+  packing again, and fails (the entry stays `NNN.raw`) otherwise.
+- **A wave is a WAV**: 16-bit mono, the VADPCM decoded as libultra's
+  decoder does (the book's prediction from the two samples before, the
+  4-bit residual times the frame's scale, clamped). Its rate is a hint
+  for players (S2: the bank's `sampleRate`; T2: the first table entry's
+  rate); the game's pitch is the yaml's. The WAV also carries the
+  VADPCM it came from in a chunk of its own (`bm64`: the data chunk's
+  sha1, then the encoded bytes), so an unedited WAV packs back exactly;
+  an editor that saves the file drops the chunk (or the sha1 no longer
+  matches) and the wave is encoded again with its own book (each frame
+  the predictor and scale nearest to it; zero samples to a frame, a zero
+  byte to an even length, as the originals are). A loop's state (the
+  decoder's state the loop goes back to) is the decoded frame that holds
+  the loop's start, as Hudson's encoder wrote it; the yaml has a `state`
+  only for the three loops whose state is not that (one in S2, two in
+  T2), and an edited wave's loop takes the derived one. A loop past the
+  wave's samples is refused. A new book is not computed (that is SGI's
+  `tabledesign`): a wave very unlike the old one may want another
+  wave's book in the yaml.
+- **Sequences** stay as they are (`seq_NN.seq`: libaudio's compact
+  sequences, "Sound" above, what DozerEncore keeps too); the yaml has
+  their bank and volume and the order they are stored in (one not in
+  `layout` goes last; each is 8-aligned).
+- **T2's table** is a line per entry: `{pan, vol}` or `{script}` (the
+  first byte's sign), then `unkE`, `prio`, `sound` (an index into
+  `sounds`), `unkF` (its top bit) and `rate`. The scripts are bytes.
+- The instrument no bank points at (S2's instrument 0) is kept in its
+  place; wave data before the first wave that nothing points at would be
+  `unused:` (none is left once that instrument is found).
+
+An edit heard in the port: S2's wave 2 (instrument 2, program 0 of bank
+0; a scan of the sequences' bytes finds program 0 in 23 of the 47) replaced in its WAV by a sine of the
+same length, bank 0x18 rebuilt and written over a copy of the us ROM
+(the other entries as they are; the same ROM rebuilt without the edit is
+byte for byte the original). The port, headless and deterministic
+(`--frames 3000 --input tools/inputs/menus.txt --wav`; a native x86-64
+build): the sound is the original's sample for sample until 27.56 s
+(the first sound is at 10.0 s), and from there on differs (the
+difference's RMS 811 against the original's 8155: the instrument is a
+sine now).
+
+### Reuse by the PC port (sound)
+
+The port plays the sound from the ROM as the N64 does (the manager DMAs
+from the entries' ROM addresses), so a ROM with the rebuilt bank is all
+it needs. `parse(bytes)` gives the entry as dicts (`kind` `S2` or `T2`,
+the waves' data as bytes), `pack()` is its inverse, `dump`/`load` the
+files, `decode`/`encode` the VADPCM.
+
 ## The pack
 
 A resource pack is the asset archive as these editable files, zipped, made
@@ -920,8 +1086,17 @@ what an editor makes of it.
 
 ## Not yet
 
-The sound entries (32, 33) and the audio blocks (71, 72) are still
-`NNN.raw`. What they need:
+The fonts (entries 71, 72) are still `NNN.raw`; the sequences and T2's
+voice scripts are files of bytes inside the sound's directories. What
+is left:
+
+- The sequences as MIDI: a `.mid` per sequence that packs back to the
+  same bytes (the WAVs' way: the original in a chunk of the file, an
+  edited one written as an uncompressed compact sequence: note-ons with
+  their durations, the loop metas' offsets recomputed, no `FE`
+  back-references). `alCSeqNew` and `__alCSeqGetTrackEvent`
+  (`src/libultra/audio/cseq.c`) are the format.
+- The voice scripts as text (`func_80267A18`'s opcodes, "Sound").
 
 - The ROM link places the bank by its contents' sizes: `rom.py` already packs
   archives from `assets/bankNN/` and refuses a bank that outgrows its

@@ -87,7 +87,7 @@ is the same):
   on, so it runs as before.
 
 Checkpoints, every VI: the overlay at 0x80043000 (identified against the
-overlays of the ROM being run), the stage timer (`D_802AC640`, 0x802AB870
+overlays of the ROM being run), the stage timer (`D_802AC610.unk30`, 0x802AB870
 in jp, the clock shown in stages; it runs on through a lost life and
 starts over with the next stage, so its value then is the stage's time, as
 the clear screen shows), the resets, and the VIs where the game didn't

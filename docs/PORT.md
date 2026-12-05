@@ -1049,7 +1049,8 @@ reference (`jp/tas-4908M`) is this run. It still is on 2026-11-27
 (439deff1: the pointer-wide conventions of the room sweep, the ROM's
 data out of the executable, 332dcc77's calls), on i386 and x86-64
 (non-ASan): both parts every frame the same, the digest's hashes and
-the save test.py's. Two differences in the port's
+the save test.py's; and on 2026-12-04 (175e77b0 with #31, BizHawk's core
+built on NixOS: tools/bizhawk_core.sh), the same on i386 and x86-64. Two differences in the port's
 game code were in the way, both found by the digest's first differing
 frame, a hardware watchpoint on the port (gdb) and breakpoints on
 BizHawk's core (`tools/tas.py`'s `breaks`) on the function the
@@ -4882,6 +4883,23 @@ port's exact against. What differs, and the port now does as 2.0I:
   camera matrix's 1.0 came out 0.99998. The port's sqrtf is the
   compiler's (port/src/gu.c), IEEE's on every host. After these, every
   run gives i386's hashes and no report.
+  The i386 sanitized build needs i386's sanitizer runtimes
+  (`libclang_rt.asan-i386.a` and the others) in clang's resource
+  directory. On NixOS the host's `clang_multi` has only x86-64's, and a
+  `-resource-dir` of one's own loses to the wrapper's, so a shell with a
+  clang_multi whose resource directory has both (nothing is compiled:
+  the runtimes come from the cache), from the repository's top:
+
+  ```
+  nix-shell -E 'with import <nixpkgs> {}; let rt64 = llvmPackages_21.compiler-rt; rt32 = pkgsi686Linux.llvmPackages_21.compiler-rt; cc = wrapClangMulti (llvmPackages_21.clang.override { extraBuildCommands = "rsrc=$out/resource-root; mkdir -p $rsrc/lib/linux; echo -resource-dir=$rsrc >> $out/nix-support/cc-cflags; ln -s ${lib.getLib llvmPackages_21.clang-unwrapped}/lib/clang/21/include $rsrc; ln -s ${rt64}/share $rsrc; ln -s ${rt64}/lib/linux/* ${rt32}/lib/linux/* $rsrc/lib/linux"; }); in mkShell { packages = [ cc ]; }' \
+      --run 'cmake -S port -B build-port-i386-asan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_C_FLAGS=-m32 -DPORT_SDL=OFF -DPORT_NETPLAY=OFF -DPORT_SANITIZE=address,undefined && cmake --build build-port-i386-asan'
+  port/tools/test.py run build-port-i386-asan --scenario legal --scenario menus --scenario battle
+  ```
+
+  (the executable runs outside the shell; pkgsi686Linux's own clang
+  builds it too, but decls.py's 64-bit pass needs the multilib
+  headers). On 2026-12-04 (175e77b0 with #31), us: legal, menus and battle give
+  the references, with no report, in six minutes.
 - **5E3F0.c's entry -1**: `D_802AC894` is -1 when no entry is current,
   and func_80243DEC (func_80243D90: clear bit 0x8000 of unk68, in us's
   menus, battle and story) and the scripts' func_80243D2C (read unk14,

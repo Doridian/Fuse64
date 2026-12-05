@@ -10,9 +10,15 @@
 # (MSVC doesn't use it).  The source is BizHawk's tagged release tarball,
 # sha256-pinned; nothing of it is committed.
 #
-# Needs: curl, a C compiler, make, SDL 1.2 headers (sdl12-compat), zlib,
-# libpng, minizip.  Output: build/tas/bizhawk/dist/{libmupen64plus.so.2,
-# mupen64plus-rsp-hle.so}.
+# Needs: curl, a C compiler, make, pkg-config, SDL 1.2 headers
+# (sdl12-compat), OpenGL and GLU headers, zlib, libpng, minizip, and
+# binutils' libbfd and libopcodes (the debugger).  On NixOS:
+#   nix-shell -E 'with import <nixpkgs> {}; mkShell { nativeBuildInputs =
+#     [ pkg-config ]; buildInputs = [ SDL_compat zlib libpng minizip libGL
+#     libGLU libbfd libopcodes ]; }' --run tools/bizhawk_core.sh
+# (mkShell, not `nix-shell -p`: -p's pkg-config isn't the wrapper that
+# finds the others' .pc files).  Output: build/tas/bizhawk/dist/
+# {libmupen64plus.so.2, mupen64plus-rsp-hle.so, mupen64plus.ini}.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B=$ROOT/build/tas/bizhawk
@@ -110,4 +116,5 @@ CFLAGS="-fcommon -Wno-error -std=gnu99" make all APIDIR="$C/src/api" -j8 > "$B/r
 mkdir -p "$B/dist"
 cp "$C/projects/unix/libmupen64plus.so.2.0.0" "$B/dist/libmupen64plus.so.2"
 cp mupen64plus-rsp-hle.so "$B/dist/"
+cp "$C/data/mupen64plus.ini" "$B/dist/"   # its ROM catalog (tas.py gives it to the core)
 echo "$B/dist"

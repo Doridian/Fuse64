@@ -376,6 +376,12 @@ class BizHawkSession(emu_ram.Session):
         self._started_cb = started
         self._tmp = tempfile.TemporaryDirectory()
         cfg = self._tmp.name.encode()
+        # the core's ROM catalog: without one in its data directory (the
+        # run's own) it looks only in /usr/share/mupen64plus and the like,
+        # and fails (hangs) where those don't exist, as on NixOS
+        ini = libdir / "mupen64plus.ini"
+        if ini.exists():
+            (Path(self._tmp.name) / ini.name).write_bytes(ini.read_bytes())
         if core.CoreStartup(0x020001, cfg, cfg, b"Core", debug, None, state):
             sys.exit("CoreStartup failed")
         sec = ctypes.c_void_p()

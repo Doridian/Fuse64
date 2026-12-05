@@ -711,6 +711,9 @@ elseif(NOT EMSCRIPTEN AND PORT_NETPLAY STREQUAL "FETCH")
         GIT_SUBMODULES deps/libjuice deps/usrsctp deps/plog
         EXCLUDE_FROM_ALL)
     FetchContent_MakeAvailable(libdatachannel)
+    # (v0.24.1's configuration.cpp uses std::transform without <algorithm>,
+    # which MSYS2's newer libc++ no longer brings in through <regex>)
+    target_compile_options(datachannel-static PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-includealgorithm>)
     target_link_libraries(fuse64 PRIVATE datachannel-static)
     target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
     # (its C++ runtime linked in on Linux: a package then needs no newer

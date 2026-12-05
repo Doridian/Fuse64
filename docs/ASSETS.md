@@ -486,7 +486,7 @@ jp 189: VADPCM, each 8-aligned, the block padded to `tableLen`) and the
 **voice scripts** (0x100258, 31,486 bytes: a u32 offset of a u16 table of
 the scripts' offsets, then the bytecode `func_80267A18` runs, 3 bytes
 of opcode and wait and then the operands: child sounds, loops, jumps and
-settings of the `VoiceScript`'s fields).
+settings of the `VoiceScript`'s fields; "The voice scripts as text").
 
 **Entries 71 and 72 are not sound**: they are the text fonts ("The text
 fonts", below).
@@ -1014,25 +1014,28 @@ rebuild byte for byte in us, eu and jp, through the files; a WAV given
 another wave's samples is encoded again; synthetic files of each kind
 round trip, an envelope edit changes those four bytes, an edited WAV is
 encoded again with its loop's state following, a longer sequence moves
-the one after it, and what the code can't read is refused). The
+the one after it, a sequence's MIDI file without its chunk gives the
+same events and transposed the keys move, an instruction more in the
+scripts' text moves the scripts after it, and what the code can't read
+is refused). The
 game-agnostic parts (libultra's ALBankFile, VADPCM) are where
 DozerEncore's `assetlib/audio.py` keeps the `.ctl` and `.tbl` as bytes;
 here they are taken apart.
 
 ```
 assets/bank18/032.snd.yaml           S2: the sequences' list, the ALBankFile
-assets/bank18/032.snd/seq_NN.seq     its 47 sequences (libaudio compact sequences, as they are)
+assets/bank18/032.snd/seq_NN.mid     its 47 sequences, as standard MIDI files
 assets/bank18/032.snd/wave_NNN.wav   its 158 waves
 assets/bank18/033.snd.yaml           T2: the sound table, the sounds
 assets/bank18/033.snd/wave_NNN.wav   its 187 waves (jp 189)
-assets/bank18/033.snd/scripts.bin    the voice scripts, as they are
+assets/bank18/033.snd/scripts.txt    the voice scripts, as text
 ```
 
 ```
 kind: S2  # see tools/assetlib/bm64sound.py
 pad: 0xFFFF  # SeqInfo's halfword after vol
-sequences:  # SeqData and SeqInfo: libaudio compact sequences, the bank's index, the volume
-- {file: 032.snd/seq_00.seq, bank: 0, vol: 127}  # 0
+sequences:  # SeqData and SeqInfo: the sequence (a MIDI file), the bank's index, the volume
+- {file: 032.snd/seq_00.mid, bank: 0, vol: 127}  # 0
 ...
 layout: [1, 2, 3, 4, 5, 6, 7, 8, 10, ...]  # the order they are stored in
 bankfile:  # the ALBankFile (.ctl) and its .tbl
@@ -1061,7 +1064,7 @@ table:  # SndEntry: {pan, vol} or {script}; unkE, prio, the ALSound, unkF, the r
 - {pan: 64, vol: 127, unkE: 0, prio: 97, sound: 2, unkF: 0, rate: 11025}  # 2
 ...
 unk18: 0
-scripts: 033.snd/scripts.bin  # the voice scripts, as bytes
+scripts: 033.snd/scripts.txt  # the voice scripts (text)
 sounds: ...  envelopes: ...  waves: ...  (as in S2's bankfile)
 ```
 
@@ -1095,13 +1098,13 @@ sounds: ...  envelopes: ...  waves: ...  (as in S2's bankfile)
   wave's samples is refused. A new book is not computed (that is SGI's
   `tabledesign`): a wave very unlike the old one may want another
   wave's book in the yaml.
-- **Sequences** stay as they are (`seq_NN.seq`: libaudio's compact
-  sequences, "Sound" above, what DozerEncore keeps too); the yaml has
-  their bank and volume and the order they are stored in (one not in
+- **A sequence is a MIDI file** ("Sequences as MIDI" below); the yaml
+  has its bank and volume and the order they are stored in (one not in
   `layout` goes last; each is 8-aligned).
 - **T2's table** is a line per entry: `{pan, vol}` or `{script}` (the
   first byte's sign), then `unkE`, `prio`, `sound` (an index into
-  `sounds`), `unkF` (its top bit) and `rate`. The scripts are bytes.
+  `sounds`), `unkF` (its top bit) and `rate`. The scripts are text ("The
+  voice scripts as text" below).
 - The instrument no bank points at (S2's instrument 0) is kept in its
   place; wave data before the first wave that nothing points at would be
   `unused:` (none is left once that instrument is found).
@@ -1116,6 +1119,126 @@ build): the sound is the original's sample for sample until 27.56 s
 (the first sound is at 10.0 s), and from there on differs (the
 difference's RMS 811 against the original's 8155: the instrument is a
 sine now).
+
+### Sequences as MIDI
+
+Each of S2's 47 sequences is a standard MIDI file (`seq_NN.mid`, format
+1, 480 ticks a quarter note as the sequence has it), written from the
+compact sequence as libaudio reads it (`alCSeqNew`,
+`__alCSeqGetTrackEvent` in `src/libultra/audio/cseq.c`: the `FE`
+back-references followed, running status, a note-on's duration):
+
+- an MTrk per track the sequence has (its 16 tracks are the 16 MIDI
+  channels: track N holds channel N's events, track 0 the tempo too);
+- a compact note-on (with its duration) is a note-on and a note-off
+  (`8n key 40`) that many ticks later; at a tick, the note-offs of
+  earlier notes come first;
+- the controllers, program changes and pitch bends as they are; the
+  tempo `FF 51 03`;
+- the loop metas as SGI's MIDI files have them: a loop start `FF 2E 01
+  number` (compact `FF 2E number FF`), a loop end `FF 2D 02 count number`
+  (compact `FF 2D count count` and the distance back to the loop start,
+  computed again); a loop goes back to the most recent loop start of
+  its number (all of Hudson's are number 0, count 255 (for ever) or 3);
+- each MTrk's end at the compact track's end (or its last note-off, when
+  a note outlasts it).
+
+The file also carries the compact sequence in a chunk of its own
+(`bm64`: the sha1 of the file before the chunk, then the bytes; MIDI
+readers skip chunks they don't know), so an unedited `.mid` packs back
+to the same bytes. A file saved by an editor (no chunk, or the file
+before it changed) is written from its events as an uncompressed compact
+sequence (`midi_to_cseq`, `cseq_write`): an MTrk's channel events go to
+their channel's track, its tempo and loop metas and its end to the
+track of its first channel event (track 0 if it has none), each track's
+events in time (then by MTrk, then in the MTrk's order); a note-off (or
+a note-on of velocity 0) ends the earliest note of its key and channel
+still on, and a note never ended lasts to its MTrk's end; the delta
+times and durations as variable-length numbers, running status (none
+after a meta event, as libaudio wants), a `FE` doubled, no
+back-references, zeros to 8. System exclusive and the other meta events
+(names, time and key signatures) have no place in a compact sequence and
+are dropped; a format 2 file, SMPTE time and a loop end without a loop
+start before it are refused. Each sequence's MIDI events alone give its
+events back (`test_assets.py`), except what a MIDI file can't say: 39 of
+the 47 exactly; in the other 8, where two notes of a key overlap and
+the earlier one outlasts the later, the first note-off ends the first
+note (first in, first out: 18 notes' durations in 4 tracks), a track
+that ends before its last note ends (3 tracks) ends with it, and
+sequence 6's second loop end (whose distance Hudson's tool wrote over:
+it is never reached, the loop before it is for ever) goes back to the
+loop start. Written without back-references a sequence is about twice
+as long (all 47 in us: 115,640 bytes become 256,472), and all of them
+at once still fit the asset bank (290 KB of room in us). The game
+allocates its sequence buffer at the longest sequence's length (from
+the sound heap, `func_8026A164`).
+
+An edited sequence heard in the port (a native x86-64 build, headless and
+deterministic, `--frames 3000 --input tools/inputs/menus.txt --wav`, a
+fresh save directory each run, the pack's directory given to the port so
+pack.c builds the bank): from us's pack as made, the sound is the ROM's
+sample for sample (50 s); with all 47 MIDI files' `bm64` chunks dropped
+(every sequence written again from its MIDI events, without
+back-references) still the ROM's sample for sample; with sequence 1 (the
+menus' music, found by transposing halves) transposed two semitones up
+in its MIDI file, the ROM's until 14.44 s (the first sound is at
+10.0 s) and different from there on (the difference's RMS 9414 against
+the original's 6631).
+
+### The voice scripts as text
+
+T2's scripts (`scripts.txt`) are a line per instruction of
+`func_80267A18` (`src/80580.c`), which runs one a frame per voice whose
+T2 entry has a script (`func_80268430` starts it): an instruction is the
+opcode, a 16-bit wait (frames until the next one runs) and the operands.
+In the text, `script N:` is where T2's script table points script N (the
+scripts in the file's order; several may point at the same place),
+`NAME:` a label (`L0`, `L1`, ... as written), and an instruction is the
+op, its operands separated by commas and `wait N` when N is not 0:
+
+```
+head: 00000000
+script 1:
+    vol 127
+    pan 64
+    fxmix 24
+    wait 6
+L0:
+    vol_add -5 wait 1
+    loop 25, L0
+    stop
+```
+
+| op | opcode | operands | what `func_80267A18` does |
+| --- | --- | --- | --- |
+| `end` | 0x80 | | the voice and its children stop |
+| `stop` | 0x81 | | the script stops, the sound plays on |
+| `wait N` | 0x82 | | nothing; N is the instruction's wait |
+| `child` | 0x83 | entry (u16) | another T2 entry on a voice of its own, a child (three at most) |
+| `loop` | 0x84 | count (u8), label | back to the label `count` more times (`VoiceScript.loop`), then on |
+| `jump` | 0x85 | label | |
+| `vibrato_set` | 0x88 | mode, rate, depth (u8) | `unk1D` (1: the vibrato runs), `unk1F` (its period is 0x105 minus it), `unk1E` (its depth, a power of 1.031) |
+| `vol` / `vol_add` | 0x90 / 0x91 | u8 / s8 | `unk10`, the volume (0-127) |
+| `pan` / `pan_add` | 0x98 / 0x99 | u8 / s8 | `unk12`, the pan (0-127) |
+| `pan_ramp` | 0x9A | direction (u8), frames (u16) | the pan to 127 (bit 0 set) or to 0 over the frames |
+| `pitch` / `pitch_add` | 0xA0 / 0xA1 | s16 | `unkE`, the pitch in cents (at most 1200) |
+| `vibrato` | 0xA2 | u8 | the vibrato on (not 0) or off |
+| `pitch_slide` | 0xA3 | on (u8), cents, frames (s16) | `unk26` (1: on): the pitch moves by the cents over the frames |
+| `fxmix` | 0xA8 | u8 | the voice's FX mix (`alSndpSetFXMix`) |
+
+The file's layout is regenerated: a u32 offset of the table (after the
+`head:` bytes: four zeros), the table of u16 offsets (as many as the
+highest `script N` plus one; every one must be there), then the
+instructions in the text's order; a loop's and a jump's operand is the
+label's distance from the instruction. An instruction more or less
+moves the scripts after it and their table entries. The scripts are at
+most 32,767 bytes (T2's header counts them in an s16: us's are 31,486,
+which leaves 1,281; more is refused). Scripts that don't decode this way
+would stay `scripts.bin` (none do). An edit heard in the port (as for
+the sequences above): `pitch_add 700` at the start of scripts 0-99 (500
+bytes more, the scripts after them moved) makes the menus' sound differ
+from the first sound on (10.0 s; the difference's RMS 1166 against the
+original's 6320).
 
 ### Reuse by the PC port (sound)
 
@@ -1140,7 +1263,7 @@ shipped.
 pack.yaml           format 1, the version, the ROM's sha1 and size, what goes where (below)
 bank18/             make extract's assets/bank18/: archive.yaml, NNN.img.yaml + PNGs,
                     NNN.mdl.yaml + NNN.tex_XXXX.png, NNN.map.yaml, NNN.tbl.yaml,
-                    NNN.snd.yaml + NNN.snd/ (WAVs, sequences), NNN.fnt.yaml + NNN.png +
+                    NNN.snd.yaml + NNN.snd/ (WAVs, MIDI files, scripts), NNN.fnt.yaml + NNN.png +
                     NNN.pal.png (the fonts), NNN.bin (inflated), NNN.raw (stored)
 rom/head.bin        the ROM below 0x120000 (the code, the two tables), as the ROM has it
 rom/bankNN.bin      the overlay archives (0x09-0x17), as the ROM has them
@@ -1164,8 +1287,10 @@ bm64sound.py's `from_yaml`/`load` and `pack` do (the grids through the
 legend; the 220 directory's offsets regenerated; the .ctl in ic's layout,
 T2's sounds' block in Hudson's, an unedited WAV's VADPCM from its `bm64`
 chunk and an edited one encoded again with the wave's book, bit for bit
-as bm64sound.py's `encode`, its loop's state derived from the new data),
-each text font from its yaml, sheet and palettes as bm64font.py's `load`
+as bm64sound.py's `encode`, its loop's state derived from the new data;
+a sequence's compact bytes from its MIDI file's `bm64` chunk, an edited
+MIDI file's events written as `cseq_write` writes them; the voice
+scripts assembled from their text as `scripts_pack` does), each text font from its yaml, sheet and palettes as bm64font.py's `load`
 and `pack` do (the sheet's indices, the rows bottom up again, the glyphs'
 offset regenerated),
 compresses every LZSS entry with Hudson's encoder
@@ -1187,7 +1312,7 @@ every kind below, the archive must be `build_bank`'s of the same files.
 | a higher-resolution texture | `NAME.hd.png` beside a picture's or texture's PNG: any PNG k = 2, 3, 4 ... times as wide and high | gl-fast scaled draws it in place of the texture; the game and every other renderer never see it (docs/PORT.md) |
 | a stage map | `NNN.map.yaml`: a grid's characters, the legend's lines, a layer's size ("Stage maps as yaml") | rebuilt and compressed again |
 | a stored table | `NNN.tbl.yaml`: the records' fields, records added or removed ("Stored tables as yaml") | rebuilt, stored as it is |
-| the sound | `NNN.snd.yaml`: instruments, sounds, envelopes, the sound table, loops, books; `NNN.snd/wave_KKK.wav`: any 16-bit mono WAV (its length may change; the rate is only a hint); the sequences and scripts as bytes ("Sound as yaml, WAVs and sequences") | rebuilt, stored; an edited WAV is encoded to VADPCM with its wave's book (raw16 waves as they are) |
+| the sound | `NNN.snd.yaml`: instruments, sounds, envelopes, the sound table, loops, books; `NNN.snd/wave_KKK.wav`: any 16-bit mono WAV (its length may change; the rate is only a hint); `NNN.snd/seq_KK.mid`: a standard MIDI file; `NNN.snd/scripts.txt`: the voice scripts ("Sound as yaml, WAVs and sequences") | rebuilt, stored; an edited WAV is encoded to VADPCM with its wave's book (raw16 waves as they are), an edited MIDI file written as a compact sequence, the scripts assembled |
 | a text font | `NNN.png`: the glyph sheet, an indexed PNG of indices 0-15, 16 glyphs a row (more rows: more glyphs, up to 256); `NNN.pal.png`: a palette a row (a row more moves the glyphs), with `palettes` in `NNN.fnt.yaml` ("Fonts as PNG sheets") | rebuilt, stored |
 | `NNN.bin`, `NNN.raw` | the bytes | compressed again (`.bin`) or as they are |
 | `rom/` | not editable | |
@@ -1244,17 +1369,6 @@ resource pack's `NNN.fnt.yaml` is built at startup by `port/host/pack.c`'s
 w, h)` and `pack()` are pure functions on bytes and plain data.
 
 ## Not yet
-
-The sequences and T2's voice scripts are files of bytes inside the
-sound's directories. What is left:
-
-- The sequences as MIDI: a `.mid` per sequence that packs back to the
-  same bytes (the WAVs' way: the original in a chunk of the file, an
-  edited one written as an uncompressed compact sequence: note-ons with
-  their durations, the loop metas' offsets recomputed, no `FE`
-  back-references). `alCSeqNew` and `__alCSeqGetTrackEvent`
-  (`src/libultra/audio/cseq.c`) are the format.
-- The voice scripts as text (`func_80267A18`'s opcodes, "Sound").
 
 - The ROM link places the bank by its contents' sizes: `rom.py` already packs
   archives from `assets/bankNN/` and refuses a bank that outgrows its

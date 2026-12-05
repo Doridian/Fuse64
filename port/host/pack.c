@@ -1989,6 +1989,708 @@ static void pack_sounds(const char *dir, const ynode *y, buf *blk, buf *tbl) {
     free_waves(ws, nw);
 }
 
+/* ---- sequences: MIDI files to libaudio's compact sequences (bm64sound.py's
+   midi_to_cseq and cseq_write) -------------------------------------------- */
+
+#define CSEQ_TRACKS 16
+
+enum { EV_MIDI, EV_NOTE, EV_TEMPO, EV_LOOPSTART, EV_LOOPEND };
+
+typedef struct {
+    uint32_t tick, mtrk, order;     /* the sort key: in time, by MTrk, in its order */
+    int kind;
+    uint8_t b[3];                   /* MIDI: the status and data; NOTE: status, key, velocity;
+                                       LOOPSTART: number, byte; LOOPEND: count, current, number */
+    int nb;                         /* MIDI: how many of b */
+    uint32_t v;                     /* NOTE: the duration; TEMPO: the tempo */
+    int open;                       /* NOTE: not turned off yet */
+} sev;
+
+typedef struct {
+    sev *e;
+    size_t n, cap;
+    int present;
+    uint32_t end;
+} strack;
+
+static sev *sev_add(strack *t) {
+    if (t->n == t->cap) {
+        t->cap = t->cap * 2 + 64;
+        t->e = realloc(t->e, t->cap * sizeof *t->e);
+        if (!t->e)
+            die("out of memory");
+    }
+    sev *e = &t->e[t->n++];
+    memset(e, 0, sizeof *e);
+    return e;
+}
+
+static int sev_cmp(const void *a, const void *b) {
+    const sev *x = a, *y = b;
+    if (x->tick != y->tick)
+        return x->tick < y->tick ? -1 : 1;
+    if (x->mtrk != y->mtrk)
+        return x->mtrk < y->mtrk ? -1 : 1;
+    return x->order < y->order ? -1 : x->order > y->order;
+}
+
+static void put_var(buf *b, uint32_t v, int esc) {
+    uint8_t t[5];
+    int n = 0;
+    t[n++] = v & 0x7F;
+    for (v >>= 7; v; v >>= 7)
+        t[n++] = 0x80 | (v & 0x7F);
+    while (n--) {
+        bput(b, &t[n], 1);
+        if (esc && t[n] == 0xFE)
+            bput(b, &t[n], 1);
+    }
+}
+
+/* bytes the track reads through __getTrackByte: a 0xFE doubled */
+static void put_esc(buf *b, const uint8_t *p, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        bput(b, &p[i], 1);
+        if (p[i] == 0xFE)
+            bput(b, &p[i], 1);
+    }
+}
+
+/* cseq_write: per track the delta times, the events with running status
+   (none after a meta event), note-ons with their durations, a loop end's
+   distance back to the most recent loop start of its number; zeros to 8 */
+static void cseq_write(const strack *tr, uint32_t div, const char *name, buf *out) {
+    size_t base = out->n;
+    bzeros(out, 0x44);
+    be32(out->p + base + 0x40, div);
+    for (int i = 0; i < CSEQ_TRACKS; i++) {
+        const strack *t = &tr[i];
+        if (!t->present)
+            continue;
+        be32(out->p + base + 4 * i, (uint32_t)(out->n - base));
+        uint32_t at = 0;
+        int last = 0;
+        size_t *starts = malloc((t->n + 1) * sizeof *starts);
+        uint8_t *snum = malloc(t->n + 1);
+        size_t ns = 0;
+        for (size_t k = 0; k < t->n; k++) {
+            const sev *e = &t->e[k];
+            put_var(out, e->tick - at, 1);
+            at = e->tick;
+            switch (e->kind) {
+            case EV_MIDI:
+            case EV_NOTE: {
+                int n = e->kind == EV_NOTE ? 3 : e->nb;
+                if (e->b[0] == last)
+                    put_esc(out, e->b + 1, (size_t)n - 1);
+                else
+                    put_esc(out, e->b, (size_t)n);
+                last = e->b[0];
+                if (e->kind == EV_NOTE)
+                    put_var(out, e->v, 1);
+                break;
+            }
+            case EV_TEMPO: {
+                uint8_t m[3] = { (uint8_t)(e->v >> 16), (uint8_t)(e->v >> 8), (uint8_t)e->v };
+                bput(out, "\xff\x51", 2);
+                put_esc(out, m, 3);
+                last = 0;
+                break;
+            }
+            case EV_LOOPSTART:
+                bput(out, "\xff\x2e", 2);
+                put_esc(out, e->b, 2);
+                snum[ns] = e->b[0];
+                starts[ns++] = out->n - base;
+                last = 0;
+                break;
+            case EV_LOOPEND: {
+                size_t j = ns;
+                while (j > 0 && snum[j - 1] != e->b[2])
+                    j--;
+                if (!j)
+                    die("%s: track %d: a loop end at tick %u without a loop start %d before it",
+                        name, i, e->tick, e->b[2]);
+                bput(out, "\xff\x2d", 2);
+                bput(out, e->b, 2);
+                bbe32(out, (uint32_t)(out->n - base + 4 - starts[j - 1]));
+                last = 0;
+                break;
+            }
+            }
+        }
+        put_var(out, t->end - at, 1);
+        bput(out, "\xff\x2f", 2);
+        free(starts);
+        free(snum);
+    }
+    bzeros(out, align8(out->n - base) - (out->n - base));
+}
+
+static uint32_t smf_var(const uint8_t *d, size_t *p, size_t end, const char *name) {
+    uint32_t v = 0;
+    for (int i = 0; i < 4; i++) {
+        if (*p >= end)
+            die("%s: a track ends inside an event", name);
+        uint8_t c = d[(*p)++];
+        v = v << 7 | (c & 0x7F);
+        if (!(c & 0x80))
+            return v;
+    }
+    die("%s: a variable-length number of more than four bytes", name);
+}
+
+/* midi_to_cseq: the bm64 chunk's bytes while the file before it is what
+   they were written with, else the MIDI's events as a compact sequence (the
+   tracks the channels; an MTrk's tempo and loop events and its end with its
+   first channel's track, 0 without one; note-offs paired first in, first
+   out; system exclusive and other meta events dropped) */
+static void midi_to_cseq(const uint8_t *d, size_t len, const char *name, buf *out) {
+    if (len < 4 || memcmp(d, "MThd", 4))
+        die("%s: not a standard MIDI file", name);
+    size_t p = 0;
+    size_t (*trk)[2] = NULL;
+    int ntrk = 0, have_hdr = 0;
+    uint32_t fmt = 0, div = 0;
+    while (p + 8 <= len) {
+        uint32_t n = rbe32(d + p + 4);
+        if (p + 8 + n > len)
+            die("%s: chunk %.4s runs past the end", name, (const char *)d + p);
+        const uint8_t *body = d + p + 8;
+        if (!memcmp(d + p, "MThd", 4)) {
+            if (n < 6)
+                die("%s: a short MThd", name);
+            fmt = (uint32_t)body[0] << 8 | body[1];
+            div = (uint32_t)body[4] << 8 | body[5];
+            have_hdr = 1;
+        } else if (!memcmp(d + p, "MTrk", 4)) {
+            trk = realloc(trk, (size_t)(ntrk + 1) * sizeof *trk);
+            trk[ntrk][0] = p + 8;
+            trk[ntrk][1] = p + 8 + n;
+            ntrk++;
+        } else if (!memcmp(d + p, "bm64", 4) && n >= 20) {
+            uint8_t h[20];
+            sha1_raw(d, p, h);
+            if (!memcmp(h, body, 20)) {
+                bput(out, body + 20, n - 20);
+                free(trk);
+                return;
+            }
+        }
+        p += 8 + n;
+    }
+    if (!have_hdr)
+        die("%s: no MThd", name);
+    if (fmt > 1)
+        die("%s: format %u (0 or 1)", name, fmt);
+    if ((div & 0x8000) || !div)
+        die("%s: SMPTE time (ticks per quarter note only)", name);
+    strack tr[CSEQ_TRACKS];
+    memset(tr, 0, sizeof tr);
+    for (int m = 0; m < ntrk; m++) {
+        size_t q = trk[m][0], end = trk[m][1];
+        uint32_t t = 0, tend = 0, order = 0;
+        int run = 0, first_ch = -1, has_ch = 0, has_meta = 0;
+        strack own[CSEQ_TRACKS + 1];    /* this MTrk's events: per channel, and its metas */
+        memset(own, 0, sizeof own);
+        while (q < end) {
+            t += smf_var(d, &q, end, name);
+            if (q >= end)
+                die("%s: a track ends inside an event", name);
+            uint8_t st = d[q];
+            if (st == 0xFF) {
+                if (q + 2 > end)
+                    die("%s: a track ends inside an event", name);
+                uint8_t ty = d[q + 1];
+                size_t r = q + 2;
+                uint32_t ln = smf_var(d, &r, end, name);
+                if (r + ln > end)
+                    die("%s: a meta event runs past its track", name);
+                const uint8_t *md = d + r;
+                q = r + ln;
+                run = 0;
+                if (ty == 0x2F) {
+                    tend = t;
+                    break;
+                }
+                sev *e = NULL;
+                if (ty == 0x51 && ln == 3) {
+                    e = sev_add(&own[CSEQ_TRACKS]);
+                    e->kind = EV_TEMPO;
+                    e->v = (uint32_t)md[0] << 16 | (uint32_t)md[1] << 8 | md[2];
+                } else if (ty == 0x2E && (ln == 1 || ln == 2)) {
+                    e = sev_add(&own[CSEQ_TRACKS]);
+                    e->kind = EV_LOOPSTART;
+                    e->b[0] = md[0];
+                    e->b[1] = ln == 2 ? md[1] : 0xFF;
+                } else if (ty == 0x2D && (ln == 2 || ln == 3)) {
+                    e = sev_add(&own[CSEQ_TRACKS]);
+                    e->kind = EV_LOOPEND;
+                    e->b[0] = md[0];
+                    e->b[1] = ln == 3 ? md[2] : md[0];
+                    e->b[2] = md[1];
+                } else if (ty == 0x51 || ty == 0x2E || ty == 0x2D)
+                    die("%s: meta event 0x%02X of %u bytes", name, ty, ln);
+                if (e) {
+                    e->tick = t;
+                    e->mtrk = (uint32_t)m;
+                    e->order = order++;
+                    has_meta = 1;
+                }
+                continue;
+            }
+            if (st == 0xF0 || st == 0xF7) {
+                size_t r = q + 1;
+                uint32_t ln = smf_var(d, &r, end, name);
+                q = r + ln;
+                run = 0;
+                continue;
+            }
+            if (st & 0x80) {
+                q++;
+                run = st;
+            } else if (!run)
+                die("%s: running status with no status", name);
+            else
+                st = (uint8_t)run;
+            if (st >= 0xF0)
+                die("%s: status 0x%02X", name, st);
+            int hi = st & 0xF0, ch = st & 15, nb = hi == 0xC0 || hi == 0xD0 ? 1 : 2;
+            if (q + (size_t)nb > end)
+                die("%s: a track ends inside an event", name);
+            const uint8_t *b = d + q;
+            q += (size_t)nb;
+            if (first_ch < 0)
+                first_ch = ch;
+            if (hi == 0x80 || (hi == 0x90 && b[1] == 0)) {
+                /* the first note of the key still on */
+                strack *o = &own[ch];
+                for (size_t k = 0; k < o->n; k++)
+                    if (o->e[k].kind == EV_NOTE && o->e[k].open && o->e[k].b[1] == b[0]) {
+                        o->e[k].open = 0;
+                        o->e[k].v = t - o->e[k].tick;
+                        break;
+                    }
+                continue;
+            }
+            sev *e = sev_add(&own[ch]);
+            e->tick = t;
+            e->mtrk = (uint32_t)m;
+            e->order = order++;
+            e->b[0] = st;
+            e->b[1] = b[0];
+            if (nb == 2)
+                e->b[2] = b[1];
+            e->nb = nb + 1;
+            if (hi == 0x90) {
+                e->kind = EV_NOTE;
+                e->open = 1;
+            } else
+                e->kind = EV_MIDI;
+            has_ch = 1;
+        }
+        if (t > tend)
+            tend = t;
+        int home = first_ch < 0 ? 0 : first_ch;
+        for (int ch = 0; ch <= CSEQ_TRACKS; ch++) {
+            strack *o = &own[ch];
+            int to = ch == CSEQ_TRACKS ? home : ch;
+            for (size_t k = 0; k < o->n; k++) {
+                sev e = o->e[k];
+                if (e.kind == EV_NOTE && e.open)
+                    e.v = tend - e.tick;
+                e.open = 0;
+                *sev_add(&tr[to]) = e;
+            }
+            if (o->n && ch < CSEQ_TRACKS) {
+                if (!tr[to].present || tend > tr[to].end)
+                    tr[to].end = tend;
+                tr[to].present = 1;
+            }
+            free(o->e);
+        }
+        if (has_meta || !has_ch) {
+            if (!tr[home].present || tend > tr[home].end)
+                tr[home].end = tend;
+            tr[home].present = 1;
+        }
+    }
+    free(trk);
+    for (int i = 0; i < CSEQ_TRACKS; i++)
+        if (tr[i].n)
+            qsort(tr[i].e, tr[i].n, sizeof *tr[i].e, sev_cmp);
+    cseq_write(tr, div, name, out);
+    for (int i = 0; i < CSEQ_TRACKS; i++)
+        free(tr[i].e);
+}
+
+static int ends_with(const char *s, const char *suf) {
+    size_t a = strlen(s), b = strlen(suf);
+    if (a < b)
+        return 0;
+    for (size_t i = 0; i < b; i++) {
+        char c = s[a - b + i];
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c - 'A' + 'a');
+        if (c != suf[i])
+            return 0;
+    }
+    return 1;
+}
+
+/* a sequence's file: a .mid as midi_to_cseq, anything else as bytes */
+static uint8_t *read_seq(const char *dir, const ynode *file, size_t *len) {
+    const char *f = str_of(file, "file");
+    uint8_t *d = read_rel(dir, file, "file", len);
+    if (!ends_with(f, ".mid") && !ends_with(f, ".midi"))
+        return d;
+    buf b = {0};
+    midi_to_cseq(d, *len, f, &b);
+    free(d);
+    *len = b.n;
+    return b.p ? b.p : calloc(1, 1);
+}
+
+/* ---- T2's voice scripts from their text (bm64sound.py's scripts_pack) ---- */
+
+static const struct {
+    const char *name;
+    uint8_t op;
+    const char *args;   /* b u8, c s8, h u16, s s16, L a label */
+} script_ops[] = {
+    { "end", 0x80, "" },       { "stop", 0x81, "" },     { "wait", 0x82, "" },
+    { "child", 0x83, "h" },    { "loop", 0x84, "bL" },   { "jump", 0x85, "L" },
+    { "vibrato_set", 0x88, "bbb" },
+    { "vol", 0x90, "b" },      { "vol_add", 0x91, "c" }, { "pan", 0x98, "b" },
+    { "pan_add", 0x99, "c" },  { "pan_ramp", 0x9A, "bh" },
+    { "pitch", 0xA0, "s" },    { "pitch_add", 0xA1, "s" }, { "vibrato", 0xA2, "b" },
+    { "pitch_slide", 0xA3, "bss" }, { "fxmix", 0xA8, "b" },
+};
+
+static int is_ws(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f'; }
+
+/* s[a..b) without the whitespace around it */
+static void trim(const char *s, size_t *a, size_t *b) {
+    while (*a < *b && is_ws(s[*a]))
+        (*a)++;
+    while (*b > *a && is_ws(s[*b - 1]))
+        (*b)--;
+}
+
+/* Python's int(x, 0) of s[a..b): 1 and *v, or 0 */
+static int py_int(const char *s, size_t a, size_t b, long long *v) {
+    trim(s, &a, &b);
+    int neg = 0;
+    if (a < b && (s[a] == '+' || s[a] == '-'))
+        neg = s[a++] == '-';
+    int base = 10;
+    if (b - a > 2 && s[a] == '0') {
+        char x = s[a + 1] | 0x20;
+        base = x == 'x' ? 16 : x == 'o' ? 8 : x == 'b' ? 2 : 10;
+        if (base != 10)
+            a += 2;
+    }
+    if (a >= b)
+        return 0;
+    if (base == 10 && s[a] == '0')     /* "0", "00": no other leading zeros */
+        for (size_t i = a; i < b; i++)
+            if (s[i] != '0' && s[i] != '_')
+                return 0;
+    long long r = 0;
+    int digits = 0, under = 1;
+    for (size_t i = a; i < b; i++) {
+        char c = s[i];
+        if (c == '_') {
+            if (under)
+                return 0;
+            under = 1;
+            continue;
+        }
+        int d = c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'z' ? (c | 0x20) - 'a' + 10 : 99;
+        if (d >= base)
+            return 0;
+        if (r > (1LL << 40))
+            return 0;
+        r = r * base + d;
+        digits++;
+        under = 0;
+    }
+    if (!digits || under)
+        return 0;
+    *v = neg ? -r : r;
+    return 1;
+}
+
+typedef struct {
+    int line;
+    uint8_t op;
+    uint32_t wait;
+    int nargs;
+    char kind[3];
+    long long val[3];
+    char *label[3];
+} sinst;
+
+typedef struct {
+    char *name;
+    size_t at;          /* the instruction it is before */
+} slabel;
+
+static void scripts_pack(const char *text, size_t tlen, const char *name, buf *out) {
+    uint8_t *head = NULL;
+    size_t hlen = 0;
+    int have_head = 0;
+    long long *entry = NULL;    /* script n: the instruction it is at, -1 if none */
+    long long nentry = 0;
+    slabel *labels = NULL;
+    size_t nlab = 0;
+    sinst *code = NULL;
+    size_t ncode = 0, capcode = 0;
+    int ln = 0;
+    for (size_t p = 0; p < tlen;) {
+        size_t e = p;
+        while (e < tlen && text[e] != '\n')
+            e++;
+        size_t next = e + 1;
+        ln++;
+        for (size_t i = p; i < e; i++)
+            if (text[i] == '#') {
+                e = i;
+                break;
+            }
+        size_t a = p, b = e;
+        trim(text, &a, &b);
+        p = next;
+        if (a == b)
+            continue;
+        const char *s = text + a;
+        size_t n = b - a;
+        if (n >= 5 && !memcmp(s, "head:", 5)) {
+            size_t ha = a + 5, hb = b;
+            trim(text, &ha, &hb);
+            char *h = malloc(hb - ha + 1);
+            size_t k = 0;
+            for (size_t i = ha; i < hb; i++)
+                if (!is_ws(text[i]))
+                    h[k++] = text[i];
+            h[k] = 0;
+            free(head);
+            head = hex_of(h, &hlen, "head");
+            free(h);
+            have_head = 1;
+            continue;
+        }
+        if (s[n - 1] == ':') {
+            size_t la = a, lb = b - 1;
+            trim(text, &la, &lb);
+            if (lb - la > 7 && !memcmp(text + la, "script", 6) && is_ws(text[la + 6])) {
+                long long v;
+                if (!py_int(text, la + 6, lb, &v))
+                    die("%s:%d: script %.*s: a number", name, ln, (int)(lb - la - 6), text + la + 6);
+                if (v < 0 || v >= 0x8000)
+                    die("%s:%d: script %lld: 0-32767", name, ln, v);
+                if (v >= nentry) {
+                    entry = realloc(entry, (size_t)(v + 1) * sizeof *entry);
+                    for (long long k = nentry; k <= v; k++)
+                        entry[k] = -1;
+                    nentry = v + 1;
+                }
+                if (entry[v] >= 0)
+                    die("%s:%d: script %lld twice", name, ln, v);
+                entry[v] = (long long)ncode;
+                continue;
+            }
+            int ok = lb > la && (((text[la] | 0x20) >= 'a' && (text[la] | 0x20) <= 'z') ||
+                                 text[la] == '_' || text[la] == '.');
+            for (size_t i = la; ok && i < lb; i++) {
+                char c = text[i];
+                ok = (c >= '0' && c <= '9') || ((c | 0x20) >= 'a' && (c | 0x20) <= 'z') || c == '_' || c == '.';
+            }
+            if (!ok)
+                die("%s:%d: '%.*s': `script N:` or a label", name, ln, (int)(lb - la), text + la);
+            for (size_t i = 0; i < nlab; i++)
+                if (strlen(labels[i].name) == lb - la && !memcmp(labels[i].name, text + la, lb - la))
+                    die("%s:%d: label %.*s twice", name, ln, (int)(lb - la), text + la);
+            labels = realloc(labels, (nlab + 1) * sizeof *labels);
+            labels[nlab].name = malloc(lb - la + 1);
+            memcpy(labels[nlab].name, text + la, lb - la);
+            labels[nlab].name[lb - la] = 0;
+            labels[nlab++].at = ncode;
+            continue;
+        }
+        /* the op, then its operands and `wait N` */
+        size_t oa = a, ob = a;
+        while (ob < b && !is_ws(text[ob]))
+            ob++;
+        int k = -1;
+        for (size_t i = 0; i < sizeof script_ops / sizeof script_ops[0]; i++)
+            if (strlen(script_ops[i].name) == ob - oa && !memcmp(script_ops[i].name, text + oa, ob - oa))
+                k = (int)i;
+        if (k < 0)
+            die("%s:%d: %.*s: not an instruction", name, ln, (int)(ob - oa), text + oa);
+        size_t ra = ob, rb = b;
+        trim(text, &ra, &rb);
+        if (ncode == capcode) {
+            capcode = capcode * 2 + 256;
+            code = realloc(code, capcode * sizeof *code);
+        }
+        sinst *in = &code[ncode];
+        memset(in, 0, sizeof *in);
+        in->line = ln;
+        in->op = script_ops[k].op;
+        const char *kinds = script_ops[k].args;
+        long long w = 0;
+        int have_wait = 0;
+        size_t wa = 0, wb = 0;
+        if (script_ops[k].op == 0x82) {
+            for (size_t i = ra; i < rb; i++)
+                if (text[i] == ' ')
+                    die("%s:%d: wait N", name, ln);
+            if (ra == rb)
+                die("%s:%d: wait N", name, ln);
+            have_wait = 1;
+            wa = ra;
+            wb = rb;
+            rb = ra;
+        } else {
+            /* a trailing `wait N` (after whitespace, or all of it) */
+            size_t q = rb;
+            while (q > ra && !is_ws(text[q - 1]))
+                q--;
+            if (q < rb && q > ra) {
+                size_t r = q;
+                while (r > ra && is_ws(text[r - 1]))
+                    r--;
+                if (r >= ra + 4 && !memcmp(text + r - 4, "wait", 4) &&
+                    (r == ra + 4 || is_ws(text[r - 5]))) {
+                    have_wait = 1;
+                    wa = q;
+                    wb = rb;
+                    rb = r - 4;
+                    while (rb > ra && is_ws(text[rb - 1]))
+                        rb--;
+                }
+            }
+        }
+        if (have_wait) {
+            if (!py_int(text, wa, wb, &w))
+                die("%s:%d: wait %.*s: a number", name, ln, (int)(wb - wa), text + wa);
+            if (w < 0 || w > 0xFFFF)
+                die("%s:%d: wait %lld: 0-65535", name, ln, w);
+        }
+        in->wait = (uint32_t)w;
+        int nk = (int)strlen(kinds), nv = 0;
+        size_t va = ra;
+        if (ra < rb) {
+            for (size_t i = ra; i <= rb; i++) {
+                if (i < rb && text[i] != ',')
+                    continue;
+                if (nv >= nk)
+                    die("%s:%d: %s takes %d operand(s)", name, ln, script_ops[k].name, nk);
+                size_t xa = va, xb = i;
+                trim(text, &xa, &xb);
+                char kd = kinds[nv];
+                in->kind[nv] = kd;
+                if (kd == 'L') {
+                    in->label[nv] = malloc(xb - xa + 1);
+                    memcpy(in->label[nv], text + xa, xb - xa);
+                    in->label[nv][xb - xa] = 0;
+                } else {
+                    long long v;
+                    if (!py_int(text, xa, xb, &v))
+                        die("%s:%d: %s: %.*s: a number", name, ln, script_ops[k].name, (int)(xb - xa), text + xa);
+                    long long lo = kd == 'c' ? -128 : kd == 's' ? -32768 : 0;
+                    long long hi = kd == 'b' ? 255 : kd == 'c' ? 127 : kd == 'h' ? 65535 : 32767;
+                    if (v < lo || v > hi)
+                        die("%s:%d: %s: %lld: %lld-%lld", name, ln, script_ops[k].name, v, lo, hi);
+                    in->val[nv] = v;
+                }
+                nv++;
+                va = i + 1;
+            }
+        }
+        if (nv != nk)
+            die("%s:%d: %s takes %d operand(s)", name, ln, script_ops[k].name, nk);
+        in->nargs = nv;
+        ncode++;
+    }
+    if (!have_head) {
+        hlen = 4;
+        head = calloc(1, 4);
+    }
+    if (!nentry)
+        die("%s: no scripts", name);
+    for (long long k = 0; k < nentry; k++)
+        if (entry[k] < 0)
+            die("%s: script %lld is missing (they run 0-%lld)", name, k, nentry - 1);
+    size_t toff = 4 + hlen;
+    size_t *at = malloc((ncode + 1) * sizeof *at);
+    size_t p = toff + 2 * (size_t)nentry;
+    for (size_t i = 0; i < ncode; i++) {
+        at[i] = p;
+        p += 3;
+        for (int j = 0; j < code[i].nargs; j++)
+            p += code[i].kind[j] == 'b' || code[i].kind[j] == 'c' ? 1 : 2;
+    }
+    at[ncode] = p;
+    if (p > 0x10000)
+        die("%s: %zu bytes; T2's table holds 16-bit offsets", name, p);
+    size_t start = out->n;
+    bbe32(out, (uint32_t)toff);
+    bput(out, head, hlen);
+    for (long long k = 0; k < nentry; k++) {
+        if ((size_t)entry[k] >= ncode)
+            die("%s: script %lld has no instructions", name, k);
+        bbe16(out, (uint32_t)at[entry[k]]);
+    }
+    for (size_t i = 0; i < ncode; i++) {
+        sinst *in = &code[i];
+        bbyte(out, in->op);
+        bbe16(out, in->wait);
+        for (int j = 0; j < in->nargs; j++) {
+            long long v = in->val[j];
+            if (in->kind[j] == 'L') {
+                size_t li = 0;
+                while (li < nlab && strcmp(labels[li].name, in->label[j]))
+                    li++;
+                if (li == nlab)
+                    die("%s:%d: label %s: not defined", name, in->line, in->label[j]);
+                if (labels[li].at >= ncode)
+                    die("%s:%d: label %s: at the end", name, in->line, in->label[j]);
+                v = (long long)at[labels[li].at] - (long long)at[i];
+                if (v < -0x8000 || v >= 0x8000)
+                    die("%s:%d: label too far (%lld bytes)", name, in->line, v);
+                free(in->label[j]);
+            }
+            if (in->kind[j] == 'b' || in->kind[j] == 'c')
+                bbyte(out, v);
+            else
+                bbe16(out, (uint32_t)v & 0xFFFF);
+        }
+    }
+    (void)start;
+    for (size_t i = 0; i < nlab; i++)
+        free(labels[i].name);
+    free(labels);
+    free(code);
+    free(at);
+    free(entry);
+    free(head);
+}
+
+/* the scripts' file: a .txt as scripts_pack, anything else as bytes */
+static uint8_t *read_scripts(const char *dir, const ynode *file, size_t *len) {
+    const char *f = str_of(file, "scripts");
+    uint8_t *d = read_rel(dir, file, "scripts", len);
+    if (!ends_with(f, ".txt"))
+        return d;
+    buf b = {0};
+    scripts_pack((const char *)d, *len, f, &b);
+    free(d);
+    *len = b.n;
+    return b.p;
+}
+
 static void pack_s2(const char *dir, const ynode *y, buf *out) {
     const ynode *seqs = seq_of(ymap(y, "sequences"), "sequences");
     int n = seqs->n;
@@ -2000,7 +2702,7 @@ static void pack_s2(const char *dir, const ynode *y, buf *out) {
     uint8_t **data = calloc((size_t)n + 1, sizeof *data);
     size_t *dlen = calloc((size_t)n + 1, sizeof *dlen), *where = calloc((size_t)n + 1, sizeof *where);
     for (int i = 0; i < n; i++)
-        data[i] = read_rel(dir, ymap(seqs->items[i], "file"), "file", &dlen[i]);
+        data[i] = read_seq(dir, ymap(seqs->items[i], "file"), &dlen[i]);
     /* the layout's order (those it has, in it), then the rest */
     const ynode *lay = ymap(y, "layout");
     if (!ynull(lay))
@@ -2114,7 +2816,7 @@ static void pack_t2(const char *dir, const ynode *y, buf *out) {
     buf blk = {0}, tbl = {0};
     pack_sounds(dir, y, &blk, &tbl);
     size_t scl;
-    uint8_t *scripts = read_rel(dir, ymap(y, "scripts"), "scripts", &scl);
+    uint8_t *scripts = read_scripts(dir, ymap(y, "scripts"), &scl);
     if (scl > 32767)
         die("%s: the scripts are %zu bytes (a s16 counts them)", cur_file, scl);
     size_t rom = align8(h + 0x1C), tablen = align8(tbl.n), srom = rom + blk.n + tablen;

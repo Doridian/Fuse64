@@ -27,8 +27,8 @@ Every archive (docs/LAYOUT.md) becomes a directory `assets/bankNN/`:
   stored;
 - its two sound entries (32 "S2", the music; 33 "T2", the effects) are
   `NNN.snd.yaml` (the bank file's instruments, sounds, envelopes, the
-  sound table) with the waves as WAVs and the sequences as libaudio .seq
-  files in `NNN.snd/` (tools/assetlib/bm64sound.py), rebuilt and stored;
+  sound table) with the waves as WAVs, the sequences as MIDI files and
+  the voice scripts as text in `NNN.snd/` (tools/assetlib/bm64sound.py), rebuilt and stored;
 - its two text fonts (71, 72) are `NNN.fnt.yaml` with the glyphs as one
   indexed PNG sheet and the palettes as `NNN.pal.png`
   (tools/assetlib/bm64font.py), rebuilt and stored;

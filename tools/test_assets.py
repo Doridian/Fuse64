@@ -26,6 +26,11 @@ through their yaml, WAVs and sequences, and a WAV given another wave's
 samples is encoded again with its book; a synthetic S2 and T2 go to files
 and back, an envelope edit changes those bytes, an edited WAV is encoded
 again (its loop state following), and a longer sequence moves the next.
+A sequence's MIDI file packs back through its chunk, and without it its
+events give the sequence's (every ROM sequence's, but for what a MIDI
+file can't say); a transposed MIDI moves the keys; the voice scripts'
+text packs back, and an instruction more moves the scripts after it;
+bad MIDI files and scripts are refused.
 The two text fonts (71, 72) rebuild to the ROM's bytes through their PNG
 sheets, and a pixel of a glyph changes that nibble; a synthetic font goes
 to files and back, and a palette more moves the glyphs.
@@ -556,9 +561,44 @@ def synthetic_sound():
             "envelopes": envs + [[0, 0, 0, 0, 0]], "waves": [w0, w1], "unused": b""}
     s2 = {"kind": "S2", "pad": 0xFFFF, "layout": [1, 0],
           "sequences": [{"bank": 0, "vol": 127, "data": bytes(range(13))},
-                        {"bank": 0, "vol": 100, "data": bytes(range(50, 66))}],
+                        {"bank": 0, "vol": 100, "data": S.cseq_write(synthetic_seq())}],
           "bankfile": bank}
+    t2["scripts"] = S.scripts_pack(SYNTH_SCRIPTS)
     return s2, t2
+
+
+def synthetic_seq():
+    """A compact sequence's events: two channels, a tempo, a loop, a
+    program change and a bend, a duration whose varint has a 0xFE byte
+    (escaped), a note of no duration, notes overlapping on other keys."""
+    t0 = [("tempo", 0, 500000), ("midi", 0, bytes((0xC0, 5))), ("loopstart", 0, 0, 0xFF),
+          ("note", 0, 0x90, 60, 100, 240), ("note", 120, 0x90, 64, 90, 16128),
+          ("note", 240, 0x90, 67, 80, 0), ("midi", 300, bytes((0xE0, 0, 0x50))),
+          ("note", 480, 0x90, 60, 127, 480), ("loopend", 960, 3, 3, 0), ("end", 17000)]
+    t3 = [("midi", 0, bytes((0xB3, 7, 100))), ("note", 10, 0x93, 36, 1, 20),
+          ("note", 10, 0x93, 38, 2, 30), ("end", 50)]
+    return {"division": 480, "tracks": [t0, None, None, t3] + [None] * 12}
+
+
+SYNTH_SCRIPTS = """head: 00000000
+script 1:
+    vol 100
+    pan 64 wait 3
+top:
+    vol_add -5 wait 1
+    loop 4, top
+    child 7
+    pitch_slide 1, -300, 12 wait 12
+    stop
+script 0:
+    pitch -1200
+    vibrato_set 1, 200, 30
+    vibrato 1 wait 2
+again:
+    wait 6
+    pan_ramp 1, 40
+    jump again
+"""
 
 
 def sound_dir(t, name, d):
@@ -583,6 +623,51 @@ def edit_wav(path, pcm):
         w.setsampwidth(2)
         w.setframerate(22050)
         w.writeframes(struct.pack(f"<{len(pcm)}h", *pcm))
+
+
+def midi_strip(blob):
+    """A MIDI file without its bm64 chunk, as an editor saves it."""
+    out = bytearray()
+    p = 0
+    while p + 8 <= len(blob):
+        (n,) = struct.unpack_from(">I", blob, p + 4)
+        if blob[p:p + 4] != b"bm64":
+            out += blob[p:p + 8 + n]
+        p += 8 + n
+    return bytes(out)
+
+
+def midi_transpose(blob, semis, channel=None):
+    """The MIDI file's notes `semis` higher (of one channel, or all), its
+    bm64 chunk dropped."""
+    d = bytearray(midi_strip(blob))
+    p = 14
+    while p < len(d):
+        end = p + 8 + struct.unpack_from(">I", d, p + 4)[0]
+        q, run = p + 8, 0
+        while d[p:p + 4] == b"MTrk" and q < end:
+            while d[q] & 0x80:
+                q += 1
+            q += 1
+            st = d[q]
+            if st in (0xFF, 0xF0, 0xF7):
+                q += 2 if st == 0xFF else 1
+                n = 0
+                while True:
+                    n = n << 7 | d[q] & 0x7F
+                    q += 1
+                    if not d[q - 1] & 0x80:
+                        break
+                q += n
+                continue
+            if st & 0x80:
+                run = st
+                q += 1
+            if run & 0xE0 == 0x80 and channel in (None, run & 15):
+                d[q] = min(127, max(0, d[q] + semis))
+            q += 1 if run & 0xF0 in (0xC0, 0xD0) else 2
+        p = end
+    return bytes(d)
 
 
 def test_sound_synthetic():
@@ -639,7 +724,89 @@ def test_sound_synthetic():
             except ValueError:
                 continue
             raise AssertionError(f"packed {bad}")
+    test_seq_synthetic(s2)
+    test_scripts_synthetic(t2)
     print("synthetic sound: S2 and T2 round trip, an envelope edit, a WAV re-encoded, a sequence longer")
+
+
+def seq_events_equal(a, b, durations=True):
+    """Two compact sequences' events, the same (with the notes' durations
+    and the tracks' ends, or without)."""
+    def strip(seq):
+        out = []
+        for tr in seq["tracks"]:
+            if tr is None or durations:
+                out.append(tr)
+            else:
+                out.append([e[:5] if e[0] == "note" else ("end",) if e[0] == "end"
+                            else e[:4] if e[0] == "loopend" else e for e in tr])
+        return out
+    return strip(S.cseq_parse(a)) == strip(S.cseq_parse(b))
+
+
+def test_seq_synthetic(s2):
+    """A sequence as MIDI: back to the same bytes through its chunk; the
+    MIDI's events alone give the same events; transposed, the keys move."""
+    data = s2["sequences"][1]["data"]
+    seq = synthetic_seq()
+    assert S.cseq_parse(data) == seq and b"\xfe\xfe" in data
+    mid = S.seq_to_midi(data)
+    assert mid[:4] == b"MThd" and S.midi_to_cseq(mid) == data
+    plain = midi_strip(mid)
+    assert b"bm64" not in plain and S.midi_to_cseq(plain) == data
+    up = S.cseq_parse(S.midi_to_cseq(midi_transpose(mid, 3)))
+    assert [[e[:3] + (e[3] + 3,) + e[4:] if e[0] == "note" else e for e in tr] if tr else tr
+            for tr in seq["tracks"]] == up["tracks"]
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        sound_dir(s2, "000", d)
+        f = d / "000.snd/seq_01.mid"
+        assert f.exists() and not (d / "000.snd/seq_00.mid").exists()
+        f.write_bytes(midi_transpose(f.read_bytes(), -2, channel=3))
+        new = S.parse(build_sound(d, "000"))
+        tr = S.cseq_parse(new["sequences"][1]["data"])["tracks"]
+        assert tr[0] == seq["tracks"][0] and [e[3] for e in tr[3] if e[0] == "note"] == [34, 36]
+    # what libaudio's sequences can't hold is refused
+    for bad, why in ((plain.replace(b"\xff\x2e\x01\x00", b"\xff\x2e\x01\x05"), "loop start"),
+                     (plain[:8] + b"\x00\x02" + plain[10:], "format"),
+                     (plain[:12] + b"\xe7\x28" + plain[14:], "SMPTE")):
+        try:
+            S.midi_to_cseq(bad)
+        except ValueError as e:
+            assert why in str(e), (why, e)
+            continue
+        raise AssertionError(f"packed a MIDI file with a bad {why}")
+
+
+def test_scripts_synthetic(t2):
+    """The voice scripts as text: back to the same bytes; an instruction
+    more moves what follows and the table; what doesn't parse is refused."""
+    data = t2["scripts"]
+    text = S.scripts_text(data)
+    assert text is not None and S.scripts_pack(text) == data
+    head, tab, code = S.scripts_parse(data)
+    assert len(tab) == 2 and tab[1] == 12 and [c[1] for c in code][:3] == [0x90, 0x98, 0x91]
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        sound_dir(t2, "000", d)
+        f = d / "000.snd/scripts.txt"
+        assert f.read_text() == text
+        f.write_text(text.replace("    pan 64 wait 3\n", "    pan 64 wait 3\n    fxmix 9\n"))
+        new = S.parse(build_sound(d, "000"))["scripts"]
+        h2, tab2, code2 = S.scripts_parse(new)
+        assert len(new) == len(data) + 4 and tab2[1] == tab[1] and tab2[0] == tab[0] + 4
+        assert code2[2][1:] == (0xA8, 0, [9]) and [c[1:3] for c in code2[3:]] == [c[1:3] for c in code[2:]]
+    for bad, new_line, why in (("    loop 4, top\n", "    loop 4, nowhere\n", "nowhere"),
+                     ("script 0:\n", "script 2:\n", "script 0 is missing"),
+                     ("    vol 100\n", "    vol 300\n", "0-255"),
+                     ("    stop\n", "    halt\n", "not an instruction")):
+        assert bad in SYNTH_SCRIPTS
+        try:
+            S.scripts_pack(SYNTH_SCRIPTS.replace(bad, new_line), "s")
+        except ValueError as e:
+            assert why in str(e), (why, e)
+            continue
+        raise AssertionError(f"packed scripts with {new_line.strip()!r}")
 
 
 def test_sound_rom(version):
@@ -665,7 +832,43 @@ def test_sound_rom(version):
         assert w["data"] != old["waves"][k]["data"]
         assert snr(pcm, S.decode(w["data"], w["book"])[:len(pcm)]) > 10
         assert new["waves"][k + 1:] == old["waves"][k + 1:] and new["table"] == old["table"]
-    print(f"{version}: sound entries 32 and 33 rebuild byte for byte; a swapped sample is encoded again")
+        # the sequences: each MIDI file's events alone (its bm64 chunk
+        # dropped) give the sequence's events, but for what a MIDI file
+        # can't say (which of two notes of a key that overlap ends first,
+        # a track ending before its last note does)
+        at, size = entries[32]
+        s2 = S.parse(rom[at:at + size])
+        same = 0
+        for k, s in enumerate(s2["sequences"]):
+            again = S.midi_to_cseq(midi_strip((d / f"032.snd/seq_{k:02d}.mid").read_bytes()))
+            assert seq_events_equal(s["data"], again, durations=False), f"sequence {k}"
+            same += seq_events_equal(s["data"], again)
+        assert same >= len(s2["sequences"]) - 8, same
+        # a MIDI edit: sequence 1's notes two semitones up
+        f = d / "032.snd/seq_01.mid"
+        plain = S.cseq_parse(S.midi_to_cseq(midi_strip(f.read_bytes())))
+        f.write_bytes(midi_transpose(f.read_bytes(), 2))
+        new = S.parse(build_sound(d, "032"))
+        assert [s["data"] for i, s in enumerate(new["sequences"]) if i != 1] == \
+            [s["data"] for i, s in enumerate(s2["sequences"]) if i != 1]
+        assert S.cseq_parse(new["sequences"][1]["data"])["tracks"] == \
+            [[e[:3] + (e[3] + 2,) + e[4:] if e[0] == "note" else e for e in tr] if tr else tr
+             for tr in plain["tracks"]]
+        # a script edit: an instruction more at script 1's start moves the
+        # scripts after it
+        f = d / "033.snd/scripts.txt"
+        text = f.read_text()
+        f.write_text(text.replace("script 1:\n", "script 1:\n    pitch 100 wait 2\n", 1))
+        _, tab, code = S.scripts_parse(old["scripts"])
+        new = S.parse(build_sound(d, "033"))
+        _, tab2, code2 = S.scripts_parse(new["scripts"])
+        assert len(new["scripts"]) == len(old["scripts"]) + 5
+        assert tab2 == [o + 5 if o > tab[1] else o for o in tab]
+        i = next(i for i, c in enumerate(code) if c[0] == tab[1])
+        assert len(code2) == len(code) + 1 and code2[i][1:] == (0xA0, 2, [100])
+    print(f"{version}: sound entries 32 and 33 rebuild byte for byte; a swapped sample is encoded "
+          f"again; {same} of {len(s2['sequences'])} sequences the same from their MIDI events "
+          f"alone, the rest but for what MIDI can't say; a MIDI and a script edit")
 
 
 # ---- fonts (tools/assetlib/bm64font.py) ----

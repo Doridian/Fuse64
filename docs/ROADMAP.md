@@ -311,9 +311,15 @@ poses' and animation tracks' fields are understood from their players
 to a node and its translation, rotation (degrees) and scale; a key pose
 track's `start` and `[pose, frames]` keys; a weight track's `start`,
 `length`, `pose` and `[frame, weight]` keys (docs/ASSETS.md, "Models";
-the old names still read). Next: the sequences as MIDI (kept as libaudio's compact sequences),
-T2's voice scripts as text (kept as bytes), the meaning of the cells'
-untested bits and of the tables' keys.
+the old names still read). S2's 47 sequences are standard MIDI files
+(format 1, the compact sequence carried in a chunk so an unedited one
+packs back exactly, an edited one written from its events as an
+uncompressed compact sequence; the loops as SGI's loop metas) and T2's
+voice scripts a text of `func_80267A18`'s instructions with labels; both
+rebuild byte for byte in us, eu and jp, a transposed sequence is heard
+in the port; docs/ASSETS.md, "Sequences as MIDI" and "The voice scripts
+as text". Next: the meaning of the cells' untested bits and of the
+tables' keys.
 
 ## Phase 6 — PC port
 
@@ -454,9 +460,9 @@ docs/PORT.md), for accuracy and fidelity alike:
       in C bit for bit as tools/assetlib/bm64sound.py does) too;
       `NAME.hd.png` textures k times as large drawn by gl-fast scaled,
       `--no-hd-textures`; us's quick tier from the pack the ROM's;
-      docs/PORT.md, "Resource packs"). Left: the page's pack upload, the
-      sequences as MIDI, eu's and jp's quick tier from their packs on the
-      port.
+      the sequences from MIDI files and the voice scripts from text too;
+      docs/PORT.md, "Resource packs"). Left: the page's pack upload, eu's
+      and jp's quick tier from their packs on the port.
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

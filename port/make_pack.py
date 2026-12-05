@@ -52,7 +52,7 @@ Everything here comes from the ROM: keep it to yourself.
               NNN.mdl.yaml and NNN.tex_XXXX.png      a model and its textures
               NNN.map.yaml                           a stage map: a grid of characters per layer
               NNN.tbl.yaml                           a stored table's records (220, 221, 267)
-              NNN.snd.yaml and NNN.snd/              the sound: instruments, sounds, WAVs, sequences
+              NNN.snd.yaml and NNN.snd/              the sound: instruments, sounds, WAVs, MIDI files, scripts
               NNN.fnt.yaml, NNN.png and NNN.pal.png  a text font: its glyph sheet (indexed, 0-15) and palettes
               NNN.bin                                an entry the tools don't convert, inflated
               NNN.raw                                a stored entry the tools don't convert
@@ -63,7 +63,9 @@ Everything here comes from the ROM: keep it to yourself.
 Edit a file, zip the folder again (or point Fuse64 at the folder), and play it:
     fuse64 --pack mypack.zip
 A CI4/CI8 PNG stays indexed (its palette is the picture's).  A WAV stays
-16-bit mono; an edited one is encoded again with the wave's own book.  Beside a PNG,
+16-bit mono; an edited one is encoded again with the wave's own book.  A
+sequence is a MIDI file (its tracks the channels; loops are the meta events
+FF 2E and FF 2D); the voice scripts (033.snd/scripts.txt) are text.  Beside a PNG,
 NAME.hd.png (any PNG, 2, 3, 4... times as wide and high) is drawn instead by
 the OpenGL renderer (gl-fast).  docs/ASSETS.md ("The pack") in the source has
 the details.

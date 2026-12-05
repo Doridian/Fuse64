@@ -53,8 +53,9 @@ Everything here comes from the ROM: keep it to yourself.
               NNN.map.yaml                           a stage map: a grid of characters per layer
               NNN.tbl.yaml                           a stored table's records (220, 221, 267)
               NNN.snd.yaml and NNN.snd/              the sound: instruments, sounds, WAVs, sequences
+              NNN.fnt.yaml, NNN.png and NNN.pal.png  a text font: its glyph sheet (indexed, 0-15) and palettes
               NNN.bin                                an entry the tools don't convert, inflated
-              NNN.raw                                a stored entry the tools don't convert (fonts)
+              NNN.raw                                a stored entry the tools don't convert
               archive.yaml                           the entries in order
   rom/        the code and the overlay archives, as the ROM has them (not editable)
   pack.yaml   what goes where in the ROM

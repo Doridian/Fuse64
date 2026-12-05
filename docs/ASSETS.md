@@ -1085,8 +1085,8 @@ shipped.
 pack.yaml           format 1, the version, the ROM's sha1 and size, what goes where (below)
 bank18/             make extract's assets/bank18/: archive.yaml, NNN.img.yaml + PNGs,
                     NNN.mdl.yaml + NNN.tex_XXXX.png, NNN.map.yaml, NNN.tbl.yaml,
-                    NNN.snd.yaml + NNN.snd/ (WAVs, sequences), NNN.bin (inflated),
-                    NNN.raw (stored: the fonts)
+                    NNN.snd.yaml + NNN.snd/ (WAVs, sequences), NNN.fnt.yaml + NNN.png +
+                    NNN.pal.png (the fonts), NNN.bin (inflated), NNN.raw (stored)
 rom/head.bin        the ROM below 0x120000 (the code, the two tables), as the ROM has it
 rom/bankNN.bin      the overlay archives (0x09-0x17), as the ROM has them
 README.txt          a short note for whoever opens the zip
@@ -1096,7 +1096,7 @@ README.txt          a short note for whoever opens the zip
 they are) or `{at, bank}` (an archive built from its directory, its slot
 up to the next piece's `at` or `rom_size`); `crc32:` has each archive
 entry's CRC-32 as the ROM has it, so that the port can name the entries an
-edit changed. us: 3,751 files, 12.7 MB zipped (39 MB unpacked: the
+edit changed. us: 3,755 files, 12.5 MB zipped (27 MB unpacked: the
 models' yaml and the WAVs), 20 s.
 
 **What the port does with it** (port/host/pack.c, in C, at startup): it
@@ -1110,6 +1110,9 @@ legend; the 220 directory's offsets regenerated; the .ctl in ic's layout,
 T2's sounds' block in Hudson's, an unedited WAV's VADPCM from its `bm64`
 chunk and an edited one encoded again with the wave's book, bit for bit
 as bm64sound.py's `encode`, its loop's state derived from the new data),
+each text font from its yaml, sheet and palettes as bm64font.py's `load`
+and `pack` do (the sheet's indices, the rows bottom up again, the glyphs'
+offset regenerated),
 compresses every LZSS entry with Hudson's encoder
 (tools/src/hudson_lzss.c itself), and lays the archive out as assets.py's
 `pack_bank` (the table, the entries back to back, the tail, zeros to the
@@ -1130,7 +1133,8 @@ every kind below, the archive must be `build_bank`'s of the same files.
 | a stage map | `NNN.map.yaml`: a grid's characters, the legend's lines, a layer's size ("Stage maps as yaml") | rebuilt and compressed again |
 | a stored table | `NNN.tbl.yaml`: the records' fields, records added or removed ("Stored tables as yaml") | rebuilt, stored as it is |
 | the sound | `NNN.snd.yaml`: instruments, sounds, envelopes, the sound table, loops, books; `NNN.snd/wave_KKK.wav`: any 16-bit mono WAV (its length may change; the rate is only a hint); the sequences and scripts as bytes ("Sound as yaml, WAVs and sequences") | rebuilt, stored; an edited WAV is encoded to VADPCM with its wave's book (raw16 waves as they are) |
-| `NNN.bin`, `NNN.raw` | the bytes (the fonts) | compressed again (`.bin`) or as they are |
+| a text font | `NNN.png`: the glyph sheet, an indexed PNG of indices 0-15, 16 glyphs a row (more rows: more glyphs, up to 256); `NNN.pal.png`: a palette a row (a row more moves the glyphs), with `palettes` in `NNN.fnt.yaml` ("Fonts as PNG sheets") | rebuilt, stored |
+| `NNN.bin`, `NNN.raw` | the bytes | compressed again (`.bin`) or as they are |
 | `rom/` | not editable | |
 
 Hudson's LZSS is lossless and the encoder exact, so an edited entry is
@@ -1180,9 +1184,9 @@ assets/bank18/NNN.pal.png     the palettes, an RGBA PNG 16 wide, a palette a row
 
 The port reads the fonts out of the ROM as the N64 does (the open-file
 API, `func_80226604`), so a ROM with the rebuilt bank is all it needs; a
-pack of modded assets (`port/host/pack.c`) needs the font builder,
-`bm64font.load` + `pack`, for `NNN.fnt.yaml`. `parse(bytes, w, h)` and
-`pack()` are pure functions on bytes and plain data.
+resource pack's `NNN.fnt.yaml` is built at startup by `port/host/pack.c`'s
+`build_font`, `bm64font.load` + `pack` in C ("The pack"). `parse(bytes,
+w, h)` and `pack()` are pure functions on bytes and plain data.
 
 ## Not yet
 

@@ -1970,12 +1970,12 @@ Not counted, and so left:
 The port can take a resource pack instead of the ROM: a zip of the ROM's
 assets as editable files (docs/ASSETS.md, "The pack"), which the player
 makes from their own ROM and may edit, as DozerEncore's (its docs/PORT.md,
-"Resource packs"). Pictures, models, stage maps, the stored tables and the
-sound can be changed without the Python tooling, and a texture can have a
-picture of a higher resolution for the OpenGL renderer.
+"Resource packs"). Pictures, models, stage maps, the stored tables, the
+sound and the text fonts can be changed without the Python tooling, and a
+texture can have a picture of a higher resolution for the OpenGL renderer.
 
 ```
-port/make_pack.py baserom.us.z64             # fuse64-us-pack.zip (20 s, 12.7 MB, 3,751 files)
+port/make_pack.py baserom.us.z64             # fuse64-us-pack.zip (20 s, 12.5 MB, 3,755 files)
 port/make_pack.py baserom.us.z64 --dir mypack    # the tree, unzipped
 build-port/fuse64 fuse64-us-pack.zip         # or --pack FILE; its directory works too
 ```
@@ -1999,7 +1999,11 @@ sound builders bm64stage.py's, bm64table.py's and bm64sound.py's (a
 WAV's own VADPCM from its `bm64` chunk while its sha1 is the samples',
 an edited WAV encoded again with the wave's book: `vadpcm_encode` is
 bm64sound.py's `encode` in integers, the same predictor, scale and
-nibbles for every frame, Python's round-half-to-even included), every
+nibbles for every frame, Python's round-half-to-even included), the
+font builder bm64font.py's (the glyph sheet's CI4 indices by the same
+indexed-PNG reader, its rows stored bottom up, the palettes PNG through
+stb_image as pypng's `asRGBA8`, the glyphs' offset made from the palette
+count, `head` and `tail` kept), every
 LZSS entry is compressed by
 Hudson's encoder (`host/pack_lzss.c` compiles tools/src/hudson_lzss.c
 itself, the encoder `make lzss-check` checks), and the archive is laid
@@ -4887,10 +4891,10 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   the four.
 - **Resource packs, the rest** ("Resource packs"; DozerEncore has them):
   the page's pack (its file picker and IndexedDB, `?pack=URL`), the
-  native ROM finder's (romfind.c takes a ROM only); the stage maps and
-  the sound as editable files (`NNN.bin`/`NNN.raw` in a pack until
-  tools/assetlib converts them: a pack then holds whatever extract
-  writes, and pack.c needs their builders in C); a pack without the code
+  native ROM finder's (romfind.c takes a ROM only); the sequences and
+  T2's voice scripts as something other than bytes (docs/ASSETS.md, "Not
+  yet": pack.c then needs their builders in C; every entry of bank 0x18
+  is already a converted file, none an `NNN.bin`/`NNN.raw`); a pack without the code
   (DozerEncore's `--no-code`: here `rom/` is the code and the overlay
   archives as the ROM has them). Not run here (2026-12-04: the host has
   no 32-bit toolchain and no MIPS binutils, so no i386, eu or jp port

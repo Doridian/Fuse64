@@ -2149,6 +2149,92 @@ static void build_sound(const char *dir, const char *stem, buf *out) {
     free(yname);
 }
 
+/* ---- text fonts: NNN.fnt.yaml, NNN.png, NNN.pal.png (bm64font.py's load and pack) */
+
+#define FONT_COLS 16
+#define FONT_MAX_GLYPHS 256
+
+static void build_font(const char *dir, const char *stem, buf *out) {
+    char *yname = malloc(strlen(dir) + strlen(stem) + 16);
+    sprintf(yname, "%s/%s.fnt.yaml", dir, stem);
+    cur_file = yname;
+    ynode *y = read_yaml(yname);
+    long long w = int_of(ymap(y, "w"), "w"), h = int_of(ymap(y, "h"), "h");
+    if (w % 2 || w <= 0 || h <= 0 || w > 1024 || h > 1024)
+        die("%s: %lldx%lld: glyphs are an even width (two pixels a byte)", yname, w, h);
+    long long n = int_of(ymap(y, "glyphs"), "glyphs");
+    long long npal = ynull(ymap(y, "palettes")) ? 0 : int_of(ymap(y, "palettes"), "palettes");
+    if (n < 0 || npal < 0)
+        die("%s: a negative count", yname);
+    if (n > FONT_MAX_GLYPHS)
+        die("%s: %lld glyphs: a text byte reaches %d", yname, n, FONT_MAX_GLYPHS);
+    uint32_t head = ynull(ymap(y, "head")) ? 0 : (uint32_t)int_of(ymap(y, "head"), "head");
+    size_t tail_len = 0;
+    uint8_t *tail = ynull(ymap(y, "tail")) ? NULL : hex_of(str_of(ymap(y, "tail"), "tail"), &tail_len, "tail");
+    /* the palettes: NNN.pal.png's rows, any PNG widened to RGBA8 (pypng's asRGBA8) */
+    long long got = 0;
+    uint16_t *pals = NULL;
+    if (npal) {
+        char *pname = malloc(strlen(dir) + strlen(stem) + 16);
+        sprintf(pname, "%s/%s.pal.png", dir, stem);
+        size_t len;
+        uint8_t *d = must_read(pname, &len);
+        int pw, ph, c;
+        uint8_t *px = stbi_load_from_memory(d, (int)len, &pw, &ph, &c, 4);
+        if (!px)
+            die("%s: not a PNG stb_image reads", pname);
+        if (pw != 16)
+            die("%s: %d wide, a palette is 16 colours", pname, pw);
+        got = ph;
+        if (got != npal)
+            die("%s: %lld palettes, the yaml says %lld", pname, got, npal);
+        pals = malloc((size_t)ph * 16 * sizeof *pals);
+        for (int i = 0; i < ph * 16; i++)
+            pals[i] = rgba16(px + 4 * i);
+        free(px);
+        free(d);
+        free(pname);
+    }
+    /* the sheet: an indexed PNG, 16 glyphs a row, rows upright */
+    char *sname = malloc(strlen(dir) + strlen(stem) + 16);
+    sprintf(sname, "%s/%s.png", dir, stem);
+    size_t slen;
+    uint8_t *sd = must_read(sname, &slen);
+    ipng p;
+    if (!png_indexed(sname, sd, slen, &p))
+        die("%s: not an indexed PNG (the glyphs are CI4)", sname);
+    free(sd);
+    if (p.w != FONT_COLS * w || p.h % h || n > p.h / h * FONT_COLS)
+        die("%s: %dx%d, the sheet is %d glyphs of %lldx%lld a row (%lld wide) and holds %lld", sname, p.w,
+            p.h, FONT_COLS, w, h, FONT_COLS * w, n);
+    for (size_t i = 0; i < (size_t)p.w * (size_t)p.h; i++)
+        if (p.idx[i] > 15)
+            die("%s: an index past 15 (CI4)", sname);
+    /* pack: head, the glyphs' offset, the palettes, the glyphs (rows bottom up), the tail */
+    bbe32(out, head);
+    bbe32(out, (uint32_t)(8 + 32 * npal));
+    for (long long i = 0; i < npal * 16; i++)
+        bbe16(out, pals[i]);
+    for (long long c = 0; c < n; c++) {
+        int x0 = (int)(c % FONT_COLS * w), y0 = (int)(c / FONT_COLS * h);
+        for (long long r = h - 1; r >= 0; r--) {
+            const uint8_t *row = p.idx + (size_t)(y0 + r) * (size_t)p.w + (size_t)x0;
+            for (long long x = 0; x < w; x += 2) {
+                uint8_t b = (uint8_t)(row[x] << 4 | row[x + 1]);
+                bput(out, &b, 1);
+            }
+        }
+    }
+    if (tail_len)
+        bput(out, tail, tail_len);
+    free(p.idx);
+    free(sname);
+    free(pals);
+    free(tail);
+    yaml_free(y);
+    free(yname);
+}
+
 /* ---- the archive (assets.py's build_bank and pack_bank) -------------------- */
 
 static void lzss(const uint8_t *data, size_t len, buf *out) {
@@ -2199,6 +2285,9 @@ static void build_bank(const char *dir, uint32_t slot, const ynode *crcs, uint8_
         } else if (fl > 9 && !strcmp(file + fl - 9, ".snd.yaml")) {
             stem[fl - 9] = 0;
             build_sound(dir, stem, &raw);
+        } else if (fl > 9 && !strcmp(file + fl - 9, ".fnt.yaml")) {
+            stem[fl - 9] = 0;
+            build_font(dir, stem, &raw);
         } else if (fl > 5 && !strcmp(file + fl - 5, ".yaml")) {
             die("%s/%s: an archive's index isn't something a pack holds", dir, file);
         } else {

@@ -13,7 +13,8 @@ are checked too) and checks:
    below: a picture's palette, a stage map's cells, a legend line and a
    layer grown, the three stored tables' fields and records, waves replaced
    by other PCM in both sound entries, one with a loop, one re-encoded from
-   its own samples, one made raw16), the asset archive is
+   its own samples, one made raw16, a glyph of each font, a palette row
+   more in font 72), the asset archive is
    tools/assets.py's build_bank of the same files, byte for byte, and
    every edited entry is changed.
 
@@ -181,6 +182,30 @@ def edit(tree):
     t2.write_text(text[:span[0]] + entry + text[span[1]:])
     done.append((f"033 (T2): wave {k1} a longer sine, wave {k2} (a loop) re-encoded "
                  f"from its samples, wave {k3} raw16 and half as long", [33]))
+    # the fonts: 71's `E` (0x1E) a pattern that isn't the same upside down,
+    # 72's palettes a row more (the glyphs' offset moves) and its `e` the same
+    import png
+    for num, c in ((71, 0x1E), (72, 0x1E)):
+        f = b / f"{num:03d}.png"
+        fy = (b / f"{num:03d}.fnt.yaml").read_text()
+        w = int(re.search(r"^w: (\d+)", fy, flags=re.M).group(1))
+        h = int(re.search(r"^h: (\d+)", fy, flags=re.M).group(1))
+        pw, ph, rows, info = png.Reader(filename=str(f)).read()
+        rows = [list(r) for r in rows]
+        x0, y0 = (c % 16) * w, (c // 16) * h
+        for y in range(h):
+            for x in range(w):
+                rows[y0 + y][x0 + x] = (x + 2 * y) % 16 if y < h // 3 else ((x ^ y) & 1) * 15
+        with open(f, "wb") as fh:
+            png.Writer(pw, ph, palette=info["palette"], bitdepth=4).write(fh, rows)
+    pal = b / "072.pal.png"
+    _, _, rows, _ = png.Reader(filename=str(pal)).asRGBA8()
+    rows = [list(r) for r in rows]
+    rows.append([v for i in range(16) for v in (i * 16, 255 - i * 16, 0x5A, 255 if i else 0)])
+    with open(pal, "wb") as fh:
+        png.Writer(16, len(rows), greyscale=False, alpha=True, bitdepth=8).write(fh, rows)
+    sub1(b / "072.fnt.yaml", r"^palettes: (\d+)", lambda g: f"palettes: {int(g.group(1)) + 1}")
+    done.append(("font 71: a glyph's pixels; font 72: a glyph and a palette row more", [71, 72]))
     return done
 
 

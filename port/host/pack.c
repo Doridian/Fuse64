@@ -826,6 +826,13 @@ static void put_floats(buf *b, const ynode *v, int n, const char *what) {
         bbe32(b, float_of(v->items[i], what));
 }
 
+/* m[key], or m[old]: the yaml's name before the field's meaning was known
+   (a pose's `words`, a track's `x`, `y`, `z`; bm64model.py's _key) */
+static const ynode *ymap_or(const ynode *m, const char *key, const char *old) {
+    const ynode *v = ymap(m, key);
+    return v ? v : ymap(m, old);
+}
+
 static void build_model(const char *dir, const char *stem, buf *out) {
     char *yname = malloc(strlen(dir) + strlen(stem) + 16);
     sprintf(yname, "%s/%s.mdl.yaml", dir, stem);
@@ -933,10 +940,10 @@ static void build_model(const char *dir, const char *stem, buf *out) {
                 bbe32(&b->bytes, (uint32_t)parts->n);
                 for (int j = 0; j < parts->n; j++) {
                     const ynode *pt = parts->items[j];
-                    const ynode *wd = seq_of(ymap(pt, "words"), "words");
+                    const ynode *wd = seq_of(ymap_or(pt, "path", "words"), "path");
                     bbe32(&b->bytes, (uint32_t)wd->n);
                     for (int m = 0; m < wd->n; m++)
-                        bbe32(&b->bytes, (uint32_t)int_of(wd->items[m], "words"));
+                        bbe32(&b->bytes, (uint32_t)int_of(wd->items[m], "path"));
                     put_floats(&b->bytes, ymap(pt, "pos"), 3, "pos");
                     put_floats(&b->bytes, ymap(pt, "rot"), 3, "rot");
                     put_floats(&b->bytes, ymap(pt, "scale"), 3, "scale");
@@ -958,13 +965,13 @@ static void build_model(const char *dir, const char *stem, buf *out) {
                     if (tag47) {
                         bbe32(&b->bytes, 0x2F);
                         bbe32(&b->bytes, (uint32_t)keys->n);
-                        bbe32(&b->bytes, (uint32_t)int_of(ymap(t, "x"), "x"));
+                        bbe32(&b->bytes, (uint32_t)int_of(ymap_or(t, "start", "x"), "start"));
                     } else {
                         bbe32(&b->bytes, 0x30);
-                        bbe32(&b->bytes, (uint32_t)int_of(ymap(t, "x"), "x"));
-                        bbe32(&b->bytes, (uint32_t)int_of(ymap(t, "y"), "y"));
+                        bbe32(&b->bytes, (uint32_t)int_of(ymap_or(t, "start", "x"), "start"));
+                        bbe32(&b->bytes, (uint32_t)int_of(ymap_or(t, "length", "y"), "length"));
                         bbe32(&b->bytes, (uint32_t)keys->n);
-                        bbe32(&b->bytes, (uint32_t)int_of(ymap(t, "z"), "z"));
+                        bbe32(&b->bytes, (uint32_t)int_of(ymap_or(t, "pose", "z"), "pose"));
                     }
                     for (int m = 0; m < keys->n; m++) {
                         const ynode *kk = seq_of(keys->items[m], "keys[]");

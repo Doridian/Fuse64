@@ -305,11 +305,15 @@ glyphs of 24x24 and 8x12 upright, 16 a row, with their palettes as a
 PNG and a small yaml (`tools/assetlib/bm64font.py`); both rebuild byte
 for byte in us, eu and jp, and an edited glyph shows in the port's
 menus; docs/ASSETS.md, "The text fonts" and "Fonts as PNG sheets".
-Next: the sequences as MIDI
-(kept as libaudio's compact sequences), T2's voice scripts as text
-(kept as bytes), the meaning of the
-animation tracks' fields, of the cells' untested bits and of the
-tables' keys.
+The models'
+poses' and animation tracks' fields are understood from their players
+(45170, 46300) and named in the yaml by what they do: a pose's `path`
+to a node and its translation, rotation (degrees) and scale; a key pose
+track's `start` and `[pose, frames]` keys; a weight track's `start`,
+`length`, `pose` and `[frame, weight]` keys (docs/ASSETS.md, "Models";
+the old names still read). Next: the sequences as MIDI (kept as libaudio's compact sequences),
+T2's voice scripts as text (kept as bytes), the meaning of the cells'
+untested bits and of the tables' keys.
 
 ## Phase 6 — PC port
 

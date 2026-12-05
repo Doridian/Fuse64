@@ -50,8 +50,11 @@ harness"): two and then four games in one process over a simulated link
 that delays, reorders and loses packets, battle.<v>.txt's menus into
 battle mode with the other players made up, every game's state hash
 compared at every frame and their whole states at the end; the same with
-a pad changed on one peer at one frame, which must be found; the rollback
-smoke test (every 7 frames, 8 frames restored and played again: the hashes
+a pad changed on one peer at one frame, which must be found; rollback
+(phase 4: no input delay, the pads that haven't come predicted, frames
+played again on a misprediction) over the same links, whose confirmed
+frames' hashes must be the lockstep runs', and its own fault check; the
+rollback smoke test (every 7 frames, 8 frames restored and played again: the hashes
 and the whole state the same); and the four players' recorded pads played
 again with --pads on each BUILD (the first one's and the others', a
 WebAssembly build under node, say), whose state hashes must be the
@@ -61,7 +64,10 @@ also matches between separate processes of the first BUILD over WebRTC
 through port/tools/signal_server.py on this machine: two players, then
 four (player=auto, 20% of the packets dropped), each peer's hash at every
 frame the same as the loopback harness's for the same pads; one paced in
-real time; and two peers whose hellos differ (the input delay), which must
+real time; rollback over WebRTC, two peers unpaced with 20 ms of latency
+and the four players paced in real time with 50 ms (their hashes the
+loopback harness's, their rollbacks a second and the worst one's time in
+the note); and two peers whose hellos differ (the input delay), which must
 both refuse the match.
 
 A cross build (port/tools/cross-*.cmake) runs under the emulator its
@@ -361,6 +367,37 @@ def netplay(builds, qemu=None, timeout=900):
         go("loopback 3", ["--input", script, "--loopback", "players=3,frames=2000,delay=2,loss=15,lat=2,jitter=3,seed=2"])
         go("loopback 4", ["--input", script, "--loopback", "players=4,delay=2,loss=20,lat=3,jitter=4,seed=2," + lb])
         go("loopback fault", ["--input", script, "--loopback", "players=2,frames=1450,fault=1:1400"], want_fail=True)
+
+        def same_hashes(name, got, want):
+            """the confirmed frames' hashes of a rollback run against a lockstep run's"""
+            if not out or out[-1][0] != name or not out[-1][1]:
+                return
+            g = open(got).read().split("\n") if os.path.exists(got) else []
+            w = open(want).read().split("\n") if os.path.exists(want) else []
+            if g != w or not w:
+                bad = next((k for k in range(min(len(g), len(w))) if g[k] != w[k]), min(len(g), len(w)))
+                out[-1] = (name, False, "line %d of its hashes differs from the lockstep run's" % bad)
+            else:
+                out[-1] = (name, True, "every confirmed frame's hash the lockstep run's; " + out[-1][2])
+
+        rb = lambda r: [l.split(": ", 2)[2] for l in r.stderr.splitlines() if ": rollback " in l][:1] if r else []
+        r = go("loopback rollback 2", ["--input", script, "--loopback", "players=2,frames=2000,delay=0,rollback=8,"
+                                       "loss=10,lat=2,jitter=2,hashes=" + os.path.join(tmp, "rb2.txt")])
+        if r is not None and out[-1][1]:
+            out[-1] = (out[-1][0], True, "; ".join(rb(r)))
+        same_hashes("loopback rollback 2", os.path.join(tmp, "rb2.txt"), os.path.join(tmp, "hashes2.txt"))
+        r = go("loopback rollback 4", ["--input", script, "--loopback", "players=4,frames=2000,delay=0,rollback=8,"
+                                       "loss=20,lat=3,jitter=4,seed=2,hashes=" + os.path.join(tmp, "rb4.txt")])
+        if r is not None and out[-1][1]:
+            out[-1] = (out[-1][0], True, "; ".join(rb(r)))
+        same_hashes("loopback rollback 4", os.path.join(tmp, "rb4.txt"), os.path.join(tmp, "hashes4.txt"))
+        go("loopback rollback 3", ["--input", script, "--loopback", "players=3,frames=2000,delay=1,rollback=4,loss=15,"
+                                   "lat=4,jitter=6,seed=3"])
+        go("loopback rollback fault", ["--input", script, "--loopback", "players=2,frames=1450,delay=0,rollback=8,"
+                                       "fault=1:1400"], want_fail=True)
+        # (the paced WebRTC match's reference: the generated players from retrace 300)
+        go("loopback 4 short", ["--input", script, "--loopback", "players=4,frames=600,delay=2,seed=2,from=300,"
+                                "hashes=" + os.path.join(tmp, "hashes4s.txt")])
         go("rollback", ["--input", script, "--players", "4", "--rollback-test", "depth=8,every=7,from=1,frames=2000"])
         want = open(os.path.join(tmp, "hashes4.txt")).read().split("\n") if os.path.exists(
             os.path.join(tmp, "hashes4.txt")) else []
@@ -443,17 +480,26 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
                 out.append((name, False, "%.1f s: not paced (%.1f s at least)" % (took, min_s)))
             else:
                 stats = [l for l in lines if "frames in" in l]
-                out.append((name, True, "%d frames, every peer's hash %s at every frame (%.1f s)%s" % (
+                rbs = [l for l in lines if ": rollback " in l]
+                worst = max((float(l.split(" ms at most")[0].split()[-1]) for l in rbs), default=0)
+                out.append((name, True, "%d frames, every peer's hash %s at every frame (%.1f s)%s%s" % (
                     len(ref), "the loopback harness's" if want else "the same", took,
-                    "; " + stats[0].split(": ", 1)[1] if stats else "")))
+                    "; " + stats[0].split(": ", 1)[1] if stats else "",
+                    "; " + rbs[0].split(": ", 2)[2] + " (the worst of every peer's: %.3f ms)" % worst if rbs else "")))
 
         match("webrtc 2", 2, None,
-              peer_spec=lambda k: "players=2,player=%d,delay=3,loss=10,pace=0,frames=2000" % (k + 1),
+              peer_spec=lambda k: "players=2,player=%d,delay=3,rollback=0,loss=10,pace=0,frames=2000" % (k + 1),
               want=os.path.join(tmp, "hashes2.txt"))
-        match("webrtc 4", 4, "players=4,player=auto,delay=2,loss=20,pace=0,frames=2000,seed=2",
+        match("webrtc 4", 4, "players=4,player=auto,delay=2,rollback=0,loss=20,pace=0,frames=2000,seed=2",
               want=os.path.join(tmp, "hashes4.txt"))
         match("webrtc paced", 2, None, peer_spec=lambda k: "players=2,player=%d,delay=2,frames=240" % (k + 1),
               min_s=3.9)
+        match("webrtc rollback 2", 2, None,
+              peer_spec=lambda k: "players=2,player=%d,delay=0,rollback=8,lag=20,loss=10,pace=0,frames=2000" % (k + 1),
+              want=os.path.join(tmp, "hashes2.txt"))
+        match("webrtc rollback 4 paced", 4,
+              "players=4,player=auto,delay=0,rollback=8,lag=50,frames=600,seed=2,from=300",
+              want=os.path.join(tmp, "hashes4s.txt"), min_s=9.9)
         match("webrtc refused", 2, None, peer_spec=lambda k: "players=2,player=%d,delay=%d,frames=100" % (k + 1, 2 + k),
               want_status=3)
     finally:

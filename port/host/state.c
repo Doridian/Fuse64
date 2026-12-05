@@ -192,6 +192,19 @@ void host_state_scrub(void) {
     }
 }
 
+static void add_none(void *p, size_t n, const char *name) {
+    (void)p;
+    (void)n;
+    (void)name;
+}
+
+int host_snapshot_supported(void) {
+    int port_reset_supported(void);
+    int host_coro_snapshots(void);
+    int fiber_state(HostStateAdd add);
+    return port_reset_supported() && host_coro_snapshots() && fiber_state(add_none);
+}
+
 HostSnapshot *host_snapshot_new(void) {
     HostSnapshot *s = calloc(1, sizeof *s);
     if (!s)

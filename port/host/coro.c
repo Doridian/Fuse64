@@ -321,6 +321,15 @@ void port_task_jump(intptr_t *buf, int v) {
    done with, its coroutine free for the next, the scheduler coroutine 0
    again.  Not with a host thread per task (CORO_PTHREAD): a game thread
    can be waiting inside one, and the threads' reset can't end it there. */
+/* whether a snapshot can take the tasks (ucontext's only: host_coro_state) */
+int host_coro_snapshots(void) {
+#if CORO_UCONTEXT
+    return 1;
+#else
+    return 0;
+#endif
+}
+
 int port_coro_resettable(void) {
 #if CORO_PTHREAD
     return 0;

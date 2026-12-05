@@ -124,6 +124,9 @@ size_t host_snapshot_size(const HostSnapshot *s);
    every frame (rollback and the loopback harness: snapshots are there) */
 void host_state_scrub(void);
 extern int host_scrub_stacks;
+/* whether this build and run can take snapshots (ucontext's threads and
+   tasks, the reset's sections; elsewhere host_snapshot_new stops) */
+int host_snapshot_supported(void);
 /* two snapshots' first difference: 0 if the same, else 1 and what differs
    written to `why` */
 int host_snapshot_cmp(const HostSnapshot *a, const HostSnapshot *b, char *why, size_t n);

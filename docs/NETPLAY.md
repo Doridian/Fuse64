@@ -446,7 +446,7 @@ Run (2026-12-04, us, wine 11.0, through 127.0.0.1; `test.py netplay`'s
 | peers (`--rtc`) | first BUILD | result |
 |---|---|---|
 | win64, Linux (FETCH: libjuice) | win64 | every check |
-| win64, Linux (the system's libdatachannel 0.24.7: libnice) | win64 | every check (the first run: two Linux peers crashed at exit after "ok", libnice's crash that PR #32 fixes, and the refused match's exit status above) |
+| win64, Linux (the system's libdatachannel 0.24.7: libnice) | win64 | every check (the first run: two Linux peers crashed at exit after "ok", libnice's crash, since fixed by port/net/nice_detach.c, and the refused match's exit status above) |
 | win64 alone | win64 | every check |
 | win32, win64, Linux (libjuice) | win32 | every check |
 

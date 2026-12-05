@@ -145,7 +145,7 @@ def tus(build, version):
             # (WebAssembly: the file through its wrapper, CMakeLists.txt's
             # reset_wrap or the overlays', which includes it)
             src = re.search(r'#include "([^"]+)"', open(wrap).read()).group(1)
-        if "/port/host/" in src or "/gen/" in src:
+        if "/port/host/" in src or "/port/net/" in src or "/gen/" in src:
             continue
         argv = split_command(e["command"]) if "command" in e else list(e["arguments"])
         if os.path.basename(argv[0]) in ("emcc", "emcc.py"):

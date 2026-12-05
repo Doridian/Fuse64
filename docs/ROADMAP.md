@@ -279,8 +279,13 @@ record chain, display lists as F3DEX 1.21 text with addresses as block
 references, vertex tables, the node hierarchy, the poses and animation
 tracks; a block can change size and everything after it moves.  All
 rebuild byte for byte in us, eu and jp, edits work; docs/ASSETS.md, "Models as
-yaml". Next: stage maps, the stored tables, sound, and the meaning of the
-animation tracks' fields.
+yaml". The 96 stage maps are a yaml each (`tools/assetlib/bm64stage.py`):
+the origin, the floor depth, and per layer its height and its cells as a
+text grid, one character per cell with a legend of the u16 values (the
+attributes 87D80's collision, floor and placement code tests). All rebuild
+byte for byte in us, eu and jp, edits work; docs/ASSETS.md, "Stage maps as
+yaml". Next: the stored tables (220, 221, 267), sound, the meaning of the
+animation tracks' fields and of the cells' untested bits.
 
 ## Phase 6 — PC port
 
@@ -332,8 +337,18 @@ docs/PORT.md), for accuracy and fidelity alike:
       nothing left), 65.5% of the lines; since 2026-11-28 also us's room
       monkey on seeds 2 and 3 (one finding fixed: 40:18's layers' tail)
       and eu's and jp's census (seed 2) and monkey (seed 3), nothing
-      left. What each room's progress unlocks is left (docs/PORT.md,
-      "What's left").
+      left. Since 2026-12-04 also the rooms' later states, us on x86-64:
+      4908M's route from 56:16 and random play from 81 points along it
+      (`port/tools/route.py`, docs/PORT.md "Off the route"; 486 runs,
+      seeds 1-3, with and without a monkey that runs from its bombs),
+      62.5% of the lines with the room sets to 67.6% with the route and
+      68.4% with its branches (Green Garden's overlays 58% to 73%, the
+      last bosses' 61% to 72%); ASan and UBSan found two reports in the
+      route (ovl_13_02's one float for three, ovl_0B_02's flat table),
+      fixed; after them the 243 branch runs (seeds 1-3) report nothing
+      under ASan and UBSan or the scattered check (seed 1). Left: what neither the any% route nor random play reaches
+      (Rainbow Palace's later rooms, the paths and phases a TAS skips),
+      and eu and jp off the route (docs/PORT.md, "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
       `rooms.py` (docs/PORT.md, "Every room"): every room's entry (the
@@ -436,6 +451,24 @@ it) and plays its sound through an AudioWorklet (docs/PORT.md).
 docs/NETPLAY.md. Its port requirements (determinism, a stepping API,
 snapshots and cross-host hashes) start in phase 6. The network code comes
 after the port runs battle mode correctly.
+
+- [x] The open question: battle mode is a fixed step per frame (one main
+  loop iteration, one retrace in the port), not scaled by elapsed
+  retraces; the requirements checked (NETPLAY.md, "Where the port
+  stands").
+- [x] NETPLAY.md phase 1, input: the four controllers set as one each
+  frame, by a program or `--pads FILE`; `--players N`.
+- [x] Snapshots of the console's whole state (5.7 MiB, about 0.1 ms to
+  save or restore warm) and a pointer-free state hash, the same on
+  x86-64 and WebAssembly; Linux's ucontext builds only.
+- [x] NETPLAY.md phase 2, the loopback harness: two and four games in
+  one process over a simulated lossy link, hashes compared every frame,
+  a rollback smoke test; `test.py netplay`.
+- [ ] Phase 3, delay-based lockstep over WebRTC (the session,
+  port/net/session.c, is written; the transport, the paced loop and the
+  handshake aren't).
+- [ ] Phase 4, rollback; phase 5, the lobby; snapshots on WebAssembly,
+  Windows and macOS.
 
 ## Out of scope, for now
 

@@ -487,9 +487,12 @@ void port_free(void *p) {
     }
 }
 
+#if PORT_LP64
+static unsigned char heap[2 * 300000] __attribute__((aligned(16)));
+#endif
+
 unsigned char *port_audio_heap(unsigned char *n64, int *len) {
 #if PORT_LP64
-    static unsigned char heap[2 * 300000] __attribute__((aligned(16)));
     if (*len * 2 > (int)sizeof heap)
         host_fatal("port_audio_heap: %d bytes", *len);
     *len *= 2;
@@ -498,4 +501,36 @@ unsigned char *port_audio_heap(unsigned char *n64, int *len) {
     (void)len;
     return n64;
 #endif
+}
+
+/* ---- the console's state (port/host/state.c; docs/NETPLAY.md, "Snapshots") ---- */
+
+void port_overlay_state(HostStateAdd add);
+void port_reset_state(HostStateAdd add);
+static HostStateAdd img_add;
+
+static void img_one(const void *p, size_t n) { img_add((void *)p, n, "image"); }
+
+/* The N64 side's state beyond the C's variables in the reset's sections:
+   the fixed-address names (the image), port_alloc's arena (as far as it
+   was ever used) and its records, the audio heap, the overlay in the
+   slot, the reset count.  The sbrk arena (gmalloc's heap) is whole: past
+   40300.c's bump pointer it keeps what was there before main_code's init
+   set the pointer back (at a scene's change), and gmalloc doesn't clear
+   what it gives out, so a snapshot of it up to the pointer let one game's
+   bytes into another's blocks (the loopback harness found it). */
+void port_n64_state(HostStateAdd add) {
+    port_reset_state(add);
+    img_add = add;
+    port_image_each(0, PORT_RDRAM_SIZE, img_one);
+    add(arena, high, "memory.arena");
+    add(blocks, nblocks * sizeof blocks[0], "memory.blocks");
+    add(&nblocks, sizeof nblocks, "memory.nblocks");
+    add(&top, sizeof top, "memory.top");
+    add(&high, sizeof high, "memory.high");
+    add(&arena_ready, sizeof arena_ready, "memory.arena_ready");
+#if PORT_LP64
+    add(heap, sizeof heap, "memory.audio_heap");
+#endif
+    port_overlay_state(add);
 }

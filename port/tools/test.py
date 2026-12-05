@@ -5,6 +5,7 @@
   test.py same BUILD_A BUILD_B [--scenario NAME ...] [--renderer R]
   test.py tas BUILD [--movie 4908M ...] [--emu DIGEST] [--save]
   test.py pack BUILD --pack PACK [--scenario NAME ...]
+  test.py netplay BUILD [BUILD ...] [--save]
 
 `pack` runs the scenarios from a resource pack (port/make_pack.py's, made
 from the build's version's ROM), which must give the ROM's references, then
@@ -39,6 +40,18 @@ resets (the port's reset button: docs/PORT.md, "The reset button"), each
 part between resets compared with the emulator's frame by frame
 (digest_cmp.py), and the port's digest's hashes and save with the
 references.
+
+`netplay` runs the netplay harness (docs/NETPLAY.md, "The loopback
+harness"): two and then four games in one process over a simulated link
+that delays, reorders and loses packets, battle.<v>.txt's menus into
+battle mode with the other players made up, every game's state hash
+compared at every frame and their whole states at the end; the same with
+a pad changed on one peer at one frame, which must be found; the rollback
+smoke test (every 7 frames, 8 frames restored and played again: the hashes
+and the whole state the same); and the four players' recorded pads played
+again with --pads on each BUILD (the first one's and the others', a
+WebAssembly build under node, say), whose state hashes must be the
+harness's at every frame, and the references' (--save writes them).
 
 A cross build (port/tools/cross-*.cmake) runs under the emulator its
 CMake cache names, or --qemu's; the WebAssembly build under node.
@@ -255,6 +268,81 @@ TAS_SEED = "0x1997"     # emu_digest.py's pinned seed (tools/shift_check.py)
 TAS_BIZHAWK = {"4908M"}  # the movies emu_digest.py plays on BizHawk's core
 
 
+def exe_of(build, qemu=None):
+    """the build's program and what runs it (an emulator, node), as run() does"""
+    exe = os.path.join(build, "fuse64")
+    emu = qemu or cache_value(build, "CMAKE_CROSSCOMPILING_EMULATOR")
+    if os.path.exists(exe + ".js"):
+        exe, emu = exe + ".js", "node"
+    elif os.path.exists(exe + ".exe"):
+        exe = exe + ".exe"
+        os.environ.setdefault("WINEDEBUG", "-all")
+    return ([emu] if emu else []) + [exe]
+
+
+def netplay(builds, qemu=None, timeout=900):
+    """the loopback harness, the rollback test and the cross-host replay
+    (docs/NETPLAY.md); a list of (what, ok, note), and the hashes' sha1"""
+    ver = cache_value(builds[0], "PORT_VERSION") or "us"
+    rom = os.path.join(ROOT, "baserom.%s.z64" % ver)
+    script = os.path.join(ROOT, "tools/inputs/battle.%s.txt" % ver)
+    own = os.path.join(ROOT, "port/tools/inputs/battle.%s.txt" % ver)
+    script = own if os.path.exists(own) else script
+    env = dict(os.environ)
+    for k in ("PORT_WARP", "PORT_MONKEY", "PORT_DIGEST", "PORT_NO_DRAW", "PORT_SEED", "PORT_STATE_SKIP"):
+        env.pop(k, None)
+    out = []
+    tmp = tempfile.mkdtemp(prefix="fuse64-netplay-")
+    try:
+        def go(name, args, want_fail=False, build=builds[0], extra_env=None):
+            save = os.path.join(tmp, "save-" + name)
+            os.makedirs(save, exist_ok=True)
+            cmd = exe_of(build, qemu if build == builds[0] else None) + ["--headless", "--save-dir", save] + args + [rom]
+            e = dict(env)
+            e.update(extra_env or {})
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=e)
+            except subprocess.TimeoutExpired:
+                out.append((name, False, "timed out after %d s" % timeout))
+                return None
+            lines = [l for l in r.stderr.splitlines() if l.startswith("netplay:")]
+            if want_fail:
+                ok = r.returncode == 1 and any("DESYNC" in l for l in lines)
+                note = "found" if ok else "NOT FOUND (exit %d)" % r.returncode
+            else:
+                ok = r.returncode == 0
+                note = (lines[-2] if len(lines) >= 2 else "") if ok else "exit %d: %s" % (
+                    r.returncode, r.stderr[-1500:])
+            out.append((name, ok, note))
+            return r
+
+        lb = "frames=2000,record=%s,hashes=%s" % (os.path.join(tmp, "pads4.txt"), os.path.join(tmp, "hashes4.txt"))
+        go("loopback 2", ["--input", script, "--loopback", "players=2,frames=2000,delay=3,loss=10,lat=2,jitter=2"])
+        go("loopback 4", ["--input", script, "--loopback", "players=4,delay=2,loss=20,lat=3,jitter=4,seed=2," + lb])
+        go("loopback fault", ["--input", script, "--loopback", "players=2,frames=1450,fault=1:1400"], want_fail=True)
+        go("rollback", ["--input", script, "--players", "4", "--rollback-test", "depth=8,every=7,from=1,frames=2000"])
+        want = open(os.path.join(tmp, "hashes4.txt")).read().split("\n") if os.path.exists(
+            os.path.join(tmp, "hashes4.txt")) else []
+        want = [l for l in want if l]
+        for i, b in enumerate(builds):
+            name = "replay %s" % os.path.basename(os.path.normpath(b))
+            got = os.path.join(tmp, "replay%d.txt" % i)
+            r = go(name, ["--pads", os.path.join(tmp, "pads4.txt"), "--players", "4", "--frames", str(2000 + 1),
+                          "--state-hash", got], build=b, extra_env={"PORT_NO_DRAW": "1"})
+            if r is None or r.returncode != 0 or not want:
+                continue
+            g = [l for l in open(got).read().split("\n") if l and not l.startswith("0 ")]
+            bad = next((k for k in range(min(len(g), len(want))) if g[k] != want[k]), None)
+            out[-1] = (name, bad is None and len(g) == len(want),
+                       "every frame's hash the harness's" if bad is None and len(g) == len(want) else
+                       "frame %s differs: %s, the harness's %s" % (bad, g[bad] if bad is not None else len(g),
+                                                                  want[bad] if bad is not None else len(want)))
+        digest = hashlib.sha1("\n".join(want).encode()).hexdigest() if want else None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return ver, out, digest
+
+
 def tas(build, movie, emu_digest=None, qemu=None, draw=False, timeout=7200):
     """Replay a movie's emulator digest in one run, through its soft resets:
     (ver, hashes, [(part, frames the same before the first difference, the
@@ -324,7 +412,7 @@ def tas(build, movie, emu_digest=None, qemu=None, draw=False, timeout=7200):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["run", "same", "tas", "pack"])
+    ap.add_argument("cmd", choices=["run", "same", "tas", "pack", "netplay"])
     ap.add_argument("builds", nargs="+")
     ap.add_argument("--scenario", action="append", choices=sorted(SCENARIOS))
     ap.add_argument("--qemu", help="the emulator to run the (first) build under")
@@ -343,6 +431,22 @@ def main():
     names = a.scenario or DEFAULT
     refs = json.load(open(REFS)) if os.path.exists(REFS) else {}
     fails = 0
+    if a.cmd == "netplay":
+        ver, results, digest = netplay(a.builds, a.qemu)
+        for name, ok, note in results:
+            print("%s/netplay %s: %s%s" % (ver, name, "ok" if ok else "FAILED", ": " + note if note else ""))
+            fails += not ok
+        key = "%s/netplay" % ver
+        if a.save and digest:
+            refs[key] = {"hashes": digest}
+            json.dump(refs, open(REFS, "w"), indent=1, sort_keys=True)
+            open(REFS, "a").write("\n")
+            print("%s: saved" % key)
+        elif key in refs:
+            same = digest == refs[key]["hashes"]
+            print("%s hashes: %s" % (key, "ok" if same else "DIFFER from the references"))
+            fails += not same
+        sys.exit(1 if fails else 0)
     if a.cmd == "tas":
         for movie in a.movie or ["4908M"]:
             ver, hashes, results = tas(a.builds[0], movie, a.emu, a.qemu, a.draw)

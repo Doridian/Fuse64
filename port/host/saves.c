@@ -58,3 +58,10 @@ int host_pak_present(int pad) {
     (void)pad;
     return 0;
 }
+
+/* the console's state (state.c): the EEPROM's bytes (the game's writes go
+   through to the file as well; a restore doesn't write it) */
+void host_saves_state(HostStateAdd add) {
+    load();
+    add(eeprom, sizeof eeprom, "saves.eeprom");
+}

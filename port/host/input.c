@@ -22,21 +22,39 @@
  * A `# set KEY=V,...` line (emu_digest.py --segment: a recorded room played
  * from a warp) sets that state at the read of the next line's frame, before
  * the read's line is written (digest.c's port_digest_set).
+ * PORT_REPLAY_END=FRAME ends the last part before that frame: the replay
+ * is over at the first read of a later frame (with PORT_MONKEY, random
+ * play from a recorded route's state: port/tools/route.py).
  * PORT_REPLAY_PART=N starts at the N-th part (from 0) instead, on a
  * power-on (with the save the part before wrote: a cold boot where the
  * movie had a soft reset).
  *
- * PORT_MONKEY=SEED[:FROM[:START]] drives controller 1 at random from
+ * PORT_MONKEY=SEED[:FROM[:START[:FLEE]]] drives controller 1 at random from
  * retrace FROM (default 0; before it the script, if any): the stick held
  * in one of 16 directions (or let go) for 8 to 90 retraces at a time,
  * with A tapped and held (bombs, carrying one), B (kicks, throws), Z,
  * R, L and the C buttons pressed now and then; START too if START is 1
- * (the pause menu, which can leave the stage: off by default).  The
+ * (the pause menu, which can leave the stage: off by default).  With
+ * FLEE 1 each bomb it drops (an A tap) is followed by a run away from it
+ * at full tilt in a random direction, and no other bomb until that ends
+ * (it lives longer, and gets farther into a room).  The
  * generator is stepped a fixed number of times every retrace, in integer
  * arithmetic only, so a seed gives the same run on every host
  * (docs/PORT.md, "Every stage").  With --replay, the replay owns
  * controller 1 for as long as it has frames; past its last frame the
  * monkey takes it, from retrace FROM on.
+ *
+ * The four controllers as one (docs/NETPLAY.md, "Input"): the host sets
+ * all four for each frame, at the frame's boundary (main.c's retrace),
+ * and every read of that frame gets them.  The source is a program
+ * (host_pads_set: the netplay session, port/host/netplay.c) or a file
+ * (--pads FILE: `retrace W1 W2 W3 W4` lines, each controller's word in
+ * the scripts' layout, held from that retrace on; what the loopback
+ * harness records), and --players N says how many are plugged in (the
+ * game asks at boot: the battle setup's human players).  Without either,
+ * controller 1 is the script's, the replay's, the monkey's or the live
+ * pad's as above, and the others the live pads' (--players N: plugged in,
+ * nothing pressed, with a script).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +73,18 @@ static uint32_t script_word;
 static int have_script;
 
 const char *host_replay_path;
+
+/* the four controllers set as one: by a program (host_pads_set) or --pads */
+const char *host_pads_path;
+int host_players = 1;
+static int pads_set;
+static HostPad pads[4];
+typedef struct {
+    unsigned frame;
+    uint32_t w[4];
+} PadsStep;
+static PadsStep *psteps;
+static int npsteps, pat;
 
 /* a part of the digest: from the power-on or a reset to the next reset */
 typedef struct {
@@ -172,6 +202,14 @@ static void replay_init(void) {
     }
     fclose(f);
     free(frames);
+    /* PORT_REPLAY_END=FRAME: the last part ends before that frame (a branch
+       off a recorded route: the monkey takes over there, route.py) */
+    e = getenv("PORT_REPLAY_END");
+    if (e && *e) {
+        unsigned end = (unsigned)strtoul(e, NULL, 0);
+        if (end < parts[nparts - 1].frames)
+            parts[nparts - 1].frames = end;
+    }
     if (want < 0 || want >= nparts)
         host_fatal("--replay %s: no part %d (PORT_REPLAY_PART)", host_replay_path, want);
     part_begin(want);
@@ -255,8 +293,8 @@ static void replay_poll(unsigned frame) {
 }
 
 static struct {
-    int on, start;
-    unsigned from;
+    int on, start, flee;
+    unsigned from, flee_left;
     uint64_t s;
     unsigned seg_left, hold_a, hold_b, hold_o;
     uint16_t other;
@@ -283,8 +321,11 @@ static void monkey_init(void) {
     uint64_t seed = strtoull(e, &end, 0);
     if (*end == ':') {
         monkey.from = (unsigned)strtoul(end + 1, &end, 0);
-        if (*end == ':')
-            monkey.start = atoi(end + 1);
+        if (*end == ':') {
+            monkey.start = (int)strtol(end + 1, &end, 0);
+            if (*end == ':')
+                monkey.flee = atoi(end + 1);
+        }
     }
     monkey.on = 1;
     /* splitmix64 of the seed, never 0 */
@@ -317,13 +358,27 @@ static void monkey_frame(void) {
         }
     }
     monkey.seg_left--;
-    /* A: a tap (a bomb) about every 40 retraces, a long hold every 300 */
+    if (monkey.flee_left)
+        monkey.flee_left--;
+    /* A: a tap (a bomb) about every 40 retraces, a long hold every 300;
+       FLEE: no new bomb while running from the last */
     if (monkey.hold_a)
         monkey.hold_a--;
+    else if (monkey.flee_left)
+        ;
     else if (r1 % 300 == 0)
         monkey.hold_a = 30 + (r1 >> 16) % 61;
-    else if (r1 % 40 == 1)
+    else if (r1 % 40 == 1) {
         monkey.hold_a = 2 + (r1 >> 16) % 5;
+        if (monkey.flee) {
+            /* the bomb is down: away from it at full tilt, in one of the
+               16 directions, for 60 to 123 retraces (the fuse is ~150) */
+            unsigned d = (r1 >> 20) % 16;
+            monkey.x = dir[d][0];
+            monkey.y = dir[d][1];
+            monkey.seg_left = monkey.flee_left = 60 + (r1 >> 24) % 64;
+        }
+    }
     /* B: a tap about every 50 */
     if (monkey.hold_b)
         monkey.hold_b--;
@@ -348,7 +403,60 @@ uint16_t host_live_buttons[4];
 int8_t host_live_x[4], host_live_y[4];
 int host_live_present[4] = { 1, 0, 0, 0 };
 
+static void from_m64p(uint32_t w, uint16_t *b, int8_t *x, int8_t *y);
+
+static void pads_init(void) {
+    FILE *f = fopen(host_pads_path, "r");
+    char line[256];
+    int cap = 0;
+    if (!f)
+        host_fatal("--pads %s: can't open it", host_pads_path);
+    while (fgets(line, sizeof line, f)) {
+        PadsStep st;
+        unsigned long w[4];
+        if (line[0] == '#' || sscanf(line, "%u %lx %lx %lx %lx", &st.frame, &w[0], &w[1], &w[2], &w[3]) != 5)
+            continue;
+        for (int i = 0; i < 4; i++)
+            st.w[i] = (uint32_t)w[i];
+        if (npsteps == cap) {
+            cap = cap ? cap * 2 : 256;
+            psteps = realloc(psteps, (size_t)cap * sizeof *psteps);
+        }
+        psteps[npsteps++] = st;
+    }
+    fclose(f);
+    pads_set = 1;
+}
+
+/* the four controllers for the next frame (the netplay session's) */
+void host_pads_set(const HostPad p[4]) {
+    memcpy(pads, p, sizeof pads);
+    pads_set = 1;
+}
+
+/* a pad as the scripts' word and back (mupen64plus's BUTTONS layout) */
+uint32_t host_pad_word(const HostPad *p);
+void host_pad_from_word(HostPad *p, uint32_t w) { from_m64p(w, &p->buttons, &p->x, &p->y); }
+
+/* the script's word at retrace `frame` (--input's; 0 without one) */
+uint32_t host_script_at(unsigned frame) {
+    uint32_t w = 0;
+    int lo = 0, hi = nsteps;
+    while (lo < hi) {           /* the last step at or before frame */
+        int m = (lo + hi) / 2;
+        if (steps[m].frame <= frame)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    if (lo > 0)
+        w = steps[lo - 1].word;
+    return w;
+}
+
 void host_input_init(void) {
+    if (host_pads_path)
+        pads_init();
     monkey_init();
     if (host_replay_path) {
         replay_init();
@@ -379,6 +487,13 @@ void host_input_init(void) {
 }
 
 void host_input_frame(void) {
+    if (host_pads_path) {
+        while (pat < npsteps && psteps[pat].frame <= host_vi_count) {
+            for (int i = 0; i < 4; i++)
+                from_m64p(psteps[pat].w[i], &pads[i].buttons, &pads[i].x, &pads[i].y);
+            pat++;
+        }
+    }
     if (!host_replay_path)
         while (at < nsteps && steps[at].frame <= host_vi_count)
             script_word = steps[at++].word;
@@ -427,11 +542,15 @@ static uint32_t to_m64p(uint16_t b, int8_t x, int8_t y) {
     return r | (uint32_t)(uint8_t)x << 16 | (uint32_t)(uint8_t)y << 24;
 }
 
+uint32_t host_pad_word(const HostPad *p) { return to_m64p(p->buttons, p->x, p->y); }
+
 /* the read of a frame (osContStartReadData, through port/host/digest.c):
    the pad word controller 1 gets, in mupen64plus's layout (the digest's
    PAD), which --replay picks by the frame, or the monkey's once it has
    the pad */
 uint32_t host_input_poll(unsigned frame) {
+    if (pads_set)
+        return host_pad_word(&pads[0]);
     if (host_replay_path)
         replay_poll(frame);
     if (monkey_has_pad())
@@ -444,6 +563,14 @@ int host_input(int pad, uint16_t *buttons, int8_t *x, int8_t *y) {
     *x = *y = 0;
     if (pad < 0 || pad > 3)
         return 0;
+    if (pads_set) {
+        if (pad >= host_players)
+            return 0;
+        *buttons = pads[pad].buttons;
+        *x = pads[pad].x;
+        *y = pads[pad].y;
+        return 1;
+    }
     if (pad == 0 && monkey_has_pad()) {
         *buttons = monkey.word;
         *x = monkey.x;
@@ -452,7 +579,7 @@ int host_input(int pad, uint16_t *buttons, int8_t *x, int8_t *y) {
     }
     if (have_script) {
         if (pad != 0)
-            return 0;
+            return pad < host_players;
         from_m64p(script_word, buttons, x, y);
         return 1;
     }

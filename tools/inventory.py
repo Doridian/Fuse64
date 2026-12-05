@@ -23,7 +23,8 @@ bytes alone:
   model_nodl  a "64" container with no display list (collision shapes?)
   image       a "64" container of images: CI4 (kind 0x12), CI8 (0x15) or
               RGBA32 (0x19), each frame a pixel block and a palette
-  stage_map   a plain table (byte 0 = a count) of tile maps, 5 + n*k bytes
+  stage_map   a stage map: a layer count, then layers of 8x8-cell blocks
+              (tools/assetlib/bm64stage.py)
   sound_seq   entry 32, "S2": MIDI-like sequences, an ALBankFile ("B1")
               and its samples
   sound_wave  entry 33, "T2": a table of 762 8-byte records, then waves

@@ -2326,7 +2326,12 @@ s32 func_ovl13_02_800461E0(void) {
     UnkStructA *sp28;
     s32 sp2C;
     UnkStructA *temp_v0;
+#ifdef TARGET_PC
+    Vec3f port_sp1C; /* func_8022F808 (ZeroJump 0x182B) writes three floats through &sp1C and func_80233C80 (0x1D11) reads them: on the N64 the frame's next words */
+#define sp1C port_sp1C.x
+#else
     f32 sp1C;
+#endif
 
     temp_v0 = func_ovl13_02_8004CC80(D_ovl13_02_8004DE70, 2);
     sp28 = temp_v0;
@@ -2344,6 +2349,9 @@ s32 func_ovl13_02_800461E0(void) {
     }
     func_ovl13_02_8004D1C0(sp28);
     return sp2C;
+#ifdef TARGET_PC
+#undef sp1C
+#endif
 }
 
 void func_ovl13_02_800460C0(void) {

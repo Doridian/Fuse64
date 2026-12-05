@@ -2171,17 +2171,20 @@ void host_gfx_retrace(void) {
         be->retrace();
 }
 
+/* the graphics tasks not drawn: PORT_NO_DRAW=1 (-1: not read yet), or the
+   netplay harness's choice */
+int host_gfx_no_draw = -1;
+
 int host_gfx_task(const void *dl, uint32_t size) {
-    static int no_draw = -1;
-    if (no_draw < 0) {
+    if (host_gfx_no_draw < 0) {
         const char *e = getenv("PORT_NO_DRAW");
-        no_draw = e && *e && *e != '0';
+        host_gfx_no_draw = e && *e && *e != '0';
     }
     if (host_verbose > 1)
         host_log("gfx task %p at retrace %u\n", dl, host_vi_count);
     dl_init();
     (void)size;
-    if (no_draw)            /* (debugging: the game's logic alone) */
+    if (host_gfx_no_draw)   /* (debugging: the game's logic alone) */
         return 1;
     if (host_fbw_on)
         host_fbw_task(1);

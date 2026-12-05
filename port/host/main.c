@@ -327,6 +327,14 @@ static void usage(const char *argv0) {
             "                      player's data directory with the ROM it asked for)\n"
             "  --wav FILE          the sound to a WAV file\n"
             "  --hash              print each retrace's picture hash\n"
+            "  --state-hash FILE   each frame's state hash (pointer-free, the same on every host) to FILE\n"
+            "  --pads FILE         the four controllers from FILE (`retrace W1 W2 W3 W4` lines, m64p words,\n"
+            "                      held from that retrace on; docs/NETPLAY.md), implies --deterministic\n"
+            "  --players N         controllers 1 to N plugged in (with --pads or --loopback; default 1)\n"
+            "  --loopback SPEC     the netplay harness: N instances in this process over a simulated link\n"
+            "                      (docs/NETPLAY.md, \"The loopback harness\"); exits 1 on a desync\n"
+            "  --rollback-test SPEC  restore K frames back and play them again, every E frames: the hashes\n"
+            "                      and the whole state must come out the same; exits 1 if not\n"
             "  --vi-raw            show the color image as it is, without the VI's filters\n"
             "  --scale N           gl-fast's internal resolution, N times the N64's (1 to 8; with a window and\n"
             "                      no --renderer, 3; else 1: within the thresholds of soft's; more: the picture\n"
@@ -361,8 +369,6 @@ static void usage(const char *argv0) {
             argv0, ROM_DEFAULT);
     exit(2);
 }
-
-static int print_hash;
 
 #if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
 /* the next animation frame, or a timer if none comes (a hidden page has
@@ -427,6 +433,133 @@ static void dump_rdram(void) {
     }
 }
 
+/* ---- the loop --------------------------------------------------------------------- */
+
+/* The retraces' clock: the next one due and the last one raised (the
+   console's state: host_main_state), and interpolation's display clock
+   (the host's: what is presented, not what the game does). */
+static uint64_t vi_period, next_vi, last_vi;
+static uint64_t disp_period, next_disp;
+static int print_hash;
+
+/* the state hash at each frame's boundary (--state-hash FILE: `retrace hash`
+   lines, port/host/state.c's pointer-free hash; docs/NETPLAY.md) */
+static FILE *state_hash_out;
+
+/* The loop until the next retrace is due: every thread waits for it,
+   nothing is pending, and the frame the game began at the last retrace is
+   done (a frame's boundary: where the state is saved and restored, and the
+   controllers set for the next frame: docs/NETPLAY.md).  0 when the run
+   ends there (an NMI in a build without the soft reset). */
+static int run_to_retrace(void) {
+    for (;;) {
+        deliver_pending();
+        uint64_t now = host_now_ns();
+        if (nmi_pending && now >= nmi_at) {
+            soft_reset();
+            if (nmi_end)
+                return 0;
+            continue;
+        }
+        if (now >= next_vi) {
+            if (state_hash_out)
+                fprintf(state_hash_out, "%u %016llx\n", host_vi_count, (unsigned long long)host_state_hash());
+            return 1;
+        }
+        uint64_t deadline = port_irq_timers(host_ticks());
+        uint64_t wake = next_vi;
+        /* (rounded up: at deadline * 64 / 3 the counter may not be there yet) */
+        if (deadline != ~0ull && (deadline * 64 + 2) / 3 < wake)
+            wake = (deadline * 64 + 2) / 3;
+        if (nmi_pending && nmi_at < wake)
+            wake = nmi_at;
+        if (npending)
+            continue;
+        if (host_run_one())
+            continue;
+        if (disp_period) {
+            /* (every thread waits: the game's frame is drawn) */
+            now = host_now_ns();
+            if (now >= next_disp) {
+                while (next_disp <= now)
+                    next_disp += disp_period;
+                double phase = (double)(now - last_vi) / (double)vi_period;
+                host_video_between(phase < 1 ? phase : 1);
+                continue;
+            }
+            if (next_disp < wake)
+                wake = next_disp;
+        }
+        if (deterministic) {
+            if (wake > virtual_ns)
+                virtual_ns = wake;
+            continue;
+        }
+        now = host_now_ns();
+        if (wake > now + 50000) {
+#ifdef __EMSCRIPTEN__
+            emscripten_sleep((unsigned)((wake - now) / 1000000));
+#ifdef PORT_WASM_WEB
+            last_yield = emscripten_get_now();
+#endif
+#else
+            struct timespec ts = { (time_t)((wake - now) / 1000000000ull), (long)((wake - now) % 1000000000ull) };
+            nanosleep(&ts, NULL);
+#endif
+        }
+    }
+}
+
+/* The retrace at a boundary: the host's work at it (the picture shown,
+   the controllers' next state) and the VI's interrupt, which starts the
+   game's next frame.  0 when the run ends at it (--frames, the window
+   closed). */
+static int do_retrace(void) {
+    uint64_t now = host_now_ns();
+    last_vi = next_vi;
+    next_vi += vi_period;
+    if (!deterministic && now > next_vi + 4 * vi_period)
+        next_vi = now + vi_period;      /* fell behind: don't catch up */
+    host_vi_count++;
+    host_gfx_retrace();
+    dump_rdram();
+    host_input_frame();
+    host_video_frame();
+    reset_script();
+    if (print_hash)
+        printf("%u %08x\n", host_vi_count, host_frame_hash());
+    if (host_quit_requested() || (host_max_frames && (int)host_vi_count >= host_max_frames))
+        return 0;
+    port_irq_vi();
+#if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
+    /* the page: the browser's turn (input, sound, the picture shown)
+       after a retrace when it hasn't had one for 12 ms, even when
+       the game is behind and never sleeps, or the tab hangs */
+    if (emscripten_get_now() - last_yield >= 12.0) {
+        wait_display();
+        last_yield = emscripten_get_now();
+    }
+#endif
+    return 1;
+}
+
+/* One frame, for the netplay harness (port/host/netplay.c): from a
+   boundary (the controllers set) to the next.  0 when the run ends. */
+int host_frame(void) { return do_retrace() && run_to_retrace(); }
+
+/* the loop's part of the console's state (port/host/state.c): the clock,
+   the events raised and not yet delivered, the reset button's NMI to come */
+void host_main_state(HostStateAdd add) {
+    add(&virtual_ns, sizeof virtual_ns, "main.virtual_ns");
+    add(pending, sizeof pending, "main.pending");
+    add(&npending, sizeof npending, "main.npending");
+    add(&nmi_pending, sizeof nmi_pending, "main.nmi_pending");
+    add(&nmi_at, sizeof nmi_at, "main.nmi_at");
+    add(&host_vi_count, sizeof host_vi_count, "main.host_vi_count");
+    add(&next_vi, sizeof next_vi, "main.next_vi");
+    add(&last_vi, sizeof last_vi, "main.last_vi");
+}
+
 #ifdef PORT_AUDIO_RECORD
 #include <sys/personality.h>
 #endif
@@ -439,6 +572,9 @@ int main(int argc, char **argv) {
     int interp = -1;                    /* --interpolation 1, --no-interpolation 0, else -1 */
     int display_hz = -1;                /* --display-hz (-1: auto) */
     double aspect = -1;                 /* --aspect's (-1: the window's) */
+    const char *netplay_mode = NULL, *netplay_spec = "";  /* --loopback, --rollback-test */
+    const char *state_hash_path = NULL;
+    int netplay_status = 0;
 #ifdef PORT_AUDIO_RECORD
     /* (the libaudio oracle's recorder: the same addresses every run, the
        heap's too, for the replay to map) */
@@ -475,6 +611,19 @@ int main(int argc, char **argv) {
             host_wav_path = argv[++i];
         else if (!strcmp(a, "--hash"))
             print_hash = 1;
+        else if (!strcmp(a, "--state-hash") && i + 1 < argc)
+            state_hash_path = argv[++i];
+        else if (!strcmp(a, "--pads") && i + 1 < argc) {
+            host_pads_path = argv[++i];
+            deterministic = 1;
+        }
+        else if (!strcmp(a, "--players") && i + 1 < argc)
+            host_players = atoi(argv[++i]);
+        else if ((!strcmp(a, "--loopback") || !strcmp(a, "--rollback-test")) && i + 1 < argc) {
+            netplay_mode = a + 2;
+            netplay_spec = argv[++i];
+            deterministic = 1;
+        }
         else if (!strcmp(a, "--vi-raw"))
             host_vi_raw = 1;
         else if (!strcmp(a, "--no-scale"))
@@ -595,17 +744,19 @@ int main(int argc, char **argv) {
     host_audio_init();
     host_input_init();
     host_gfx_init();
+    if (netplay_mode)
+        host_netplay_init(netplay_mode, netplay_spec);
     port_boot();
 
-    const uint64_t vi_period = 1000000000ull / PORT_RETRACE_HZ;
-    uint64_t next_vi = host_now_ns() + vi_period;
+    vi_period = 1000000000ull / PORT_RETRACE_HZ;
+    next_vi = host_now_ns() + vi_period;
+    last_vi = next_vi - vi_period;
     /* interpolation's display clock (docs/PORT.md, "Interpolation"): a
        present every 1/display_hz s (the virtual clock's with
        --deterministic, so the run stays the same), each the in-between
        image at its phase between the retraces, which then present nothing
        themselves.  Only for a display faster than the retraces: the game
        draws a frame every retrace. */
-    uint64_t disp_period = 0, next_disp = 0, last_vi = next_vi - vi_period;
     if (gfx_interp) {
         if (display_hz < 0)
             display_hz = host_headless ? 120 : host_video_display_hz();
@@ -623,83 +774,14 @@ int main(int argc, char **argv) {
     }
 
     reset_at = getenv("PORT_RESET");
-    for (;;) {
-        deliver_pending();
-        uint64_t now = host_now_ns();
-        if (nmi_pending && now >= nmi_at) {
-            soft_reset();
-            if (nmi_end)
-                break;
-            continue;
-        }
-        if (now >= next_vi) {
-            last_vi = next_vi;
-            next_vi += vi_period;
-            if (!deterministic && now > next_vi + 4 * vi_period)
-                next_vi = now + vi_period;      /* fell behind: don't catch up */
-            host_vi_count++;
-            host_gfx_retrace();
-            dump_rdram();
-            host_input_frame();
-            host_video_frame();
-            reset_script();
-            if (print_hash)
-                printf("%u %08x\n", host_vi_count, host_frame_hash());
-            if (host_quit_requested() || (host_max_frames && (int)host_vi_count >= host_max_frames))
-                break;
-            port_irq_vi();
-#if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
-            /* the page: the browser's turn (input, sound, the picture shown)
-               after a retrace when it hasn't had one for 12 ms, even when
-               the game is behind and never sleeps, or the tab hangs */
-            if (emscripten_get_now() - last_yield >= 12.0) {
-                wait_display();
-                last_yield = emscripten_get_now();
-            }
-#endif
-            continue;
-        }
-        uint64_t deadline = port_irq_timers(host_ticks());
-        uint64_t wake = next_vi;
-        /* (rounded up: at deadline * 64 / 3 the counter may not be there yet) */
-        if (deadline != ~0ull && (deadline * 64 + 2) / 3 < wake)
-            wake = (deadline * 64 + 2) / 3;
-        if (nmi_pending && nmi_at < wake)
-            wake = nmi_at;
-        if (npending)
-            continue;
-        if (host_run_one())
-            continue;
-        if (disp_period) {
-            /* (every thread waits: the game's frame is drawn) */
-            now = host_now_ns();
-            if (now >= next_disp) {
-                while (next_disp <= now)
-                    next_disp += disp_period;
-                double phase = (double)(now - last_vi) / (double)vi_period;
-                host_video_between(phase < 1 ? phase : 1);
-                continue;
-            }
-            if (next_disp < wake)
-                wake = next_disp;
-        }
-        if (deterministic) {
-            if (wake > virtual_ns)
-                virtual_ns = wake;
-            continue;
-        }
-        now = host_now_ns();
-        if (wake > now + 50000) {
-#ifdef __EMSCRIPTEN__
-            emscripten_sleep((unsigned)((wake - now) / 1000000));
-#ifdef PORT_WASM_WEB
-            last_yield = emscripten_get_now();
-#endif
-#else
-            struct timespec ts = { (time_t)((wake - now) / 1000000000ull), (long)((wake - now) % 1000000000ull) };
-            nanosleep(&ts, NULL);
-#endif
-        }
+    if (state_hash_path && !(state_hash_out = fopen(state_hash_path, "w")))
+        host_fatal("--state-hash %s: can't write it", state_hash_path);
+    if (run_to_retrace()) {
+        if (netplay_mode)
+            netplay_status = host_netplay_run(netplay_mode, netplay_spec);
+        else
+            while (do_retrace() && run_to_retrace())
+                ;
     }
     if (host_screenshot_prefix && !host_screenshot_every) {
         char path[1024];
@@ -717,5 +799,5 @@ int main(int argc, char **argv) {
     /* (and any other file still open, PORT_DUMP_DL's: under node nothing
        flushes them at the exit) */
     fflush(NULL);
-    return 0;
+    return netplay_status;
 }

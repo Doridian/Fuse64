@@ -59,7 +59,6 @@ const char *fiber_backend(void) { return ops->name; }
    routines) differs.  The alloca takes the stack down to the same place
    from wherever this was called: both calls come in 16-aligned, and the
    rounding is the same. */
-#define FIBER_TOP_GAP 0x10000
 void fiber_enter(void (*fn)(void *), void *arg, void *stack, size_t size) {
     volatile char *pad = NULL;
     if (stack) {
@@ -86,3 +85,31 @@ void fiber_yield(HostFiber *self) { ops->yield(self); }
 void fiber_exit(HostFiber *self) { ops->exit(self); }
 void fiber_free(HostFiber *f) { ops->free(f); }
 void fiber_call_on_loop(void (*fn)(void *), void *arg) { ops->call_on_loop(fn, arg); }
+
+/* The console's state (state.c): the fibers' contexts, in the ucontext
+   backend only (the others' are the host's: pthread's threads, Windows'
+   and emscripten's fibers); 0 where there is none to give */
+#ifdef PORT_HAVE_UCONTEXT
+void fiber_ucontext_state(HostStateAdd add);
+const void *fiber_ucontext_sp(const HostFiber *f);
+#endif
+
+int fiber_state(HostStateAdd add) {
+#ifdef PORT_HAVE_UCONTEXT
+    if (ops == &fiber_ucontext_ops) {
+        fiber_ucontext_state(add);
+        return 1;
+    }
+#endif
+    (void)add;
+    return 0;
+}
+
+const void *fiber_sp(const HostFiber *f) {
+#ifdef PORT_HAVE_UCONTEXT
+    if (ops == &fiber_ucontext_ops)
+        return fiber_ucontext_sp(f);
+#endif
+    (void)f;
+    return NULL;
+}

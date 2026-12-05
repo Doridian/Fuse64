@@ -387,7 +387,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       route (ovl_13_02's one float for three, ovl_0B_02's flat table),
       fixed; after them the 243 branch runs (seeds 1-3) report nothing
       under ASan and UBSan or the scattered check (seed 1). Left: what neither the any% route nor random play reaches
-      (Rainbow Palace's later rooms, the paths and phases a TAS skips),
+      (Rainbow Palace's later rooms, the paths and phases a TAS skips;
+      2350M's "100%" now syncs through its reset, a power cycle, on
+      BizHawk's core, and the port follows it, but it desyncs in the
+      first stage, so no route and no coverage from it yet: docs/TAS.md,
+      "The .m64 movies"),
       and eu and jp off the route (docs/PORT.md, "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.

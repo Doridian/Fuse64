@@ -1024,8 +1024,9 @@ on the port (jp), as DozerEncore's TAS is ("Replaying it on the port" in
 its docs/PORT.md), through the digest's pads by frame. 4908M's emulator
 run is BizHawk 2.8's own core's, which plays the movie to its end (every
 stage, to the last boss), so the port follows the movie itself; the
-`.m64` movies don't sync past their reset, and the port follows those
-emulator runs.
+`.m64` movies sync past their reset (a power cycle) on BizHawk's core but
+desync in the first stage, and the port follows those emulator runs
+(2350M's two boots as parts: docs/TAS.md, "On the port").
 
 ```
 make VERSION=jp                                    # the ELF, the plugins
@@ -1035,15 +1036,21 @@ port/tools/emu_digest.py jp emu.txt --movie 4908M  # what test.py does once (bui
 
 - **The emulator's side**: `emu_digest.py --movie` plays the movie as
   `tools/tas.py run` does (its core settings, BizHawk's frame length,
-  the zeroed EEPROM, the input by VI or by read, the resets), the seed
-  pinned as above; twelve minutes for 2350M. 4908M plays on BizHawk's
-  core (`--bizhawk build/tas/bizhawk/dist`, tools/bizhawk_core.sh; test.py
-  passes it), about seven minutes, with the seed the clock gives, which
-  the movie needs: a breakpoint on the generator's seeding (78CA0.c's
+  the zeroed EEPROM, the input by VI or by read, the resets). All three
+  play on BizHawk's core (`--bizhawk build/tas/bizhawk/dist`,
+  tools/bizhawk_core.sh; test.py passes it; since 2026-12-04 the `.m64`
+  movies too, which sync further there), 4908M in about seven minutes,
+  with the seed the clock gives, which the movie needs: a breakpoint on the generator's seeding (78CA0.c's
   `func_8025E6A4`, the core's debugger) records each boot's as `# seed N`
   in its part, and `--replay` seeds that boot with it (input.c,
   digest.c's `port_seed`; PORT_SEED, if set, still wins, so test.py
   leaves it out for such a digest).
+- **The power cycle.** A `.m64`'s reset (sample 0xC000) is mupen64-rr's
+  restart of the ROM, RDRAM cleared and the EEPROM kept: BizHawk's hard
+  reset, `# power VI` in the digest before its `# reset VI`. The port
+  has no power switch within a run, so test.py replays such a digest a
+  part per run (`PORT_REPLAY_PART=N`, with the save the part before
+  wrote), and joins the parts' digests for the hashes.
 - **The soft reset.** Every movie resets once (4908M at VI 523, after
   saving the hard-mode file). The button raises OS_EVENT_PRENMI, and the
   game (6BBE0.c's thread, func_8025E100) wipes the screen for 18 frames
@@ -1072,6 +1079,14 @@ the same with the threads as fibers or as host threads
 | 4908M | 78,636 retraces | 366 frames: the menus, the hard file saved, the wipe | 74,308: the title, the file select, Blue Resort's first stage (scene 56) to game over, then the attract loop (the opening, the demos) |
 | 2053M | 89,968 | 330 | 84,611: the attract loop |
 | 2350M | 233,449 | 330 | 221,097: the attract loop |
+
+Since 2026-12-04 the `.m64` movies' runs are BizHawk's core's with their
+reset as the power cycle it is (docs/TAS.md, "The .m64 movies"): the menus,
+the hard file saved, the second boot's title, file select and world
+select and the first stage (scene 56), where they desync, then the
+attract loop. Replayed a part per run (jp, x86-64), **every frame the
+same**: 2053M's 317 and 84,562, 2350M's 317 and 221,182; the test's
+references (`jp/tas-2053M`, `jp/tas-2350M`) are these runs.
 
 That 4908M run was mupen64plus 2.6.0's, desynced in the first stage. Its
 whole-game run on BizHawk's core (2026-11-22, i386 and x86-64) is **the
@@ -5118,8 +5133,9 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     room sets; ASan and UBSan found two reports in the route, fixed.
     Left: what neither the any% route nor random play reaches (Rainbow
     Palace's later rooms, the switches, paths and boss phases a TAS
-    skips: a goal-directed run, or 2350M's "100%" route, which doesn't
-    sync past its reset); eu and jp off the route (their routes are
+    skips: a goal-directed run, or 2350M's "100%" route, which since
+    2026-12-04 syncs past its reset, a power cycle, but desyncs in the
+    first stage on BizHawk's core, so no route yet: docs/TAS.md, "The .m64 movies"); eu and jp off the route (their routes are
     rooms.py's `tas`, digests not kept); i386 and Windows.
   - The default build itself ("The default layout", 2026-11-27): each
     fixed-address name is an object of its own and there is no

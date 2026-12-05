@@ -322,7 +322,7 @@ def pack_check(build, pack, names, refs):
 
 
 TAS_SEED = "0x1997"     # emu_digest.py's pinned seed (tools/shift_check.py)
-TAS_BIZHAWK = {"4908M"}  # the movies emu_digest.py plays on BizHawk's core
+TAS_BIZHAWK = {"4908M", "2053M", "2350M"}  # the movies emu_digest.py plays on BizHawk's core
 
 
 def exe_of(build, qemu=None):
@@ -652,7 +652,9 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
 
 
 def tas(build, movie, emu_digest=None, qemu=None, draw=False, timeout=7200):
-    """Replay a movie's emulator digest in one run, through its soft resets:
+    """Replay a movie's emulator digest in one run, through its soft resets
+    (a digest with power cycles, `# power VI`: the .m64 movies' resets, one
+    run per part, PORT_REPLAY_PART, on the save the part before wrote):
     (ver, hashes, [(part, frames the same before the first difference, the
     emulator's frames, the first frame that differs or None)])"""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -696,21 +698,38 @@ def tas(build, movie, emu_digest=None, qemu=None, draw=False, timeout=7200):
             del env["PORT_SEED"]    # the digest's own seeds (`# seed N`, input.c)
         for k in ("PORT_WARP", "PORT_REPLAY_PART", "PORT_RESET"):
             env.pop(k, None)
-        cmd = ([emu] if emu else []) + [exe, "--headless", "--frames", str(retraces), "--save-dir", tmp,
-                                        "--replay", emu_digest, os.path.join(ROOT, "baserom.jp.z64")]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
-        if r.returncode != 0:
-            sys.exit("tas %s: %s exited with %d:\n%s" % (movie, exe, r.returncode, r.stderr[-2000:]))
-        port_parts = 1 + sum(1 for line in open(digest) if line.startswith("# reset"))
+        def replay(env, frames):
+            cmd = ([emu] if emu else []) + [exe, "--headless", "--frames", str(frames), "--save-dir", tmp,
+                                            "--replay", emu_digest, os.path.join(ROOT, "baserom.jp.z64")]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+            if r.returncode != 0:
+                sys.exit("tas %s: %s exited with %d:\n%s" % (movie, exe, r.returncode, r.stderr[-2000:]))
+        power = any(line.startswith("# power") for line in open(emu_digest))
+        if power:
+            # (the port has no power switch within a run: a part per run, a
+            # power-on with the save the part before wrote)
+            for k in range(parts):
+                start = rows[k][0][2] if rows[k] and k else 0
+                replay(dict(env, PORT_REPLAY_PART=str(k), PORT_DIGEST="%s.%d" % (digest, k)),
+                       (rows[k][-1][2] - start if rows[k] else 0) + 1000)
+        else:
+            replay(env, retraces)
+        port_parts = parts if power else 1 + sum(1 for line in open(digest) if line.startswith("# reset"))
         for k in range(parts):
             emu_state = {row[0]: row[6] for row in rows[k]}
-            port = [(row[0], row[6]) for row in digest_cmp.read(digest, k) if row[0] in emu_state] \
+            port = [(row[0], row[6]) for row in (digest_cmp.read("%s.%d" % (digest, k)) if power
+                                                 else digest_cmp.read(digest, k)) if row[0] in emu_state] \
                 if k < port_parts else []
             # (the fields the port writes: a 64-bit host writes no pools)
             first = next((f for f, st in port if {x: emu_state[f].get(x) for x in st} != st), None)
             same = sum(1 for f, _ in port if first is None or f < first)
             results.append((k, same, len(rows[k]), first))
         eep = os.path.join(tmp, "fuse64.jp.eep")
+        if power:
+            with open(digest, "w") as f:
+                for k in range(parts):
+                    f.write("# reset\n" if k else "")
+                    f.write(open("%s.%d" % (digest, k)).read())
         hashes = digest_hashes(digest)
         hashes["eeprom"] = hashlib.sha1(open(eep, "rb").read()).hexdigest() if os.path.exists(eep) else None
     finally:

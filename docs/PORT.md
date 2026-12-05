@@ -109,7 +109,8 @@ cmake --build build-port-mips
 port/tools/test.py same build-port build-port-mips --scenario legal
 ```
 
-musl has no ucontext, so the threads and tasks there are host threads,
+musl has no ucontext, so the threads and tasks there are fiber_ctx.c's
+contexts on aarch64 (x86-64 and i386 too), and host threads elsewhere,
 one running at a time (fiber_pthread.c). aarch64 is 64-bit ("Where
 pointers are 8 bytes"); its static image is below 4 GiB, so a game
 pointer plus 0x80000000 is a 32-bit number there (port_addr, memory.c).
@@ -127,10 +128,14 @@ port/tools/test.py run build-port-win32 --scenario legal   # under wine
 
 A static i386 `fuse64.exe` by zig cc (`x86-windows-gnu`, MinGW-w64's
 runtime as zig carries it), headless so far (no SDL in the cross build).
-The game's threads and 530C0's tasks are Windows fibers (fiber_win32.c,
-coro.c; a game thread resumes in the fiber it yielded from, as
-swapcontext does), the tasks' setjmp is the compiler's own (MinGW's i386
-longjmp unwinds the SEH chain, which a task switch must not), and
+The game's threads and 530C0's tasks are fiber_ctx.c's contexts (a
+switch of our own that also switches the TIB's stack bounds and the SEH
+chain's head, so that snapshots can take them: docs/NETPLAY.md,
+"Snapshots"; Windows' own fibers before), the tasks' setjmp is the
+compiler's own (MinGW's i386 longjmp unwinds the SEH chain, which a task
+switch must not), the soft reset's and the overlays' sections are lld's
+grouped `.f64rd$`, `.f64od$`... between markers (port_reset_section.h,
+port_ovl_section.h), and
 `port_addr` takes the PE image's bounds (memory.c). test.py runs a `.exe`
 under the build's emulator (wine).
 
@@ -317,8 +322,8 @@ The match runs the virtual clock (`--deterministic`'s) one frame at a
 time, `host_frame`, paced to the retrace rate in real time: a frame once
 it is due. With rollback (`rollback=W`, the frames it may run ahead of
 the pads; `auto`, the default, is 8 where the build can take snapshots,
-Linux's and WebAssembly's, the page's too, and 0 elsewhere: Windows,
-macOS) the pads that haven't come are predicted (each
+every package's and the page's, and 0 elsewhere: host threads,
+`PORT_THREADS=pthread`) the pads that haven't come are predicted (each
 player's last, repeated) and, when they come and differ, the state from
 before the first wrong frame is restored and the frames since played
 again at once, not drawn and not heard (their sound was heard when they
@@ -446,10 +451,11 @@ changes in the build:
   overlay's `BB_EE`, from CMakeLists.txt). With every overlay's two the
   executable has about 206 sections; Mach-O's symbols number them in a
   byte (255 at most), so SDL2's own (Objective-C's) still fit.
-- **No soft reset**: the threads are host threads (the pthread fibers:
-  ucontext is deprecated there, and not looked for), as on musl, and
-  port_reset_section.h stays ELF's (Mach-O has no weak undefined name in
-  an executable).
+- **The threads**: fiber_ctx.c's contexts (ucontext is deprecated there,
+  and not looked for), so snapshots, rollback and the soft
+  reset are there; the reset's sections are `__DATA,f64rd` and `f64rb`
+  (port_reset_section.h), their bounds the linker's `section$start$`
+  names. `--ctx-check` in CI's job is their only run on a Mac.
 - **OpenGL** only in the window: macOS has no EGL, and libepoxy no
   `epoxy/egl.h` there (gfx_gl.c), so no headless `--renderer gl`; the
   window's context is 4.1 core, forward-compatible (video.c), and the
@@ -2226,8 +2232,7 @@ whatever the renderer and however the host's heap went:
 - **530C0's tasks' coroutines and stacks** (coro.c): 128 of 256 KiB,
   static, taken in order and a killed task's used again; the NMI takes
   them from the first again, as at power-on. A task's buffer keeps its
-  stack pointer. (Windows' fibers have the OS's stacks, CreateFiberEx's,
-  for the threads and the tasks alike.)
+  stack pointer.
 - **port_alloc** (port/src/memory.c; 80580.c's sounds laid out as the host
   has them): a 1 MiB arena in the image, first fit in address order, the
   blocks' records apart from it and 16 bytes after each block; the NMI
@@ -2913,10 +2918,11 @@ wrong one on a little-endian host: it returns the N64's value under
 ### Threads and tasks
 
 The game's libultra threads are fibers (DozerEncore's threads.c and
-fiber_*.c: ucontext, Win32 fibers, Asyncify, or host threads one at a
-time) run by libultra's priority rules on one OS thread; main.c's loop
-runs when no thread can and raises what the hardware would (the VI at 60
-Hz, 50 in eu; timers; SP and DP done). 530C0's cooperative tasks
+fiber_*.c: ucontext, a context switch of our own (fiber_ctx.c: Windows,
+macOS, musl), Asyncify, or host threads one at a time) run by
+libultra's priority rules on one OS thread; main.c's loop runs when no
+thread can and raises what the hardware would (the VI at 60 Hz, 50 in eu;
+timers; SP and DP done). 530C0's cooperative tasks
 (func_80297C10/func_80297C7C, setjmp and longjmp on the N64) are
 coroutines too (port/include/port_task.h, port/host/coro.c). The two
 busy-waits on the audio thread call `port_spin_wait()`.
@@ -2983,7 +2989,7 @@ func_80042000, WatchLo, the long long helpers).
 Every overlay is linked in (their names carry the bank and entry). Each
 overlay file's variables go to sections of their own
 (port_ovl_section.h: fuse64d_/fuse64b_ on ELF, `__DATA,f64d_`/`f64b_`
-on Mach-O, fuse64o_ in WebAssembly), and loading an overlay
+on Mach-O, `.f64od$`/`.f64ob$` parts on PE, fuse64o_ in WebAssembly), and loading an overlay
 (40FB0.c's loader, port/src/overlay.c) puts them back as they were at
 startup, then calls its entry. Inflating it gave that .data on the N64,
 but not that .bss: the slot keeps what was there past the image, and
@@ -3004,8 +3010,10 @@ what IPL3 and the loaders overwrite.
 - **The game's variables.** Every file of the N64 side (the game's C,
   libultra, libaudio, libmalloc, port/src) puts its variables in two
   sections of their own (`port_reset_section.h`, force-included: fuse64rd
-  and fuse64rb on ELF; on wasm a wrapper file per source with `#pragma
-  clang attribute`, section fuse64r). port/src/reset.c copies the data
+  and fuse64rb on ELF, `__DATA,f64rd` and `f64rb` on Mach-O, lld's
+  `.f64rd$m` and `.f64rb$m` on PE between reset.c's markers; on wasm a
+  wrapper file per source with `#pragma clang attribute`, section
+  fuse64r). port/src/reset.c copies the data
   section at startup and puts it back at the reset, and zeroes the bss:
   each global as the boot found it, the overlays' (their own sections)
   too, as their loader does. Files with no variables, and the port's
@@ -3017,7 +3025,7 @@ what IPL3 and the loaders overwrite.
   stacks dropped (taken from the first again), port_alloc's arena emptied, and the renderer, VI, AI and audio microcode state put
   back as at startup (`host_*_reset`); then `port_boot()` again (the
   same with `PORT_THREADS=pthread`). Where the coroutines are host
-  threads (no ucontext: musl, macOS) they can't be dropped mid-run, and the
+  threads (musl on ppc, mips and armhf) they can't be dropped mid-run, and the
   scattered layout has no sections, so there the run ends at the NMI as
   before.
 - **Checked**: after the reset, every picture (`--vi-raw`) and the digest

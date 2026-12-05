@@ -11,8 +11,8 @@
  * context has to be bytes we know of at an address that stays.  A Windows
  * fiber is a block the system allocates (its registers, its stack's bounds,
  * its fiber-local storage) with a stack the system allocates too, at
- * addresses that differ from run to run; macOS has ucontext only for x86
- * (getcontext and makecontext fail on arm64, ENOTSUP), so its threads were
+ * addresses that differ from run to run; macOS has deprecated ucontext
+ * (the build never looked for it there), so its threads were
  * host threads, whose contexts are the kernel's.  Here a switch is a
  * function call: port_ctx_swap pushes the registers a call must keep (the
  * ABI's callee-saved ones) on the running stack, stores the stack pointer

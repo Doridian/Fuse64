@@ -6,9 +6,10 @@
  * with a host stack of its own.  A switch saves the running context and
  * resumes another (ucontext's swapcontext; fiber_ctx.c's switch, with the
  * ctx threads; emscripten's fibers), and the one resumed longjmps (the
- * host's) to the buffer it was asked for.  A switch happens inside the thread's fiber (threads.c), and
- * a task can block in libultra like any code of its thread: the thread's
- * fiber then yields from the task's stack, and resumes there.
+ * host's) to the buffer it was asked for.  A switch happens inside the
+ * thread's fiber (threads.c), and a task can block in libultra like any
+ * code of its thread: the thread's fiber then yields from the task's
+ * stack, and resumes there.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE

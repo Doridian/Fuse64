@@ -564,7 +564,7 @@ if(PORT_RELEASE)
 endif()
 target_compile_options(fuse64 PRIVATE ${HOST_FLAGS})
 include(CheckSymbolExists)
-# (not on macOS: deprecated there, and arm64's fails; fiber_ctx.c's switch
+# (not on macOS: deprecated there; fiber_ctx.c's switch
 # there, as on Windows and musl: port/host/fiber.h)
 if(NOT APPLE)
     check_symbol_exists(swapcontext "ucontext.h" HAVE_SWAPCONTEXT)

@@ -505,7 +505,15 @@ after the port runs battle mode correctly.
   libdatachannel and link it with OpenSSL statically
   (`PORT_NETPLAY=FETCH`), the page has the browser's; CI's Linux
   AppImage, built in its container here, played a native peer.
-- [ ] Phase 4, rollback; phase 5, the lobby; snapshots on WebAssembly,
+- [x] Phase 4 natively, rollback (port/host/rollback.c): the pads that
+  haven't come predicted, a ring of snapshots, frames played again
+  undrawn and unheard on a misprediction, a window (`rollback=W`, 8 by
+  default) past which it waits, input delay 0 allowed; only confirmed
+  frames hashed; frame advantage balancing (`steer`). `test.py netplay`:
+  rollback over the loopback harness's links and over WebRTC, every
+  confirmed frame's hash the lockstep runs'; four players paced with 50
+  ms of latency: about 4-7 rollbacks a second, the worst 1.5-3 ms.
+- [ ] Phase 5, the lobby; snapshots (and so rollback) on WebAssembly,
   Windows and macOS.
 
 ## Out of scope, for now

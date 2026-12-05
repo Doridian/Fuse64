@@ -26,7 +26,11 @@ data channels found through a matchbox signaling server, delay-based
 lockstep paced in real time, with a handshake that refuses a mismatched
 peer; natively through libdatachannel (in the released packages too), on
 the page through the browser's WebRTC behind the same C API, so pages
-and native peers play in one match. "Where the port stands" has the
+and native peers play in one match. Phase 4 is done
+natively: rollback, the pads that haven't come predicted and the frames
+played again when they differ, in the loopback harness and in a match
+(`rollback=W`, the default where snapshots work), with input delay 0
+allowed and the peers' clocks steered to each other. "Where the port stands" has the
 requirements check, "What is built" the parts and their measurements.
 
 ## Requirements the port has to meet first
@@ -165,7 +169,11 @@ acknowledged (up to 64), the newest frame the sender has of the
 receiver's, and the sender's latest 8 state hashes, which the receiver
 compares with its own as they meet. Unreliable and unordered is fine;
 loss costs only time. This is the core of phase 3; WebRTC only has to
-carry its packets.
+carry its packets. For rollback (phase 4, "Rollback" below) it also
+predicts a pad that hasn't come (`ns_predict`: the player's last one),
+says which frames are confirmed (`ns_confirmed`: every player's pad in),
+and each packet carries the sender's frame and its frame advantage over
+the receiver (in the header's two spare fields; `ns_advantage`).
 
 ### The loopback harness
 
@@ -184,14 +192,17 @@ retrace 1300 on (the stick one way or another for 16 frames, A and B now
 and then, from a hash of the seed, the player and the retrace). Every
 game's hash is compared at every frame, the sessions compare theirs, and
 at the end the games' whole snapshots are compared byte for byte. `record=`
-writes the pads played, for `--pads`.
+writes the pads played, for `--pads`. `rollback=W` plays each game
+through rollback.c as a match does (with `delay=0`, say): its confirmed
+frames' hashes are compared, and must be the lockstep runs' for the same
+pads.
 
 `--rollback-test depth=K,every=E,from=F,frames=N` (one game): every E
 frames, save; play K frames; keep their hashes and the state; restore;
 play them again: the hashes and the whole state must be the same.
 
 `test.py netplay BUILD [BUILD...]` runs (us, 2026-12-04, x86-64 and
-wasm32 under node; 5 seconds):
+wasm32 under node; 8 seconds, and 30 more with the transport):
 
 | check | what |
 |---|---|
@@ -199,11 +210,17 @@ wasm32 under node; 5 seconds):
 | loopback 3 | 2000 frames, delay 2, loss 15%, latency 2 + 0-3 |
 | loopback 4 | 2000 frames, delay 2, loss 20%, latency 3 + 0-4: 68,088 packets, 13,592 lost, peers waited 3,670 ticks each; the menus, the four-player arena from about frame 1230 |
 | loopback fault | one pad bit changed on one peer at frame 1400: must be found (it is, at that frame) |
+| loopback rollback 2 | loopback 2's link, delay 0, rollback 8: 72 rollbacks, 321 frames played again (7 at most), the worst 2.3 ms; every confirmed frame's hash loopback 2's |
+| loopback rollback 4 | loopback 4's link, delay 0, rollback 8: per game about 165 rollbacks (5 a second of play), 850-920 frames played again (8 at most at once: the window), 1.8-2 ms a rollback, the worst 3.5-6 ms; every confirmed frame's hash loopback 4's |
+| loopback rollback 3 | three players, delay 1, rollback 4, latency 4 + 0-6: the whole states the same at the end |
+| loopback rollback fault | the fault check with rollback: found at that frame |
+| loopback 4 short | 600 frames, the made-up players from retrace 300: the paced rollback match's reference |
 | rollback | 2000 frames, 8 restored and played again every 7 (143 rollbacks), through the menus, the scene changes and the arena |
 | replay BUILD | loopback 4's recorded pads with `--pads` on each build: every frame's hash the harness's (x86-64 and WebAssembly alike), and test_refs.json's `us/netplay` |
 
 It fails (exit 1) on any difference. Found and fixed with it: the sbrk
-arena (above). Longer runs, all the same: four players for 3000 frames,
+arena (above) and, with rollback and three players, the stacks' dead
+bytes (Snapshots, "Rollback"). Longer runs, all the same: four players for 3000 frames,
 two rounds and the result screen; the rollback test for 5000 frames
 from the arena (265 rollbacks); and with drawing (`draw=1`, soft: the
 framebuffers come out the same after a rollback too).
@@ -237,13 +254,15 @@ framebuffers come out the same after a rollback too).
   retrace base + 1 + f, as in the harness: the local pad is given for
   f + delay before f is played (the live pad, or the harness's scripted
   players), a packet goes to each peer with every new input (else every
-  16 ms), and frame f is played (`host_frame`) when it is due (a frame
-  every 1/60 s from the start, 1/50 in eu) and `ns_ready`. Late pads mean
-  waiting; behind by more than four frames, the schedule starts again
-  from now; a frame played to catch up isn't drawn when the next is ready
-  too. Each frame's hash goes into the session, and a desync ends the match
-  (exit 1). At `frames=N` a peer lingers until every other one has
-  acknowledged all its inputs, so that none is left waiting.
+  16 ms), and frame f is played (`host_frame`, through rollback.c) when
+  it is due (a frame every 1/60 s from the start, 1/50 in eu) and every
+  pad for it is in, or, with rollback, it is within the window. Late
+  pads past the window mean waiting; behind by more than four frames,
+  the schedule starts again from now; a frame played to catch up isn't
+  drawn. Each confirmed frame's hash goes into the session, and a desync
+  ends the match (exit 1). At `frames=N` a peer lingers until every frame
+  is confirmed and every other one has acknowledged all its inputs, so
+  that none is left waiting.
 - **On the page** ("The page's transport" below): the same netmatch.c
   and rtc.c, over the browser's WebRTC.
 - **Not drawn, the same**: two peers with windows (SDL's dummy video,
@@ -255,9 +274,11 @@ framebuffers come out the same after a rollback too).
 
 | check | what |
 |---|---|
-| webrtc 2 | two processes, players 1 and 2, delay 3, 10% of the packets dropped, 2000 frames unpaced: every peer's hash at every frame the loopback 2 check's (the same pads) |
-| webrtc 4 | four processes, `player=auto`, delay 2, 20% dropped, seed 2: the loopback 4 check's hashes |
-| webrtc paced | two processes, 240 frames paced in real time: 4 s, no waits for a pad, the hashes the same |
+| webrtc 2 | two processes, players 1 and 2, delay 3, lockstep (`rollback=0`), 10% of the packets dropped, 2000 frames unpaced: every peer's hash at every frame the loopback 2 check's (the same pads) |
+| webrtc 4 | four processes, `player=auto`, delay 2, lockstep, 20% dropped, seed 2: the loopback 4 check's hashes |
+| webrtc paced | two processes, 240 frames paced in real time (rollback by default, never needed: delay 2 hides 127.0.0.1): 4 s, no waits for a pad, the hashes the same |
+| webrtc rollback 2 | two processes, delay 0, rollback 8, 20 ms of latency (`lag=20`), 10% dropped, unpaced (so always ahead, and waiting for the window): every confirmed frame's hash loopback 2's |
+| webrtc rollback 4 paced | four processes, delay 0, rollback 8, 50 ms of latency, 600 frames paced (10 s): every confirmed frame's hash the loopback harness's; rollbacks a second and the worst one's time in the note |
 | webrtc refused | two peers with different input delays: both refuse the match |
 
 On this machine (2026-12-04, us, x86-64, through 127.0.0.1): a match
@@ -327,6 +348,82 @@ The connections were on one machine (`ice=none`: host candidates only;
 the form's page with the default STUN server). Not checked: Firefox and Safari, a page across
 the internet (STUN, TURN), a hidden page in a match.
 
+### Rollback
+
+port/host/rollback.c (its comment has the model; rollback.h the calls),
+on the session: the loopback harness's games and a match drive it the
+same way. Each loop: the packets that came go to the session; `rb_sync`
+compares each player's pads that came with the ones its frames were
+played with, and at the first that differs restores the state from
+before that frame and plays the frames since again, at once, with the
+pads now known and the rest predicted, not drawn and not heard; then
+every frame newly confirmed goes to the session; `rb_can_advance` /
+`rb_advance` play the present frame when every pad for it is in or it is
+fewer than `rollback` frames past the confirmed ones (predicting the
+missing pads: each player's last one). Past the window it waits, as
+lockstep does; `rollback=0` is lockstep.
+
+- **Snapshots**: a ring of window + 1, one per frame, taken before a
+  frame played with a prediction only (a rollback starts at the first
+  mispredicted frame, so a frame whose pads are all real needs none: in
+  lockstep, or with a delay above the latency, none is taken). 0.12-0.2
+  ms each (the ring's buffers are colder than one snapshot saved every
+  frame), 52 MiB for the window of 8.
+- **Hashes**: each frame's is kept from when it was last played; once the
+  frame is confirmed (every pad in and checked) that one is right, and it
+  goes to the session and the peers. A predicted frame's hash is never
+  sent, so a desync is never a misprediction.
+- **The sound**: a frame's sound is heard when the frame is first played,
+  with the pads predicted then; played again, its buffers go to the AI's
+  queue (the game reads it: `osAiGetLength`, so the game's state can't
+  do without it) but not to SDL, the page or `--wav` (`host_audio_mute`).
+  Nothing is heard twice and the stream has no gaps; a misprediction costs
+  a few frames of sound made with the predicted pads (a bomb's fuse a few
+  frames late) and a step at the frame after the rollback, as in GGRS's
+  games. Sound only for confirmed frames would be exact but late by the
+  latency (up to the window, 133 ms at 8) all the time, which the
+  picture isn't. Checked: two peers with `--wav`, unpaced with 80 ms of
+  latency (50 rollbacks of up to 8 frames each): the WAV files exactly as
+  long as a lockstep run's of the same pads (959,760 samples), 40 of
+  1,797 buffers different from it.
+- **The stacks' dead bytes**: below a suspended context's stack pointer
+  is what deeper calls left, which follows the host's history (a frame
+  played and then rolled back) rather than the game's, and a later
+  frame's stack slots that are never written (padding, half of an 8-byte
+  slot holding a float, a slot for a branch not taken) keep it in the
+  live part: two games in the same state then differ in a few stack
+  bytes (the loopback harness's three-player rollback run found it; the
+  game never reads them). So with rollback, and in the loopback harness,
+  16 KiB below every stack pointer are cleared at each frame's boundary
+  and after each restore (state.c's `host_state_scrub`, 10 microseconds).
+- **Clock steering** (`steer`, paced matches): each peer's frame
+  advantage over another (its frame less the newest that peer said)
+  includes the one-way latency, which cancels in the difference of the
+  two sides' advantages: half of it, averaged over about 32 frames, is
+  how far this peer is ahead. A frame or more ahead of any peer, it
+  plays each frame an eighth of a frame later until it isn't, so the
+  peer that started first doesn't keep predicting more than the others.
+  In the runs below it acts on 0-8 frames of 1800; with asymmetric
+  latency it moves the peer with the shorter way out ahead, which shares
+  the predicting.
+- **Drawing**: frames played again aren't drawn; the picture is the next
+  frame's, drawn from the corrected state. A paced two-peer match drawn
+  by soft (900 frames, 50 ms) gave the same hashes as undrawn.
+
+Measured (us, x86-64, this machine, 2026-12-04; the made-up players
+change the stick every 16 frames and press A or B now and then, so a
+mispredicted pad comes every few frames from each):
+
+| | |
+|---|---|
+| four processes paced, delay 0, rollback 8, 50 ms one way (`lag=50`), 1800 frames | 3.6-4.4 rollbacks a second each, 3 frames at most at once, 1.0-1.2 ms a rollback, the worst 1.8-3.0 ms; no wait for the window; every confirmed hash the lockstep run's |
+| the same with 120 ms and 10% loss | 3.8-4.4 a second, 8 frames at most (the window: 10-14 waits for it), 3.1 ms a rollback, the worst 4.6-5.3 ms |
+| loopback 4, delay 0, rollback 8, latency 3 + 0-4 frames, 20% loss | 5 a second of play, the worst 3.5-6.2 ms |
+| a frame played the first time, with its hash and (predicting) a snapshot | 0.25-0.35 ms undrawn |
+
+So the worst rollback, the window's 8 frames, takes about 5 ms on this
+machine: with gl-fast drawing the frame in a window it fits in 16 ms.
+
 ### Measurements
 
 us, x86-64, this machine (release flags `-O2`):
@@ -341,28 +438,25 @@ us, x86-64, this machine (release flags `-O2`):
 | the hash | 0.03 ms |
 
 So a rollback of 8 frames costs about a restore and 8 undrawn frames,
-saves and hashes: 2-4 ms. Depth is not limited by the snapshot; the
+saves and hashes: 2-4 ms (measured, "Rollback": 3-6 ms). Depth is not limited by the snapshot; the
 budget is the last frame's drawing (gl-fast in a window). Smaller
 snapshots, if they are ever wanted: the framebuffers and Z buffer (450
 KiB, only drawn), the sbrk arena to a high-water mark.
 
 ## What is left
 
-- **Phase 3's rough edges**: the peers don't steer their clocks to each
-  other (a peer that is ahead waits for the late pads, which with a
-  delay above the latency it never does: a native with a page that
-  joined a moment later waited a few ms at most frames); a player who
+- **Phase 3's rough edges**: a player who
   leaves ends the match (phase 5 hands them to the CPU); a room is one
   match (matchbox's `?next=N` isn't used; the page is reloaded for the
   next); the Windows and macOS packages' transport is built by CI only,
   not run.
-- The loopback harness with three players (delay 2, seed 2, 2000
-  frames) ends with "DESYNC" in its whole-snapshot comparison (21 bytes
-  of a stack), its hashes all the same; test.py checks two and four.
-  Not looked into.
-- **Phase 4 (rollback)**: prediction and re-simulation on the session's
-  inputs (the snapshot and the harness are ready); undrawn re-simulated
-  frames; the audio of re-simulated frames (played once, not again).
+- **Phase 4's rough edges**: rollback needs snapshots, so the page,
+  Windows and macOS play lockstep (`rollback=auto` says 0 there); the
+  prediction is the last pad repeated (a stick's direction held, a
+  button's press not foreseen); a rollback's corrected picture waits for
+  the next drawn frame; the window is each peer's own (not in the hello:
+  it doesn't change the game, only when a peer waits). Not tried across
+  a real network or with a person at the pad yet.
 - **Snapshots elsewhere**: WebAssembly (Asyncify's fiber stacks are in
   linear memory, so it can be done), Windows (fibers on stacks of our
   own, or ucontext-like switching), macOS.
@@ -382,7 +476,7 @@ KiB, only drawn), the sbrk arena to a high-water mark.
 3. **Delay-based lockstep over WebRTC** (done: native, the page, the packages). Every peer waits until it has
    every player's input for frame *n*, with a fixed input delay of 2–3
    frames. It is simple and always correct, so it becomes the fallback.
-4. **Rollback.** Each peer predicts the missing inputs (repeat the last
+4. **Rollback** (native: done). Each peer predicts the missing inputs (repeat the last
    one), simulates ahead, and on a misprediction restores the snapshot and
    re-simulates. It needs (2) and (5) to be cheap: the snapshot size
    decides how many frames of rollback fit in 16 ms, so it is measured

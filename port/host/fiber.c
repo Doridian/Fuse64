@@ -15,32 +15,43 @@ void fiber_init(void) {
 #if defined(PORT_HAVE_ASYNCIFY)
     /* (the only backend there: no threads, no ucontext) */
     ops = &fiber_asyncify_ops;
-#elif defined(PORT_HAVE_WIN32_FIBERS)
-    /* (the only backend there: no ucontext, no pthread_attr_setstack) */
-    ops = &fiber_win32_ops;
 #else
-#if defined(PORT_THREADS_DEFAULT_PTHREAD) || !defined(PORT_HAVE_UCONTEXT)
-    ops = &fiber_pthread_ops;
-#else
+    /* the default: ucontext (Linux), else our own switch (Windows, macOS,
+       musl), else host threads */
+#if defined(PORT_HAVE_UCONTEXT)
     ops = &fiber_ucontext_ops;
+#elif defined(PORT_HAVE_CTX)
+    ops = &fiber_ctx_ops;
+#elif defined(_WIN32)
+#error "Windows needs fiber_ctx.c's switch (x86-64 or i386)"
+#else
+    ops = &fiber_pthread_ops;
 #endif
     const char *e = getenv("PORT_THREADS");
     if (e && *e) {
+        static const FiberOps *const all[] = {
 #ifdef PORT_HAVE_UCONTEXT
-        if (!strcmp(e, "ucontext"))
-            ops = &fiber_ucontext_ops;
-        else
+            &fiber_ucontext_ops,
 #endif
-        if (!strcmp(e, "pthread"))
-            ops = &fiber_pthread_ops;
-        else
-            host_fatal("PORT_THREADS=%s: this build has %s", e,
-#ifdef PORT_HAVE_UCONTEXT
-                       "ucontext and pthread"
-#else
-                       "pthread only"
+#ifdef PORT_HAVE_CTX
+            &fiber_ctx_ops,
 #endif
-            );
+#if defined(PORT_HAVE_PTHREAD) && !defined(_WIN32)
+            /* (not Windows': winpthreads' threads can't take our stacks) */
+            &fiber_pthread_ops,
+#endif
+        };
+        char names[64] = "";
+        size_t i;
+        for (i = 0; i < sizeof all / sizeof all[0]; i++) {
+            if (!strcmp(e, all[i]->name))
+                break;
+            strcat(names, i ? " " : "");
+            strcat(names, all[i]->name);
+        }
+        if (i == sizeof all / sizeof all[0])
+            host_fatal("PORT_THREADS=%s: this build has %s", e, names);
+        ops = all[i];
     }
 #endif
     if (host_verbose)
@@ -86,12 +97,16 @@ void fiber_exit(HostFiber *self) { ops->exit(self); }
 void fiber_free(HostFiber *f) { ops->free(f); }
 void fiber_call_on_loop(void (*fn)(void *), void *arg) { ops->call_on_loop(fn, arg); }
 
-/* The console's state (state.c): the fibers' contexts, in the ucontext
-   and asyncify backends (the others' are the host's: pthread's threads,
-   Windows' fibers); 0 where there is none to give */
+/* The console's state (state.c): the fibers' contexts, in the ucontext,
+   ctx and asyncify backends (pthread's are the host's); 0 where there is
+   none to give */
 #ifdef PORT_HAVE_UCONTEXT
 void fiber_ucontext_state(HostStateAdd add);
 const void *fiber_ucontext_sp(const HostFiber *f);
+#endif
+#ifdef PORT_HAVE_CTX
+void fiber_ctx_state(HostStateAdd add);
+const void *fiber_ctx_sp(const HostFiber *f);
 #endif
 #ifdef PORT_HAVE_ASYNCIFY
 void fiber_asyncify_state(HostStateAdd add);
@@ -102,6 +117,12 @@ int fiber_state(HostStateAdd add) {
 #ifdef PORT_HAVE_UCONTEXT
     if (ops == &fiber_ucontext_ops) {
         fiber_ucontext_state(add);
+        return 1;
+    }
+#endif
+#ifdef PORT_HAVE_CTX
+    if (ops == &fiber_ctx_ops) {
+        fiber_ctx_state(add);
         return 1;
     }
 #endif
@@ -119,6 +140,10 @@ const void *fiber_sp(const HostFiber *f) {
 #ifdef PORT_HAVE_UCONTEXT
     if (ops == &fiber_ucontext_ops)
         return fiber_ucontext_sp(f);
+#endif
+#ifdef PORT_HAVE_CTX
+    if (ops == &fiber_ctx_ops)
+        return fiber_ctx_sp(f);
 #endif
 #ifdef PORT_HAVE_ASYNCIFY
     if (ops == &fiber_asyncify_ops)

@@ -8,7 +8,11 @@
  * with initializers and fuse64b_<overlay> for the zero ones.  Mach-O, whose
  * section names are 16 bytes at most and go in a segment: __DATA's
  * f64d_BB_EE and f64b_BB_EE (ovl_BB_EE's), whose bounds are the linker's
- * section$start$ and section$end$ names.  WebAssembly,
+ * section$start$ and section$end$ names.  PE (lld's), whose
+ * linker has neither: .f64od$<overlay>_1 and .f64ob$<overlay>_1, which
+ * lld puts in .f64od and .f64ob in the order of what follows the $,
+ * between gen/overlays.c's markers in <overlay>_0 and <overlay>_2.
+ * WebAssembly,
  * which takes no `#pragma clang section`: every variable with static
  * storage gets the section attribute, all of them in fuse64o_<overlay> (the
  * overlays have no const variables, which would conflict with the writable
@@ -31,6 +35,9 @@
 #define PORT_OVL_STRV(...) PORT_OVL_STRV_(__VA_ARGS__)
 #define PORT_OVL_MACHO(p) PORT_OVL_STRV(__DATA,PORT_OVL_CAT(p, PORT_OVL_ID))
 PORT_OVL_SECTIONS(PORT_OVL_MACHO(f64d_), PORT_OVL_MACHO(f64b_))
+#elif defined(_WIN32)
+#define PORT_OVL_PE(p) PORT_OVL_STR(PORT_OVL_CAT(PORT_OVL_CAT(p, PORT_OVL), _1))
+PORT_OVL_SECTIONS(PORT_OVL_PE(.f64od$), PORT_OVL_PE(.f64ob$))
 #elif !defined(__EMSCRIPTEN__)
 PORT_OVL_SECTIONS(PORT_OVL_STR(PORT_OVL_CAT(fuse64d_, PORT_OVL)), PORT_OVL_STR(PORT_OVL_CAT(fuse64b_, PORT_OVL)))
 #endif

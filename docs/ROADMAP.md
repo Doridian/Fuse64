@@ -547,7 +547,14 @@ after the port runs battle mode correctly.
   one after another (the loopback harness's hashes), a late spectator, a
   late player refused, a player killed mid-match in lockstep and with
   rollback; web_netplay.mjs `--lobby` with a page hosting.
-- [ ] Snapshots (and so rollback) on Windows and macOS.
+- [x] Snapshots (and so rollback) on Windows and macOS: the threads and
+  tasks on a context switch of our own (port/host/fiber_ctx.c: x86-64,
+  Win64, i386, aarch64; Windows' TIB switched too), the reset's and the
+  overlays' sections bounded on PE and Mach-O. `test.py netplay` on
+  Windows i386 under wine and with `PORT_THREADS=ctx` on x86-64 Linux
+  (the references' hashes), the loopback and rollback runs on i386 and
+  aarch64 (qemu); Windows x64 and macOS arm64 only by CI's
+  `--ctx-check` (the switch and a restore of its stacks, no ROM).
 
 ## Out of scope, for now
 

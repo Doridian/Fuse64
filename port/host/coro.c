@@ -4,11 +4,12 @@
  * The scheduler and its tasks all run on the game's main thread: the
  * scheduler is coroutine 0, that thread's own context, and each task one
  * with a host stack of its own.  A switch saves the running context and
- * resumes another (ucontext's swapcontext; Windows fibers; emscripten's
- * fibers), and the one resumed longjmps (the host's) to the buffer it was
- * asked for.  A switch happens inside the thread's fiber (threads.c), and
- * a task can block in libultra like any code of its thread: the thread's
- * fiber then yields from the task's stack, and resumes there.
+ * resumes another (ucontext's swapcontext; fiber_ctx.c's switch, with the
+ * ctx threads; emscripten's fibers), and the one resumed longjmps (the
+ * host's) to the buffer it was asked for.  A switch happens inside the
+ * thread's fiber (threads.c), and a task can block in libultra like any
+ * code of its thread: the thread's fiber then yields from the task's
+ * stack, and resumes there.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -18,21 +19,26 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fiber.h"
 #include "host.h"
 #include "port_task.h"
 #ifdef PORT_ASAN
 #include <sanitizer/asan_interface.h>
 #endif
 
-#if defined(_WIN32)
-#include <windows.h>
-#define CORO_WIN32 1
-#elif defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__)
 #include <emscripten/fiber.h>
 #define CORO_EMSCRIPTEN 1
-#elif defined(PORT_HAVE_UCONTEXT)
+#elif defined(PORT_HAVE_UCONTEXT) || defined(PORT_HAVE_CTX)
+/* (with both, the threads' backend picks: fiber_ctx.c's switch with its
+   threads, ucontext with the others) */
+#ifdef PORT_HAVE_UCONTEXT
 #include <ucontext.h>
 #define CORO_UCONTEXT 1
+#endif
+#ifdef PORT_HAVE_CTX
+#define CORO_CTX 1
+#endif
 #else
 /* no ucontext (musl): a host thread per task, exactly one of them (or the
    thread that runs the scheduler) going at a time, as fiber_pthread.c's */
@@ -51,9 +57,11 @@
 typedef struct Coro {
 #if CORO_UCONTEXT
     ucontext_t uc;
-#elif CORO_WIN32
-    void *fiber;
-#elif CORO_EMSCRIPTEN
+#endif
+#if CORO_CTX
+    void *csp;                  /* its stack pointer while it isn't running (fiber_ctx.c) */
+#endif
+#if CORO_EMSCRIPTEN
     emscripten_fiber_t f;
     void *astack;
 #elif CORO_PTHREAD
@@ -89,8 +97,7 @@ static int nfree;
    game's structures pointers to its locals, so where a stack is must not
    depend on what else the host allocated (the GL driver, from its threads
    too: docs/PORT.md, "The host's blocks the game keeps").  Taken in
-   order, the same every run; a killed task's is used again (free_coros).
-   (Windows' fibers have the OS's stacks: CreateFiberEx.) */
+   order, the same every run; a killed task's is used again (free_coros). */
 static Coro coros[MAX_COROS];
 static uint8_t coro_stacks[MAX_COROS][CORO_STACK] __attribute__((aligned(0x1000)));
 static int ncoros;
@@ -137,15 +144,44 @@ static void coro_main(void) {
         c->entry();
 }
 
+#if CORO_UCONTEXT || CORO_CTX
+/* fiber_ctx.c's switch or ucontext's: the threads' backend's (both are
+   there on Linux) */
+static int use_ctx(void) {
+#if CORO_UCONTEXT && CORO_CTX
+    static int v = -1;
+    if (v < 0)
+        v = !strcmp(fiber_backend(), "ctx");
+    return v;
+#else
+    return CORO_CTX;
+#endif
+}
+
 #if CORO_UCONTEXT
 static void trampoline(void) { coro_main(); }
+#endif
+#if CORO_CTX
+static void ctx_entry(void *p) {
+    (void)p;
+    coro_main();
+}
+#endif
 
 static void coro_start(Coro *c) {
+#if CORO_CTX
+    if (use_ctx()) {
+        c->csp = port_ctx_make(c->stack, CORO_STACK, ctx_entry, c);
+        return;
+    }
+#endif
+#if CORO_UCONTEXT
     getcontext(&c->uc);
     c->uc.uc_stack.ss_sp = c->stack;
     c->uc.uc_stack.ss_size = CORO_STACK;
     c->uc.uc_link = NULL;
     makecontext(&c->uc, trampoline, 0);
+#endif
 }
 
 static void coro_switch(Coro *to) {
@@ -153,25 +189,15 @@ static void coro_switch(Coro *to) {
     volatile char here = 0;
     from->sp = (const char *)&here;
     cur = to;
+#if CORO_CTX
+    if (use_ctx()) {
+        port_ctx_swap(&from->csp, &to->csp);
+        return;
+    }
+#endif
+#if CORO_UCONTEXT
     swapcontext(&from->uc, &to->uc);
-}
-#elif CORO_WIN32
-static void CALLBACK fiber_proc(void *p) {
-    (void)p;
-    coro_main();
-}
-
-static void coro_start(Coro *c) {
-    c->fiber = CreateFiberEx(64 * 1024, CORO_STACK, 0, fiber_proc, c);
-    if (!c->fiber)
-        host_fatal("tasks: CreateFiberEx failed");
-}
-
-static void coro_switch(Coro *to) {
-    if (!main_coro.fiber)
-        main_coro.fiber = GetCurrentFiber();
-    cur = to;
-    SwitchToFiber(to->fiber);
+#endif
 }
 #elif CORO_EMSCRIPTEN
 /* Each coroutine's Asyncify buffer (fiber_asyncify.c has what a suspended
@@ -330,10 +356,10 @@ void port_task_jump(intptr_t *buf, int v) {
    done with, its coroutine free for the next, the scheduler coroutine 0
    again.  Not with a host thread per task (CORO_PTHREAD): a game thread
    can be waiting inside one, and the threads' reset can't end it there. */
-/* whether a snapshot can take the tasks (ucontext's and emscripten's:
-   host_coro_state) */
+/* whether a snapshot can take the tasks (ucontext's, fiber_ctx.c's and
+   emscripten's: host_coro_state) */
 int host_coro_snapshots(void) {
-#if CORO_UCONTEXT || CORO_EMSCRIPTEN
+#if CORO_UCONTEXT || CORO_CTX || CORO_EMSCRIPTEN
     return 1;
 #else
     return 0;
@@ -353,11 +379,6 @@ void port_coro_reset(void) {
        power-on, so that the tasks' stacks are where they were then) */
     for (int i = 0; i < ncoros; i++) {
         Coro *c = &coros[i];
-#if CORO_WIN32
-        if (c->fiber)
-            DeleteFiber(c->fiber);
-        c->fiber = NULL;
-#endif
         c->live = 0;
     }
     ncoros = 0;
@@ -367,10 +388,6 @@ void port_coro_reset(void) {
     cur = &main_coro;
     resume_buf = NULL;
     resume_v = 0;
-#if CORO_WIN32
-    /* (the game thread's own fiber, which the threads' reset deleted) */
-    main_coro.fiber = NULL;
-#endif
 }
 
 /* whether p is on a task's stack (port/src/memory.c: a display list built
@@ -386,12 +403,22 @@ int port_coro_stack(const void *p) {
 }
 
 /* The console's state (state.c): the coroutines, the buffers, and the part
-   of each task's stack in use (ucontext's and emscripten's: Windows' and
+   of each task's stack in use (ucontext's, fiber_ctx.c's and emscripten's:
    the host threads' contexts are the host's).  A suspended emscripten
    fiber's frames are its Asyncify buffer up to its fill pointer, and its
    stack pointer the one emscripten_fiber_swap saved (fiber_asyncify.c). */
+#if CORO_UCONTEXT || CORO_CTX
+static const void *coro_sp(const Coro *c) {
+#if CORO_CTX
+    if (use_ctx())
+        return c->csp;
+#endif
 #if CORO_UCONTEXT
-static const void *coro_sp(const Coro *c) { return host_uc_sp(&c->uc, c->sp); }
+    return host_uc_sp(&c->uc, c->sp);
+#else
+    return c->csp;
+#endif
+}
 #elif CORO_EMSCRIPTEN
 static const void *coro_sp(const Coro *c) { return c->f.stack_ptr; }
 
@@ -402,7 +429,7 @@ static void add_frames(HostStateAdd add, const Coro *c) {
 #endif
 
 void host_coro_state(HostStateAdd add) {
-#if CORO_UCONTEXT || CORO_EMSCRIPTEN
+#if CORO_UCONTEXT || CORO_CTX || CORO_EMSCRIPTEN
     add(&main_coro, sizeof main_coro, "coro.main_coro");
     add(&cur, sizeof cur, "coro.cur");
     add(bufs, (size_t)nbufs * sizeof bufs[0], "coro.bufs");

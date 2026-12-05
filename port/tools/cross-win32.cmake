@@ -1,7 +1,7 @@
 # The port for 32-bit Windows (i386, MinGW-w64's runtime as zig carries it),
 # by zig cc (cross-zig.cmake), run under wine: a static .exe, headless (no
-# SDL here).  The game's threads and 530C0's tasks are Windows fibers
-# (fiber_win32.c, coro.c).  Pointers are 4 bytes, as the N64's (64-bit
+# SDL here).  The game's threads and 530C0's tasks are fiber_ctx.c's
+# contexts (coro.c too).  Pointers are 4 bytes, as the N64's (64-bit
 # Windows: cross-win64.cmake).
 #   cmake -S port -B build-port-win32 -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/tools/cross-win32.cmake
 #   cmake --build build-port-win32

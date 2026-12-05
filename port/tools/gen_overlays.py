@@ -12,7 +12,10 @@ statics too) in sections of their own, whose bounds are the linker's
 __start_/__stop_ names: fuse64d_<overlay> and fuse64b_<overlay> on ELF,
 fuse64o_<overlay> (both kinds) in WebAssembly; on Mach-O (16-byte section
 names, in a segment) __DATA's f64d_BB_EE and f64b_BB_EE, whose bounds are
-the linker's section$start$ and section$end$ names.
+the linker's section$start$ and section$end$ names; on PE (lld's, which has
+no such names) .f64od$<overlay>_1 and .f64ob$<overlay>_1, between markers
+defined here in <overlay>_0 and <overlay>_2 (lld sorts a grouped section's
+parts by what follows the $).
 """
 import os
 import sys
@@ -33,6 +36,13 @@ def main():
             for e, w in (("lo", "start"), ("hi", "end")):
                 o.append("extern char ovl%s_%s_%s[] __asm(\"section$%s$__DATA$f64%s_%s_%s\");"
                          % (k, n, e, w, k, bb, ee))
+        o.append("#elif defined(_WIN32)")
+        for e, x in (("lo", 0), ("hi", 2)):
+            o.append("#pragma clang section data = \".f64od$%s_%d\" bss = \".f64ob$%s_%d\"" % (n, x, n, x))
+            # (the data's marker not zero, or it would be the bss's)
+            o.append("char ovld_%s_%s[1] = {1};" % (n, e))
+            o.append("char ovlb_%s_%s[1];" % (n, e))
+        o.append("#pragma clang section data = \"\" bss = \"\"")
         o.append("#else")
         for k in "dbo":
             o.append("extern char __start_fuse64%s_%s[] __attribute__((weak));" % (k, n))
@@ -46,7 +56,7 @@ def main():
         o.append("#ifdef __EMSCRIPTEN__")
         o.append("    { \"%s\", 0x%s, %d, func_ovl%s_%s_80043000, __start_fuse64o_%s, __stop_fuse64o_%s, 0, 0 },"
                  % (n, bb, int(ee, 10), bb, ee, n, n))
-        o.append("#elif defined(__APPLE__)")
+        o.append("#elif defined(__APPLE__) || defined(_WIN32)")
         o.append("    { \"%s\", 0x%s, %d, func_ovl%s_%s_80043000, ovld_%s_lo, ovld_%s_hi, ovlb_%s_lo, ovlb_%s_hi },"
                  % (n, bb, int(ee, 10), bb, ee, n, n, n, n))
         o.append("#else")

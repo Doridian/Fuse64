@@ -17,9 +17,7 @@
    host's blocks the game keeps").  Page-aligned, as a pthread stack must
    be; zero until used, as the image's bss is.  (The libaudio oracle's
    recorder, PORT_AUDIO_RECORD, has them at the same addresses every run
-   too, which its replay maps.)  On Windows the fibers have stacks of
-   their own (fiber_win32.c's CreateFiberEx), and PE sections align to
-   8 KiB at most. */
+   too, which its replay maps.)  PE sections align to 8 KiB at most. */
 #ifdef _WIN32
 #define STACK_ALIGN 0x1000
 #else

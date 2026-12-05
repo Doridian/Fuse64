@@ -90,7 +90,7 @@ The requirements above, checked against the port as of 2026-12-04:
 | 2 | one step on demand | **met inside the process**: main.c's loop is split at the frame's boundary (`run_to_retrace`, `do_retrace`), and `host_frame()` plays one frame from one boundary to the next with the pads set before it (`host_pads_set`). Drawing is optional (`host_gfx_no_draw`, `PORT_NO_DRAW`'s switch: the game's logic gives the same digest without it, docs/PORT.md "The TAS"). A match's loop (netmatch.c) is `host_frame` steps, in a window and on the page too; the page's and a window's ordinary run still run the loop by the clock. |
 | 3 | lag frames | **met: a step is a retrace, and every retrace is a frame.** The port has no lag (docs/PORT.md, "Timing": the game's work takes no time on the virtual clock), so 412F0.c's frame counter `D_8029F600` goes up by one at each step; were a frame ever to span two retraces, it would do so the same way on every peer, since the clock is in the state. |
 | 4 | bit-identical floats | **met where checked**: the game's C, port/src and the host side are built with `-ffp-contract=off`, x86 with `-msse2 -mfpmath=sse` (i386 too), no `-ffast-math`, and `-fno-builtin` for the N64 side; `sinf`, `cosf` and `sqrtf` are port/src/gu.c's (libultra's algorithms; `sqrtf` is IEEE's correctly rounded square root). The host's libm is never called from game logic. Checked: x86-64 and wasm32 (node) give the same state hash at each of 2000 frames of a four-player battle (`test.py netplay`). Not checked here: i386 (no 32-bit toolchain on this machine now; its digest was x86-64's before), aarch64. |
-| 5 | save and restore | **met on Linux (ucontext threads, an ELF build with the reset's sections) and WebAssembly (Asyncify's fibers; node and the page)**: "Snapshots" below; 5.7 MiB, 3.7 MiB on wasm32. Not on Windows (the OS's fibers and stacks), macOS (host threads) or the scattered layout: there the contexts are the host's, and `--loopback`/`--rollback-test` stop with a message. |
+| 5 | save and restore | **met on Linux (ucontext threads), Windows and macOS (fiber_ctx.c's context switch, with the reset's sections on PE and Mach-O too), musl (x86-64, i386, aarch64) and WebAssembly (Asyncify's fibers; node and the page)**: "Snapshots" below; 5.7 MiB, 3.7 MiB on wasm32 and i386. Run here: Linux x86-64 (both switches), i386 and aarch64 (qemu), Windows i386 (wine); Windows x64 and macOS arm64 only by CI's `--ctx-check`. Not with host threads (`PORT_THREADS=pthread`; musl on ppc, mips, armhf) or the scattered layout: there `--loopback`/`--rollback-test` stop with a message. |
 | 6 | a cross-host hash | **met**: "The state hash" below. Bomberman 64 has no bomb or fire grid: the bombs, the fire, the blocks and the items are entries of the object pools, which the hash covers field by field. |
 
 ## What is built
@@ -143,6 +143,40 @@ thread runs, so a snapshot is a copy of regions each module names
   history: the first buffer of sound opening the outputs, say) made two
   games in the same state compare different at the end of a three-player
   run.
+- **On Windows and macOS** (port/host/fiber_ctx.c, coro.c): the threads
+  and the tasks switch with a context switch of our own instead of the
+  host's (Windows' fibers are blocks and stacks the system allocates, at
+  addresses that change from run to run; macOS has deprecated ucontext,
+  and its threads were host threads, the kernel's). A switch is
+  a call: `port_ctx_swap(&from, &to)` pushes the callee-saved registers
+  (x86-64 SysV's, Win64's with xmm6-15, i386's, aarch64's with d8-d15) on
+  the running stack, stores the stack pointer in the pool's word and loads
+  the other's, so a suspended context is its stack from that pointer up,
+  registers included, and the word: taken as ucontext's are. Windows keeps
+  a thread's stack bounds in its TIB, which its exception dispatch and
+  unwinding check, and i386 the SEH chain's head: those switch with the
+  registers, as SwitchToFiber's do. Both arguments are addresses (the
+  pool's), not the other's stack pointer: i386 passes them on the stack,
+  where a snapshot has them, and the loop's stack pointer differs between
+  two games in the same state (the loopback harness's whole-state
+  comparison found it under wine). It is the default where there is no
+  ucontext (Windows, macOS, musl on x86-64, i386 and aarch64), and
+  `PORT_THREADS=ctx` on Linux, where it gives ucontext's hashes. The
+  soft reset's sections there: on PE (lld has no `__start_` names) the
+  variables go to `.f64rd$m` and `.f64rb$m`, which lld sorts between
+  reset.c's markers in `$a` and `$z`, and each overlay's to `.f64od$` and
+  `.f64ob$` parts between gen/overlays.c's (which also puts Windows'
+  overlays back on load, which nothing did); on Mach-O to `__DATA,f64rd`
+  and `f64rb`, bounded by the linker's `section$start$` names. Checked:
+  `test.py netplay` with `PORT_THREADS=ctx` on x86-64 (every check, the
+  references' hashes), Windows i386 under wine (every check but the
+  WebRTC ones, which the cross build hasn't), i386 Linux and aarch64 musl
+  (qemu) with the loopback and rollback runs; `fuse64 --ctx-check` (no
+  ROM: a thread with ten doubles live across its switches and a task on
+  another stack, restored from its stacks' saved pointers up with the
+  rest scribbled over, the same steps again) on each, and CI runs it on
+  every package: Windows x64 and macOS arm64 run nowhere else (this
+  machine's wine is 32-bit only; no Mac).
 - **On WebAssembly** (port/host/fiber_asyncify.c, coro.c): the threads
   and the tasks are emscripten's fibers, and a suspended one is all in
   linear memory: its `emscripten_fiber_t` (the C stack pointer
@@ -451,7 +485,7 @@ up; the inputs are 16 bytes a frame, and every player keeps them all
 (netmatch.c's log of the confirmed frames). A snapshot instead would
 save the catching up, but it is the process's own (native pointers: a
 page and a native peer, or two builds, can't share one), megabytes to
-send, and Windows and macOS have none yet; the replay works between any two hosts
+send; the replay works between any two hosts
 and checks itself frame by frame. Players with `frames=N` linger at the
 end until every spectator has the frames.
 
@@ -623,17 +657,16 @@ KiB, only drawn), the sbrk arena to a high-water mark.
   screen isn't handled); a spectator can't watch from the middle without
   the replay (no snapshot), nor be drawn while it catches up; native
   windows have no lobby screen (the log and the terminal); no chat.
-- **Phase 4's rough edges**: rollback needs snapshots, so Windows and
-  macOS play lockstep (`rollback=auto` says 0 there); the
-  prediction is the last pad repeated (a stick's direction held, a
+- **Phase 4's rough edges**: the Windows x64 and macOS packages'
+  rollback is run by nobody yet (CI's `--ctx-check` runs their switch);
+  the prediction is the last pad repeated (a stick's direction held, a
   button's press not foreseen); a rollback's corrected picture waits for
   the next drawn frame; the window is each peer's own (not in the hello:
   it doesn't change the game, only when a peer waits). Not tried across
   a real network or with a person at the pad yet.
-- **Snapshots elsewhere**: Windows (fibers on stacks of our own, or
-  ucontext-like switching), macOS (host threads: ucontext is deprecated
-  there but still works, or fibers of our own). WebAssembly's are done
-  ("Snapshots").
+- **Snapshots elsewhere**: done on Windows, macOS and WebAssembly
+  ("Snapshots"); the musl builds on ppc, mips and armhf keep host
+  threads (fiber_ctx.c has no switch for them).
 - **eu and jp**: not run here (this machine can't extract another
   version now: the ROM build's venv and IDO want the old system's
   `/usr/bin`); nothing in this is version-specific.

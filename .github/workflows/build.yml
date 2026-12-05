@@ -69,6 +69,9 @@ jobs:
           # (the netplay transport is in)
           grep -q PORT_HAVE_RTC build/port/compile_commands.json
           cmake --build build/port
+          # the context switch fiber_ctx.c has (PORT_THREADS=ctx) and a restore
+          # of its stacks, without the ROM (docs/NETPLAY.md, "Snapshots")
+          build/port/fuse64 --ctx-check
           # OpenSSL's license, for the AppImage (appimage.py takes BUILD/licenses)
           cp /usr/share/doc/libssl-dev/copyright build/port/licenses/OpenSSL-copyright
 
@@ -128,6 +131,9 @@ jobs:
           if ldd fuse64-windows-x86_64.exe | grep -i /clang64/; then exit 1; fi
           # (it starts)
           { ./fuse64-windows-x86_64.exe --help 2>&1 || true; } | grep "usage:"
+          # the threads' context switch (fiber_ctx.c, Win64's) and a restore of
+          # its stacks, which wine here can't run (docs/NETPLAY.md, "Snapshots")
+          ./fuse64-windows-x86_64.exe --ctx-check
           # every package's licenses, for the release (the AppImage carries
           # its own inside)
           d=fuse64-licenses
@@ -226,6 +232,9 @@ jobs:
           codesign --force --deep -s - "$app"
           # (it starts: the libraries are all there)
           { "$c/MacOS/fuse64" --help 2>&1 || true; } | grep "usage:"
+          # the threads' context switch (fiber_ctx.c, arm64's) and a restore of
+          # its stacks: the only run of it on a Mac (docs/NETPLAY.md, "Snapshots")
+          "$c/MacOS/fuse64" --ctx-check
           ln -s /Applications dmg/Applications
           hdiutil create -volname "Fuse64" -srcfolder dmg -ov -format UDZO fuse64-macos-arm64.dmg
 

@@ -13,7 +13,7 @@ and the two `.m64` movies don't get past their reset on either core.
 ```
 tools/tas.py fetch                       # download the movies into build/tas/movies/
 tools/tas.py info 4908M                  # what the movie is and needs
-tools/bizhawk_core.sh                    # BizHawk 2.8's own core, for --bizhawk
+tools/bizhawk_core.sh                    # BizHawk 2.8's own core, for --bizhawk (its header: what it needs, NixOS's shell)
 tools/tas.py run 4908M baserom.jp.z64 --bizhawk build/tas/bizhawk/dist
 tools/tas.py run 4908M baserom.jp.z64 --json build/tas/orig.json
 tools/tas.py check 4908M build/jp/bm64.jp.z64 build/jp-shift/bm64.jp.z64

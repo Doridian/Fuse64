@@ -139,6 +139,17 @@ port_ovl_section.h), and
 `port_addr` takes the PE image's bounds (memory.c). test.py runs a `.exe`
 under the build's emulator (wine).
 
+With the netplay transport (libdatachannel built in, a static OpenSSL
+for the target, run under nixpkgs' 64-bit wine: docs/NETPLAY.md,
+"WebRTC on Windows"):
+
+```
+port/tools/win_openssl.sh x86_64        # ~/.cache/fuse64/openssl-win64 (x86: -win32)
+cmake -S port -B build-port-win64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/tools/cross-win64.cmake \
+    -DPORT_NETPLAY=FETCH -DOPENSSL_ROOT_DIR=$HOME/.cache/fuse64/openssl-win64 -DOPENSSL_USE_STATIC_LIBS=TRUE
+port/tools/win_rtc.sh test              # test.py netplay, Windows x64 against Linux
+```
+
 `cross-win64.cmake` is the same for x86-64 (`x86_64-windows-gnu`), with
 8-byte pointers ("Where pointers are 8 bytes"; LLP64's 4-byte `long`
 changes nothing, the game's types being fixed widths). There the tasks'
@@ -458,10 +469,13 @@ image (Ubuntu 22.04, clang 18, now with `libssl-dev` and git), its
 AppImage's executable needing no libssl and no libstdc++ (8.5 MB),
 `rom_free_check.py` with the build's objects nothing; its AppDir's
 fuse64, run in the container, played 2000 frames against a native
-build here, the hashes the same. The Windows and macOS jobs' transport
-is CI's alone (rtc.c and netmatch.c compile for `x86_64-windows-gnu` and
-`aarch64-macos` with zig against libdatachannel's headers; nothing
-linked or run). This machine's binfmt_misc takes AppImages for its own
+build here, the hashes the same. The macOS job's transport is CI's
+alone (rtc.c and netmatch.c compile for `aarch64-macos` with zig against
+libdatachannel's headers; nothing linked or run). Windows': zig's builds
+take it the same way (`PORT_NETPLAY=FETCH`, OpenSSL cross-built by
+`port/tools/win_openssl.sh`), and `port/tools/win_rtc.sh` plays them
+under a 64-bit wine from nixpkgs against each other and against Linux,
+every check of `test.py netplay` (docs/NETPLAY.md, "WebRTC on Windows"). This machine's binfmt_misc takes AppImages for its own
 appimage-run, which the container doesn't have, so running an AppImage
 there needs a copy with the magic bytes (`AI\x02` at byte 8) zeroed.
 

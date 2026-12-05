@@ -179,8 +179,8 @@ bank,entry,rom,stored,size,lzss,cls,sub,detail
 18,68,54E9B6,1956,5544,1,image,ci8,"ci8 24x24x12, 12 palettes"
 18,69,54F15A,2962,5376,1,image,ci8,"ci8 32x32x4, 4 palettes"
 18,70,54FCEC,118,448,1,model,kind1,"N=3, 1 dl, 1 tri, 11 vtx, 67% known"
-18,71,54FD62,73992,73992,0,audio_data,blocks,2312 blocks of 32 bytes after an 8-byte header
-18,72,561E6A,12392,12392,0,audio_data,blocks,387 blocks of 32 bytes after an 8-byte header
+18,71,54FD62,73992,73992,0,font,24x24,"8 palettes, 256 glyphs of 24x24 CI4"
+18,72,561E6A,12392,12392,0,font,8x12,"3 palettes, 256 glyphs of 8x12 CI4"
 18,73,564ED2,11532,69208,1,model,kind5,"N=18, 19 dl, 22 tri, 155 vtx, ext seg 4,5,6,8,9,10,11,12,13,14, 7% known"
 18,74,567BDE,2796,20234,1,image,ci8,"ci8 16x16, 32x32x3, 64x64x4, 8 palettes"
 18,75,5686CA,2574,20202,1,image,ci8,"ci8 16x16, 32x32x3, 64x64x4, 8 palettes"

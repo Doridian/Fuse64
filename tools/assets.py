@@ -25,6 +25,13 @@ Every archive (docs/LAYOUT.md) becomes a directory `assets/bankNN/`:
 - its three stored tables (220, 221, 267) are `NNN.tbl.yaml` (records
   as the code reads them; tools/assetlib/bm64table.py), rebuilt and
   stored;
+- its two sound entries (32 "S2", the music; 33 "T2", the effects) are
+  `NNN.snd.yaml` (the bank file's instruments, sounds, envelopes, the
+  sound table) with the waves as WAVs and the sequences as libaudio .seq
+  files in `NNN.snd/` (tools/assetlib/bm64sound.py), rebuilt and stored;
+- its two text fonts (71, 72) are `NNN.fnt.yaml` with the glyphs as one
+  indexed PNG sheet and the palettes as `NNN.pal.png`
+  (tools/assetlib/bm64font.py), rebuilt and stored;
 - in an overlay bank, entry 0 is the bank's index (a count, then one
   `(u16 file id, u8 entry)` per overlay) and is written as `index.yaml`
   when it rebuilds to the same bytes.  bank0B's count (9) is more than
@@ -56,7 +63,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hudson_lzss  # noqa: E402
 import layout  # noqa: E402
-from assetlib import bm64image, bm64model, bm64stage, bm64table  # noqa: E402
+from assetlib import bm64font, bm64image, bm64model, bm64sound, bm64stage, bm64table  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLE_SIZE = 0x2008
@@ -157,6 +164,31 @@ def extract_bank(rom, num, base, slot_end, out_dir):
                     table, f"# {stem}: stored table, see tools/assetlib/bm64table.py\n"))
                 manifest.append({"file": f"{stem}.tbl.yaml", "lzss": False})
                 continue
+        if data is None and base == layout.ASSET_BANK and i in bm64sound.ENTRIES:
+            # a sound entry: yaml, WAVs and sequences (assetlib/bm64sound.py)
+            try:
+                snd = bm64sound.parse(blob)
+            except ValueError as err:
+                print(f"bank{num:02X} entry {i}: kept as .raw ({err})")
+            else:
+                y = bm64sound.dump(snd, stem, out_dir)
+                (out_dir / f"{stem}.snd.yaml").write_text(bm64sound.to_yaml(
+                    y, f"# {stem}: sound, see tools/assetlib/bm64sound.py\n"))
+                manifest.append({"file": f"{stem}.snd.yaml", "lzss": False})
+                continue
+        if data is None and base == layout.ASSET_BANK and i in bm64font.ENTRIES:
+            # a text font: a PNG sheet of its glyphs (assetlib/bm64font.py)
+            try:
+                font = bm64font.parse(blob, *bm64font.ENTRIES[i])
+            except ValueError as err:
+                print(f"bank{num:02X} entry {i}: kept as .raw ({err})")
+            else:
+                y = bm64font.dump(font, stem, out_dir)
+                (out_dir / f"{stem}.fnt.yaml").write_text(bm64font.to_yaml(
+                    y, f"# {stem}: text font, see tools/assetlib/bm64font.py\n"
+                    + bm64font.chart(i, y["glyphs"])))
+                manifest.append({"file": f"{stem}.fnt.yaml", "lzss": False})
+                continue
         model = picture = stage = None
         if data is not None and base == layout.ASSET_BANK:
             # a model (with or without pictures in front), else a picture
@@ -236,6 +268,19 @@ def build_bank(src_dir, override=None):
             except ValueError as err:
                 sys.exit(f"{path}: {err}")
             blobs.append(compress(t) if e["lzss"] else t)
+        elif path.name.endswith(".snd.yaml"):
+            try:
+                s = bm64sound.pack(bm64sound.load(bm64sound.from_yaml(path.read_text()), src_dir))
+            except ValueError as err:
+                sys.exit(f"{path}: {err}")
+            blobs.append(compress(s) if e["lzss"] else s)
+        elif path.name.endswith(".fnt.yaml"):
+            try:
+                f = bm64font.pack(bm64font.load(yaml.safe_load(path.read_text()),
+                                                path.name[:-9], src_dir))
+            except ValueError as err:
+                sys.exit(f"{path}: {err}")
+            blobs.append(compress(f) if e["lzss"] else f)
         elif path.suffix == ".yaml":
             blobs.append(pack_index(yaml.safe_load(path.read_text())))
         elif e["lzss"]:

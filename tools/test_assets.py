@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Self-test for the picture, model, stage map and table converters
-(tools/assetlib/bm64image.py, bm64model.py, bm64stage.py, bm64table.py).
+"""Self-test for the picture, model, stage map, table, sound and font
+converters (tools/assetlib/bm64image.py, bm64model.py, bm64stage.py,
+bm64table.py, bm64sound.py, bm64font.py).
 
 Without a ROM (CI runs this): synthetic CI4, CI8 and RGBA32 files go to PNGs
 and back byte for byte, and editing a pixel of a PNG changes the built
@@ -20,6 +21,14 @@ and a legend edit change only that cell, and a wider layer grows the file.
 The three stored tables (220, 221, 267) rebuild to the ROM's bytes and a
 field edit changes only that field; synthetic tables of each kind go to
 yaml and back, and an item or record more moves what follows.
+The two sound entries (32 "S2", 33 "T2") rebuild to the ROM's bytes
+through their yaml, WAVs and sequences, and a WAV given another wave's
+samples is encoded again with its book; a synthetic S2 and T2 go to files
+and back, an envelope edit changes those bytes, an edited WAV is encoded
+again (its loop state following), and a longer sequence moves the next.
+The two text fonts (71, 72) rebuild to the ROM's bytes through their PNG
+sheets, and a pixel of a glyph changes that nibble; a synthetic font goes
+to files and back, and a palette more moves the glyphs.
 
   test_assets.py [--rom us|eu|jp ...]
 """
@@ -36,7 +45,9 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assets  # noqa: E402
 import hudson_lzss  # noqa: E402
+from assetlib import bm64font as F  # noqa: E402
 from assetlib import bm64image as B  # noqa: E402
+from assetlib import bm64sound as S  # noqa: E402
 from assetlib import bm64model as M  # noqa: E402
 from assetlib import bm64stage as G  # noqa: E402
 from assetlib import bm64table as T  # noqa: E402
@@ -482,6 +493,253 @@ def test_table_rom(version):
     print(f"{version}: tables 220, 221, 267 rebuild byte for byte; an edit of 221 changes that field")
 
 
+# ---- sound (tools/assetlib/bm64sound.py) ----
+
+def synthetic_book():
+    """An order-2 book: predictor 0 predicts nothing, 1 is x[n] = 1.8 x[n-1]
+    - 0.9 x[n-2], expanded over the 8 samples of a half frame."""
+    coefs = [0] * 16
+    c1, c2 = 1.8, -0.9
+    hist = [(1.0, 0.0), (0.0, 1.0)]  # x[-2], x[-1] as (from x[-2], from x[-1])
+    rows = []
+    for _ in range(8):
+        a, b = hist[-1], hist[-2]
+        x = (c1 * a[0] + c2 * b[0], c1 * a[1] + c2 * b[1])
+        hist.append(x)
+        rows.append(x)
+    coefs += [round(r[0] * 2048) for r in rows] + [round(r[1] * 2048) for r in rows]
+    return {"order": 2, "coefs": coefs}
+
+
+def sine(n, period, amp, phase=0.0):
+    import math
+    return [round(amp * math.sin(2 * math.pi * (i + phase) / period)) for i in range(n)]
+
+
+def snr(a, b):
+    import math
+    sig = sum(x * x for x in a) or 1
+    err = sum((x - y) ** 2 for x, y in zip(a, b)) or 1
+    return 10 * math.log10(sig / err)
+
+
+def synthetic_sound():
+    book = synthetic_book()
+    w0 = {"type": 0, "book": book, "data": S.encode(sine(300, 37, 9000), book),
+          "loop": {"start": 40, "end": 290, "count": -1}}
+    w1 = {"type": 0, "book": book, "data": S.encode(sine(100, 11, 3000), book)}
+    snds = [{"envelope": 0, "wave": 0, "pan": 64, "volume": 127, "flags": 0},
+            {"envelope": 1, "wave": 1, "pan": 30, "volume": 100, "flags": 0},
+            {"envelope": 0, "wave": 1, "pan": 64, "volume": 90, "flags": 0}]
+    envs = [[0, 100000, 1000, 127, 80], [5, 2000000, 300, 120, 0]]
+    t2 = {"kind": "T2", "unk18": 0, "scripts": bytes([0, 0, 0, 4, 0, 6, 0x80, 0, 0]),
+          "table": [{"pan": 64, "vol": 127, "unkE": 0, "prio": 0x61, "sound": 0, "unkF": 0, "rate": 16000},
+                    {"script": 3, "unkE": -18, "prio": 0x83, "sound": 2, "unkF": 1, "rate": 22050}],
+          "sounds": snds, "envelopes": envs, "waves": [w0, w1], "unused": b""}
+    km = [[0, 127, 0, 60, 48, 0], [0, 127, 61, 127, 72, -5], [1, 127, 36, 36, 36, 0]]
+    inst = {"volume": 127, "pan": 64, "priority": 5, "flags": 0, "trem": [0, 0, 0, 0],
+            "vib": [0, 0, 0, 0], "bendRange": 200}
+    bank = {"banks": [{"sampleRate": 22050, "flags": 0, "percussion": 2, "instruments": [1, None, 2]}],
+            # instrument 0 is in no bank (ic writes it all the same; us has one)
+            "instruments": [dict(inst, sounds=[0]), dict(inst, sounds=[2, 1]), dict(inst, sounds=[3])],
+            "sounds": [dict(snds[0], keymap=km[0]), dict(snds[1], keymap=km[0]),
+                       dict(snds[2], keymap=km[1]), dict(snds[1], envelope=2, keymap=km[2])],
+            "envelopes": envs + [[0, 0, 0, 0, 0]], "waves": [w0, w1], "unused": b""}
+    s2 = {"kind": "S2", "pad": 0xFFFF, "layout": [1, 0],
+          "sequences": [{"bank": 0, "vol": 127, "data": bytes(range(13))},
+                        {"bank": 0, "vol": 100, "data": bytes(range(50, 66))}],
+          "bankfile": bank}
+    return s2, t2
+
+
+def sound_dir(t, name, d):
+    y = S.dump(t, name, d)
+    (d / f"{name}.snd.yaml").write_text(S.to_yaml(y))
+
+
+def build_sound(d, name):
+    (d / "archive.yaml").write_text(yaml.safe_dump({
+        "bank": "0x18", "rom": "0x0", "slot": "0x400000", "tail": "",
+        "entries": [{"file": f"{name}.snd.yaml", "lzss": False}]}))
+    bank = assets.build_bank(d)
+    off, size = struct.unpack_from(">II", bank, 8)
+    return bank[assets.TABLE_SIZE + off:assets.TABLE_SIZE + off + size]
+
+
+def edit_wav(path, pcm):
+    """Write `pcm` over a WAV as an editor would: no bm64 chunk."""
+    import wave
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(struct.pack(f"<{len(pcm)}h", *pcm))
+
+
+def test_sound_synthetic():
+    book = synthetic_book()
+    x = sine(800, 50, 12000)
+    y = S.decode(S.encode(x, book), book)
+    assert len(y) == 800 and snr(x, y) > 25, snr(x, y)
+    s2, t2 = synthetic_sound()
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        for snd in (s2, t2):
+            data = S.pack(snd)
+            assert S.parse(data) == snd, snd["kind"]
+            sound_dir(snd, "000", d)
+            assert build_sound(d, "000") == data, snd["kind"]
+        # T2: an envelope's decay time is those four bytes
+        data = S.pack(t2)
+        txt = (d / "000.snd.yaml").read_text()
+        assert txt.count("[0, 100000, 1000, 127, 80]") == 1
+        (d / "000.snd.yaml").write_text(txt.replace("[0, 100000, 1000, 127, 80]", "[0, 100001, 1000, 127, 80]"))
+        dif = byte_diff(data, build_sound(d, "000"))
+        assert len(dif) == 1 and dif[0] % 4 == 3, dif
+        # T2: a wave edited in a WAV editor is encoded again with its book;
+        # the loop's state follows; the waves after it move
+        sound_dir(t2, "000", d)
+        new_pcm = sine(500, 23, 7000)
+        edit_wav(d / "000.snd/wave_000.wav", new_pcm)
+        new = S.parse(build_sound(d, "000"))
+        assert new["waves"][1] == t2["waves"][1]
+        w = new["waves"][0]
+        assert w["data"] != t2["waves"][0]["data"] and "state" not in w["loop"]
+        assert snr(new_pcm, S.decode(w["data"], book)[:500]) > 25
+        assert new["table"] == t2["table"] and new["sounds"] == t2["sounds"]
+        # a loop past the samples is refused
+        edit_wav(d / "000.snd/wave_000.wav", new_pcm[:200])
+        try:
+            build_sound(d, "000")
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("a loop past the wave's end was packed")
+        # S2: a sequence longer moves the one stored after it, the bank file stays
+        sound_dir(s2, "000", d)
+        (d / "000.snd/seq_00.seq").write_bytes(bytes(range(40)))
+        new = S.parse(build_sound(d, "000"))
+        assert new["sequences"][0]["data"] == bytes(range(40)) and new["bankfile"] == s2["bankfile"]
+        for bad in ({"pan": -3, "vol": 1}, {"script": 0x8000}):
+            r = dict(t2["table"][0])
+            r.pop("pan")
+            r.pop("vol")
+            r.update(bad)
+            try:
+                S.pack(dict(t2, table=[r]))
+            except ValueError:
+                continue
+            raise AssertionError(f"packed {bad}")
+    print("synthetic sound: S2 and T2 round trip, an envelope edit, a WAV re-encoded, a sequence longer")
+
+
+def test_sound_rom(version):
+    rom = (ROOT / f"baserom.{version}.z64").read_bytes()
+    entries, _ = assets.layout.archive_entries(rom, assets.layout.ASSET_BANK)
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        for i in S.ENTRIES:
+            at, size = entries[i]
+            data = rom[at:at + size]
+            assert assets.try_lzss(data) is None, f"entry {i} is stored"
+            sound_dir(S.parse(data), f"{i:03d}", d)
+            assert build_sound(d, f"{i:03d}") == data, f"entry {i}: sound round trip"
+        # a sample swapped: T2's first wave without a loop gets the next
+        # wave's sound, encoded with its own book
+        at, size = entries[33]
+        old = S.parse(rom[at:at + size])
+        k = next(k for k, w in enumerate(old["waves"]) if not w.get("loop"))
+        pcm = S.read_wav(d / f"033.snd/wave_{k + 1:03d}.wav")[0]
+        edit_wav(d / f"033.snd/wave_{k:03d}.wav", pcm)
+        new = S.parse(build_sound(d, "033"))
+        w = new["waves"][k]
+        assert w["data"] != old["waves"][k]["data"]
+        assert snr(pcm, S.decode(w["data"], w["book"])[:len(pcm)]) > 10
+        assert new["waves"][k + 1:] == old["waves"][k + 1:] and new["table"] == old["table"]
+    print(f"{version}: sound entries 32 and 33 rebuild byte for byte; a swapped sample is encoded again")
+
+
+# ---- fonts (tools/assetlib/bm64font.py) ----
+
+def build_font(d, name, entry):
+    """The stored font's bytes as `make` builds them from d's files."""
+    (d / "archive.yaml").write_text(yaml.safe_dump({
+        "bank": "0x18", "rom": "0x0", "slot": "0x100000", "tail": "",
+        "entries": [{"file": f"{name}.fnt.yaml", "lzss": False}]}))
+    bank = assets.build_bank(d)
+    off, size = struct.unpack_from(">II", bank, 8)
+    return bank[assets.TABLE_SIZE + off:assets.TABLE_SIZE + off + size]
+
+
+def font_dir(f, name, entry, d):
+    y = F.dump(f, name, d)
+    (d / f"{name}.fnt.yaml").write_text(F.to_yaml(y, F.chart(entry, y["glyphs"])))
+
+
+def edit_glyph_pixel(path, x, y, value):
+    w, h, rows, info = png.Reader(filename=str(path)).read()
+    rows = [list(r) for r in rows]
+    rows[y][x] = value
+    with open(path, "wb") as fh:
+        png.Writer(w, h, palette=info["palette"], bitdepth=4).write(fh, rows)
+
+
+def test_font_synthetic():
+    rng = random.Random(72)
+    f = {"w": 4, "h": 2, "head": 0, "tail": b"",
+         "palettes": [[rng.randrange(65536) for _ in range(16)] for _ in range(2)],
+         "glyphs": [bytes(rng.randrange(256) for _ in range(4)) for _ in range(20)]}
+    data = F.pack(f)
+    assert F.parse(data, 4, 2) == f
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        font_dir(f, "071", 71, d)
+        assert build_font(d, "071", 71) == data, "round trip"
+        # glyph 17's top-left pixel: the file's last row (rows are bottom up),
+        # its first byte's high nibble
+        edit_glyph_pixel(d / "071.png", 1 * 4, 1 * 2, 9)
+        new = build_font(d, "071", 71)
+        at = 8 + 32 * 2 + 17 * 4 + 2
+        assert byte_diff(data, new) in ([], [at]) and new[at] >> 4 == 9 and len(new) == len(data)
+        # a palette more moves the glyphs and the offset follows
+        w, h, rows, _ = png.Reader(filename=str(d / "071.pal.png")).asRGBA8()
+        rows = [list(r) for r in rows]
+        with open(d / "071.pal.png", "wb") as fh:
+            png.Writer(w, h + 1, greyscale=False, alpha=True).write(fh, rows + [rows[0]])
+        y = yaml.safe_load((d / "071.fnt.yaml").read_text())
+        y["palettes"] = 3
+        (d / "071.fnt.yaml").write_text(yaml.safe_dump(y))
+        g = F.parse(build_font(d, "071", 71), 4, 2)
+        assert g["palettes"] == f["palettes"] + [f["palettes"][0]]
+        assert g["glyphs"][:17] == f["glyphs"][:17] and g["glyphs"][18:] == f["glyphs"][18:]
+    print("synthetic font: round trip, a glyph pixel edit, a palette more")
+
+
+def test_font_rom(version):
+    rom = (ROOT / f"baserom.{version}.z64").read_bytes()
+    entries, _ = assets.layout.archive_entries(rom, assets.layout.ASSET_BANK)
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        for i, (w, h) in F.ENTRIES.items():
+            at, size = entries[i]
+            data = rom[at:at + size]
+            assert assets.try_lzss(data) is None, f"entry {i} is stored"
+            f = F.parse(data, w, h)
+            assert len(f["glyphs"]) == 256 and not f["tail"], f"entry {i}"
+            name = f"{i:03d}"
+            font_dir(f, name, i, d)
+            assert build_font(d, name, i) == data, f"entry {i}: font round trip"
+        # 71's glyph 0x1A ("A"): its top-left pixel is the glyph's last row
+        at, size = entries[71]
+        data = rom[at:at + size]
+        f = F.parse(data, 24, 24)
+        edit_glyph_pixel(d / "071.png", (0x1A % 16) * 24, (0x1A // 16) * 24, 7)
+        new = build_font(d, "071", 71)
+        at = 8 + 32 * len(f["palettes"]) + 0x1A * 288 + 23 * 12
+        assert byte_diff(data, new) == [at] and new[at] >> 4 == 7, byte_diff(data, new)
+    print(f"{version}: fonts 71 and 72 rebuild byte for byte; a pixel of 71's \"A\" changes that nibble")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rom", nargs="*", choices=VERSIONS, help="versions to check (default: those present)")
@@ -490,11 +748,15 @@ def main():
     test_model_synthetic()
     test_stage_synthetic()
     test_table_synthetic()
+    test_sound_synthetic()
+    test_font_synthetic()
     for v in a.rom if a.rom is not None else [v for v in VERSIONS if (ROOT / f"baserom.{v}.z64").exists()]:
         test_rom(v)
         test_model_rom(v)
         test_stage_rom(v)
         test_table_rom(v)
+        test_sound_rom(v)
+        test_font_rom(v)
 
 
 if __name__ == "__main__":

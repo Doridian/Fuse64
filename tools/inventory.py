@@ -28,7 +28,8 @@ bytes alone:
   sound_seq   entry 32, "S2": MIDI-like sequences, an ALBankFile ("B1")
               and its samples
   sound_wave  entry 33, "T2": a table of 762 8-byte records, then waves
-  audio_data  entries 71, 72: 32-byte blocks (not understood)
+  font        entries 71, 72: the text fonts, 16-colour palettes and CI4
+              glyphs (tools/assetlib/bm64font.py)
   table       small stored tables (entries 220, 221, 267)
 
 The "64" container (docs/ASSETS.md, "The 64 container"): magic 0x3634,
@@ -47,6 +48,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assets  # noqa: E402
 import layout  # noqa: E402
+from assetlib import bm64font  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MAGIC64 = bytes.fromhex("36340038")
@@ -54,7 +56,6 @@ KIND_IMAGE = {0x12: "ci4", 0x15: "ci8", 0x19: "rgba32"}
 FMT = ("rgba", "yuv", "ci", "ia", "i")
 SIZ = (4, 8, 16, 32)       # bits per texel
 RAW_SOUND = {32: "sound_seq", 33: "sound_wave"}
-RAW_AUDIO = {71: "audio_data", 72: "audio_data"}
 
 
 def be32(d, o):
@@ -295,8 +296,11 @@ def classify_asset(i, data, lzss):
             return cls, "S2", "%d sequences + ALBankFile (B1 at 0x470)" % n, {}
         n = struct.unpack_from(">H", data, 2)[0]
         return cls, "T2", "%d records of 8 bytes, then waves" % n, {}
-    if i in RAW_AUDIO:
-        return "audio_data", "blocks", "%d blocks of 32 bytes after an 8-byte header" % ((len(data) - 8) // 32), {}
+    if i in bm64font.ENTRIES and not lzss:
+        w, h = bm64font.ENTRIES[i]
+        f = bm64font.parse(data, w, h)
+        return "font", "%dx%d" % (w, h), "%d palettes, %d glyphs of %dx%d CI4" % (
+            len(f["palettes"]), len(f["glyphs"]), w, h), {}
     if data[:4] == MAGIC64:
         kind = be32(data, 12)
         if kind in KIND_IMAGE:

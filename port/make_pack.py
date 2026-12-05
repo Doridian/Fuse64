@@ -8,13 +8,15 @@
 Fuse64 plays from the pack instead of the ROM (`fuse64 PACK.zip`, or
 `--pack PACK.zip`).  A pack from an unmodified ROM makes the same ROM image
 byte for byte.  Edit the files (a picture's PNG, a model's texture or its
-yaml) and zip them up again, or point the port at the directory:
+yaml, a stage map's grid, a table's records, a sound's WAVs) and zip them
+up again, or point the port at the directory:
 docs/ASSETS.md ("The pack") has the format and what can be edited how,
 docs/PORT.md ("Resource packs") how the port reads it.
 
 The tree: `bank18/` is tools/assets.py's extract of the asset archive
 (make extract's assets/bank18/: pictures as PNGs, models as yaml and a PNG
-per texture, the rest inflated or as stored), `rom/` what isn't an asset
+per texture, stage maps and stored tables as yaml, the sound as yaml, WAVs
+and sequences, the rest inflated or as stored), `rom/` what isn't an asset
 (the code below 0x120000 and the overlay archives, as the ROM has them),
 pack.yaml the list of it.  Everything in it comes from your ROM: don't
 share it.
@@ -48,15 +50,19 @@ Everything here comes from the ROM: keep it to yourself.
   bank18/     the asset archive, an entry a file (or a few):
               NNN.img.yaml and NNN.png / NNN.F.png   a picture (indexed PNGs for CI4/CI8)
               NNN.mdl.yaml and NNN.tex_XXXX.png      a model and its textures
+              NNN.map.yaml                           a stage map: a grid of characters per layer
+              NNN.tbl.yaml                           a stored table's records (220, 221, 267)
+              NNN.snd.yaml and NNN.snd/              the sound: instruments, sounds, WAVs, sequences
               NNN.bin                                an entry the tools don't convert, inflated
-              NNN.raw                                a stored entry (the sound, tables)
+              NNN.raw                                a stored entry the tools don't convert (fonts)
               archive.yaml                           the entries in order
   rom/        the code and the overlay archives, as the ROM has them (not editable)
   pack.yaml   what goes where in the ROM
 
 Edit a file, zip the folder again (or point Fuse64 at the folder), and play it:
     fuse64 --pack mypack.zip
-A CI4/CI8 PNG stays indexed (its palette is the picture's).  Beside a PNG,
+A CI4/CI8 PNG stays indexed (its palette is the picture's).  A WAV stays
+16-bit mono; an edited one is encoded again with the wave's own book.  Beside a PNG,
 NAME.hd.png (any PNG, 2, 3, 4... times as wide and high) is drawn instead by
 the OpenGL renderer (gl-fast).  docs/ASSETS.md ("The pack") in the source has
 the details.

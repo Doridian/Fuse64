@@ -266,7 +266,8 @@ stay out of the executable and are loaded from the user's ROM at startup
 The inventory is done: `tools/inventory.py` classifies every archive entry
 (`docs/inventory.<v>.csv`), and docs/ASSETS.md has what is in them, how the
 code finds them and what is still open. Only bank 0x18 holds assets (873
-entries: 639 models, 129 images, 96 stage maps, two sound containers); the
+entries: 639 models, 129 images, 96 stage maps, two sound containers, two
+fonts); the
 other banks are overlay code.
 
 Done so far: the 129 picture entries of bank 0x18 are PNGs
@@ -288,9 +289,27 @@ yaml". The three stored tables (220, 221, 267) are a yaml each
 (`tools/assetlib/bm64table.py`), in the shape their readers in main_code
 take them: 220's keyed records of placement lists and percentage rows,
 221's 20-byte records, 267's offset records. All rebuild byte for byte in
-us, eu and jp, edits work; docs/ASSETS.md, "Stored tables as yaml". Next:
-sound (with the audio blocks 71, 72), the meaning of the animation
-tracks' fields, of the cells' untested bits and of the tables' keys.
+us, eu and jp, edits work; docs/ASSETS.md, "Stored tables as yaml". The
+two sound entries (32 `S2`, the music; 33 `T2`, the effects) are a yaml
+each with their waves as WAVs (`tools/assetlib/bm64sound.py`): S2's
+sequence list and its ALBankFile (banks, instruments, sounds, envelopes,
+keymaps, books, loops) in the layout libultra's `ic` writes, T2's
+762-entry sound table (pan and volume or a script, priority, sound,
+rate) and its own ALSounds; the waves decoded from VADPCM, carrying
+their encoded bytes so an unedited WAV packs back exactly and an edited
+one is encoded again with its book. All rebuild byte for byte in us, eu
+and jp, edits work (a sample replaced is heard in the port);
+docs/ASSETS.md, "Sound as yaml, WAVs and sequences". The two text fonts
+(71, 72; the inventory's "audio" blocks) are a PNG sheet each, 256 CI4
+glyphs of 24x24 and 8x12 upright, 16 a row, with their palettes as a
+PNG and a small yaml (`tools/assetlib/bm64font.py`); both rebuild byte
+for byte in us, eu and jp, and an edited glyph shows in the port's
+menus; docs/ASSETS.md, "The text fonts" and "Fonts as PNG sheets".
+Next: the sequences as MIDI
+(kept as libaudio's compact sequences), T2's voice scripts as text
+(kept as bytes), the meaning of the
+animation tracks' fields, of the cells' untested bits and of the
+tables' keys.
 
 ## Phase 6 — PC port
 
@@ -426,12 +445,14 @@ docs/PORT.md), for accuracy and fidelity alike:
       archive's pictures and models as PNGs and yaml from the player's
       ROM, the port takes it with `--pack` and builds the ROM's image from
       it in C, byte for byte from an unmodified pack in us, eu and jp, an
-      edited picture or model rebuilt and compressed again; `NAME.hd.png`
-      textures k times as large drawn by gl-fast scaled,
+      edited picture or model rebuilt and compressed again, the stage
+      maps, the stored tables and the sound (WAVs, VADPCM encoded again
+      in C bit for bit as tools/assetlib/bm64sound.py does) too;
+      `NAME.hd.png` textures k times as large drawn by gl-fast scaled,
       `--no-hd-textures`; us's quick tier from the pack the ROM's;
       docs/PORT.md, "Resource packs"). Left: the page's pack upload, the
-      stage maps and the sound as editable files, eu's and jp's quick
-      tier from their packs on the port.
+      sequences as MIDI, eu's and jp's quick tier from their packs on the
+      port.
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

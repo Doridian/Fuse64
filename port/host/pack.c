@@ -6,13 +6,17 @@
  * do, so the rest of the port reads the image as it reads a ROM.  A pack
  * from an unmodified ROM gives back the ROM byte for byte: the asset
  * archive's pictures and models packed from their yaml and PNGs as
- * tools/assetlib/bm64image.py and bm64model.py pack them, every entry
- * compressed again by Hudson's own LZSS encoder (pack_lzss.c, which is
+ * tools/assetlib/bm64image.py and bm64model.py pack them, the stage maps,
+ * the stored tables and the sound from their yaml (and WAVs) as
+ * bm64stage.py, bm64table.py and bm64sound.py do (an edited WAV encoded
+ * again to VADPCM bit for bit as bm64sound.py's encode does), every LZSS
+ * entry compressed again by Hudson's own encoder (pack_lzss.c, which is
  * tools/src/hudson_lzss.c), the archive laid out as assets.py's pack_bank
  * does.  Hudson's compression is lossless and the encoder exact, so an
  * edited entry is simply packed and compressed like the others: the game
  * inflates the edited bytes (only the archive's table of offsets moves
- * with a size that changed).
+ * with a size that changed).  port/tools/pack_check.py checks this builder
+ * against the Python tools.
  *
  * The model of it is DozerEncore's port/host/pack.c (the same author's,
  * AGPL-3.0); the formats are this game's.
@@ -207,6 +211,8 @@ static char *join(const char *dir, const char *name) {
     memcpy(s + a, name, b + 1);
     return s;
 }
+
+static void sha1_raw(const uint8_t *d, size_t n, uint8_t out[20]);
 
 /* ---- PNGs ----------------------------------------------------------------- */
 
@@ -1054,6 +1060,1095 @@ static void build_model(const char *dir, const char *stem, buf *out) {
     free(yname);
 }
 
+/* ---- the stored formats' small helpers ------------------------------------ */
+
+/* a number in lo..hi (struct.pack's range for its field), else an error */
+static long long num_in(const ynode *n, long long lo, long long hi, const char *what) {
+    long long v = int_of(n, what);
+    if (v < lo || v > hi)
+        die("%s: %s is %lld (%lld to %lld)", cur_file, what, v, lo, hi);
+    return v;
+}
+
+static long long key_in(const ynode *m, const char *key, long long lo, long long hi) {
+    return num_in(ymap(m, key), lo, hi, key);
+}
+
+static void bbyte(buf *b, long long v) {
+    uint8_t c = (uint8_t)v;
+    bput(b, &c, 1);
+}
+
+static void be16(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)v;
+}
+
+/* a list of exactly n items */
+static const ynode *seq_n(const ynode *n, int k, const char *what) {
+    seq_of(n, what);
+    if (n->n != k)
+        die("%s: %s has %d items, not %d", cur_file, what, n->n, k);
+    return n;
+}
+
+/* a file in the bank's directory, named by the yaml (relative to it) */
+static uint8_t *read_rel(const char *dir, const ynode *name, const char *what, size_t *len) {
+    char *p = join(dir, str_of(name, what));
+    uint8_t *d = must_read(p, len);
+    free(p);
+    return d;
+}
+
+/* ---- stage maps: NNN.map.yaml (bm64stage.py's from_yaml and pack) -------- */
+
+/* the next UTF-8 code point of s[*i..n) (a stray byte as itself) */
+static uint32_t utf8_next(const char *s, size_t n, size_t *i) {
+    const uint8_t *u = (const uint8_t *)s;
+    uint32_t c = u[*i];
+    int k = c >= 0xF0 && c < 0xF8 ? 3 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xC0 && c < 0xE0 ? 1 : 0;
+    if (k && *i + k < n) {
+        uint32_t v = c & (0x3Fu >> k);
+        int j;
+        for (j = 1; j <= k && (u[*i + j] & 0xC0) == 0x80; j++)
+            v = v << 6 | (u[*i + j] & 0x3F);
+        if (j == k + 1) {
+            *i += (size_t)j;
+            return v;
+        }
+    }
+    (*i)++;
+    return c;
+}
+
+/* text's lines as Python's str.splitlines() makes them, as code points;
+   *all: the one allocation they point into (free it and the array) */
+typedef struct {
+    uint32_t *cp;
+    int len;
+} cline;
+
+static int is_linebreak(uint32_t c) {
+    return c == '\n' || c == '\r' || c == 0x0B || c == 0x0C || c == 0x1C || c == 0x1D || c == 0x1E ||
+           c == 0x85 || c == 0x2028 || c == 0x2029;
+}
+
+static cline *split_lines(const char *s, int *count, uint32_t **all_out) {
+    size_t n = strlen(s), i = 0, m = 0;
+    uint32_t *all = malloc((n + 1) * sizeof *all);
+    while (i < n)
+        all[m++] = utf8_next(s, n, &i);
+    cline *out = calloc(m + 1, sizeof *out);
+    int k = 0;
+    size_t start = 0;
+    for (size_t j = 0; j < m; j++) {
+        if (!is_linebreak(all[j]))
+            continue;
+        out[k].cp = all + start;
+        out[k++].len = (int)(j - start);
+        if (all[j] == '\r' && j + 1 < m && all[j + 1] == '\n')
+            j++;
+        start = j + 1;
+    }
+    if (start < m) {
+        out[k].cp = all + start;
+        out[k++].len = (int)(m - start);
+    }
+    *count = k;
+    *all_out = all;
+    return out;
+}
+
+typedef struct {
+    uint32_t *ch;
+    uint16_t *val;
+    int n;
+} legend;
+
+static uint16_t legend_value(const legend *lg, uint32_t c, const char *where) {
+    for (int i = lg->n - 1; i >= 0; i--)
+        if (lg->ch[i] == c)
+            return lg->val[i];
+    char u[16] = {0};
+    if (c < 0x80)
+        u[0] = (char)c;
+    else
+        snprintf(u, sizeof u, "U+%04X", c);
+    die("%s: %s: '%s' isn't in the legend", cur_file, where, u);
+}
+
+/* a grid's text as w x h blocks of 64 cells (bm64stage.py's _cells) */
+static uint16_t *grid_cells(const char *text, int w, int h, const legend *lg, const char *where) {
+    int nr;
+    uint32_t *all;
+    cline *rows = split_lines(text, &nr, &all);
+    int ok = nr == 8 * h;
+    for (int r = 0; ok && r < nr; r++)
+        ok = rows[r].len == 8 * w;
+    if (!ok)
+        die("%s: %s: the grid isn't %d x %d", cur_file, where, 8 * w, 8 * h);
+    uint16_t *cells = malloc((size_t)w * h * 64 * sizeof *cells + 1);
+    for (int bz = 0; bz < h; bz++)
+        for (int bx = 0; bx < w; bx++)
+            for (int j = 0; j < 64; j++)
+                cells[(bz * w + bx) * 64 + j] = legend_value(lg, rows[8 * bz + j / 8].cp[8 * bx + j % 8], where);
+    free(all);
+    free(rows);
+    return cells;
+}
+
+static void build_map(const char *dir, const char *stem, buf *out) {
+    char *yname = malloc(strlen(dir) + strlen(stem) + 16);
+    sprintf(yname, "%s/%s.map.yaml", dir, stem);
+    cur_file = yname;
+    ynode *y = read_yaml(yname);
+    const ynode *lmap = ymap(y, "legend");
+    if (!lmap || lmap->type != Y_MAP)
+        die("%s: legend isn't a mapping", yname);
+    legend lg = { malloc((size_t)lmap->n * sizeof(uint32_t) + 4), malloc((size_t)lmap->n * 2 + 2), 0 };
+    for (int i = 0; i < lmap->n; i++) {
+        const char *k = lmap->keys[i];
+        size_t kn = strlen(k), at = 0;
+        uint32_t c = kn ? utf8_next(k, kn, &at) : 0;
+        if (!kn || at != kn)
+            die("%s: legend entry '%s': one character", yname, k);
+        lg.ch[lg.n] = c;
+        lg.val[lg.n++] = (uint16_t)num_in(lmap->items[i], 0, 0xFFFF, "a legend value");
+    }
+    const ynode *layers = seq_of(ymap(y, "layers"), "layers");
+    const ynode *origin = seq_of(ymap(y, "origin"), "origin");
+    if (layers->n > 255)
+        die("%s: %d layers", yname, layers->n);
+    bbyte(out, layers->n);
+    for (int i = 0; i < origin->n; i++)
+        bbyte(out, num_in(origin->items[i], 0, 255, "origin"));
+    bbyte(out, key_in(y, "depth", 0, 255));
+    for (int n = 0; n < layers->n; n++) {
+        const ynode *ly = layers->items[n];
+        char where[32];
+        snprintf(where, sizeof where, "layer %d", n);
+        long long w, h, nb;
+        uint16_t *cells;
+        uint8_t (*at)[2];
+        if (ymap(ly, "blocks")) {
+            const ynode *size = seq_n(ymap(ly, "size"), 2, "size");
+            w = int_of(size->items[0], "size");
+            h = int_of(size->items[1], "size");
+            const ynode *bl = seq_of(ymap(ly, "blocks"), "blocks");
+            nb = bl->n;
+            cells = malloc((size_t)nb * 64 * sizeof *cells + 1);
+            at = malloc((size_t)nb * sizeof *at + 1);
+            for (int b = 0; b < bl->n; b++) {
+                const ynode *a = seq_n(ymap(bl->items[b], "at"), 2, "at");
+                at[b][0] = (uint8_t)num_in(a->items[0], 0, 255, "at");
+                at[b][1] = (uint8_t)num_in(a->items[1], 0, 255, "at");
+                uint16_t *c = grid_cells(str_of(ymap(bl->items[b], "grid"), "grid"), 1, 1, &lg, where);
+                memcpy(cells + 64 * b, c, 64 * sizeof *c);
+                free(c);
+            }
+        } else {
+            const char *text = str_of(ymap(ly, "grid"), "grid");
+            int nr;
+            uint32_t *all;
+            cline *rows = split_lines(text, &nr, &all);
+            if (!nr || nr % 8 || rows[0].len % 8)
+                die("%s: %s: the grid's size isn't a multiple of 8", yname, where);
+            w = rows[0].len / 8;
+            h = nr / 8;
+            free(all);
+            free(rows);
+            long long bx = 0, bz = 0;
+            const ynode *a = ymap(ly, "at");
+            if (a) {
+                seq_n(a, 2, "at");
+                bx = int_of(a->items[0], "at");
+                bz = int_of(a->items[1], "at");
+            }
+            cells = grid_cells(text, (int)w, (int)h, &lg, where);
+            nb = w * h;
+            at = malloc((size_t)nb * sizeof *at + 1);
+            for (long long i = 0; i < nb; i++) {
+                long long x = bx + i % w, z = bz + i / w;
+                if (x < 0 || x > 255 || z < 0 || z > 255)
+                    die("%s: %s: block (%lld, %lld) doesn't fit a byte", yname, where, x, z);
+                at[i][0] = (uint8_t)x;
+                at[i][1] = (uint8_t)z;
+            }
+        }
+        long long unit = int_of(ymap(ly, "unit"), "unit");
+        long long k3[3] = { w, h, unit };
+        for (int k = 0; k < 3; k++)
+            if (k3[k] < 0 || k3[k] > 255)
+                die("%s: %s: %lld doesn't fit a byte", yname, where, k3[k]);
+        if (nb != w * h)
+            die("%s: %s: %lld blocks for %lld x %lld", yname, where, nb, w, h);
+        bbyte(out, w);
+        bbyte(out, h);
+        bbyte(out, unit);
+        for (long long b = 0; b < nb; b++) {
+            bput(out, at[b], 2);
+            for (int j = 0; j < 64; j++)
+                bbe16(out, cells[64 * b + j]);
+        }
+        free(cells);
+        free(at);
+    }
+    free(lg.ch);
+    free(lg.val);
+    yaml_free(y);
+    free(yname);
+}
+
+/* ---- stored tables: NNN.tbl.yaml (bm64table.py's from_yaml and pack) ----- */
+
+/* an item of n bytes, none of them in stops (nstops of them) */
+static void table_bytes(buf *b, const ynode *it, int n, const uint8_t *stops, int nstops, const char *what) {
+    seq_n(it, n, what);
+    for (int i = 0; i < n; i++) {
+        long long v = num_in(it->items[i], 0, 255, what);
+        for (int s = 0; s < nstops; s++)
+            if (v == stops[s])
+                die("%s: %s: a byte 0x%02X, which its reader takes for the end", cur_file, what, stops[s]);
+        bbyte(b, v);
+    }
+}
+
+static void table_220(const ynode *recs, buf *out) {
+    static const uint8_t stop0[] = { 0x88, 0xF8 }, stop1[] = { 0x88 };
+    buf dir = {0}, body = {0};
+    for (int n = 0; recs && n < recs->n; n++) {
+        const ynode *r = recs->items[n];
+        char what[64];
+        const ynode *key = seq_of(ymap(r, "key"), "key");
+        if (key->n != 3 || int_of(key->items[0], "key") == 0x80)
+            die("%s: record %d: a key is 3 bytes, the first not 0x80", cur_file, n);
+        buf d = {0};
+        const ynode *m0 = ymap(r, "mode0"), *m1 = ymap(r, "mode1");
+        if (!ynull(m0)) {
+            seq_of(m0, "mode0");
+            snprintf(what, sizeof what, "record %d: a mode0 item", n);
+            for (int i = 0; i < m0->n; i++)
+                table_bytes(&d, m0->items[i], 4, stop0, 2, what);
+        }
+        if (!ynull(m1)) {
+            bbyte(&d, 0xF8);
+            seq_of(m1, "mode1");
+            snprintf(what, sizeof what, "record %d: a mode1 item", n);
+            for (int i = 0; i < m1->n; i++)
+                table_bytes(&d, m1->items[i], 4, stop1, 1, what);
+        }
+        bbyte(&d, 0x88);
+        const ynode *rows = seq_of(ymap(r, "rows"), "rows");
+        for (int i = 0; i < rows->n; i++) {
+            const ynode *row = rows->items[i];
+            long long k = int_of(ymap(row, "row"), "row");
+            if (k < 0 || k > 9)
+                die("%s: record %d: row %lld (0 to 9)", cur_file, n, k);
+            bbyte(&d, k);
+            snprintf(what, sizeof what, "record %d: row %lld", n, k);
+            table_bytes(&d, ymap(row, "mode1"), 3, NULL, 0, what);
+            table_bytes(&d, ymap(row, "mode0"), 3, NULL, 0, what);
+        }
+        bbyte(&d, 0xF0);
+        if (body.n > 0xFFFF || d.n > 0xFFFF)
+            die("%s: record %d: past a u16 offset", cur_file, n);
+        for (int i = 0; i < 3; i++)
+            bbyte(&dir, num_in(key->items[i], 0, 255, "key"));
+        bbe16(&dir, (uint32_t)body.n);
+        bbe16(&dir, (uint32_t)d.n);
+        bput(&body, d.p, d.n);
+        free(d.p);
+    }
+    bput(out, dir.p, dir.n);
+    bbyte(out, 0x80);
+    bput(out, body.p, body.n);
+    free(dir.p);
+    free(body.p);
+}
+
+static const struct {
+    const char *name;
+    char fmt;       /* B, I, h */
+} rec221[] = {
+    { "unk1F", 'B' }, { "unk3E", 'B' }, { "unk3C", 'B' }, { "unk3D", 'B' },
+    { "unk50_b0", 'B' }, { "unk1E", 'B' }, { "unk24", 'I' }, { "unk2C", 'h' },
+    { "unk1D", 'B' }, { "unk44", 'B' }, { "unk6C", 'B' }, { "unk6D", 'B' },
+    { "unk70", 'B' }, { "unk74", 'B' }, { "unk7C", 'B' }, { "unk7E", 'B' },
+};
+#define NREC221 ((int)(sizeof rec221 / sizeof rec221[0]))
+
+static void table_221(const ynode *recs, buf *out) {
+    for (int n = 0; recs && n < recs->n; n++) {
+        const ynode *r = recs->items[n];
+        int ok = r->type == Y_MAP && r->n == NREC221;
+        for (int k = 0; ok && k < NREC221; k++)
+            ok = ymap(r, rec221[k].name) != NULL;
+        if (!ok) {
+            char names[256] = "";
+            for (int k = 0; k < NREC221; k++) {
+                size_t l = strlen(names);
+                snprintf(names + l, sizeof names - l, "%s%s", k ? ", " : "", rec221[k].name);
+            }
+            die("%s: record %d: the fields are %s", cur_file, n, names);
+        }
+        for (int k = 0; k < NREC221; k++) {
+            const ynode *v = ymap(r, rec221[k].name);
+            if (rec221[k].fmt == 'B')
+                bbyte(out, num_in(v, 0, 255, rec221[k].name));
+            else if (rec221[k].fmt == 'I')
+                bbe32(out, (uint32_t)num_in(v, 0, 0xFFFFFFFFll, rec221[k].name));
+            else
+                bbe16(out, (uint32_t)num_in(v, -32768, 32767, rec221[k].name));
+        }
+    }
+}
+
+static void table_267(const ynode *recs, buf *out) {
+    int n = recs ? recs->n : 0;
+    if (n > 16)
+        die("%s: %d records, D_800BC9F0 holds 16", cur_file, n);
+    bbyte(out, n);
+    for (int i = 0; i < n; i++) {
+        const ynode *r = recs->items[i];
+        bbyte(out, key_in(r, "unk0", 0, 255));
+        bbyte(out, key_in(r, "unk1", 0, 255));
+        const ynode *pos = seq_n(ymap(r, "pos"), 3, "pos");
+        for (int k = 0; k < 3; k++)
+            bbe16(out, (uint32_t)num_in(pos->items[k], -32768, 32767, "pos"));
+        bbyte(out, key_in(r, "unk2", 0, 255));
+    }
+}
+
+static void build_table(const char *dir, const char *stem, buf *out) {
+    char *yname = malloc(strlen(dir) + strlen(stem) + 16);
+    sprintf(yname, "%s/%s.tbl.yaml", dir, stem);
+    cur_file = yname;
+    ynode *y = read_yaml(yname);
+    const char *reader = ymap(y, "reader") && ymap(y, "reader")->type == Y_SCALAR ? ymap(y, "reader")->str : "";
+    const ynode *recs = ymap(y, "records");
+    if (ynull(recs))
+        recs = NULL;
+    else
+        seq_of(recs, "records");
+    size_t start = out->n;
+    if (!strcmp(reader, "func_8027A640"))
+        table_220(recs, out);
+    else if (!strcmp(reader, "func_80285A8C"))
+        table_221(recs, out);
+    else if (!strcmp(reader, "func_802883B0"))
+        table_267(recs, out);
+    else
+        die("%s: reader '%s': one of func_8027A640, func_80285A8C, func_802883B0", yname, reader);
+    /* an even size with a zero, or the tail as it is */
+    const ynode *t = ymap(y, "tail");
+    if (ynull(t)) {
+        if ((out->n - start) & 1)
+            bzeros(out, 1);
+    } else {
+        size_t tl;
+        uint8_t *tail = hex_of(str_of(t, "tail"), &tl, "tail");
+        bput(out, tail, tl);
+        free(tail);
+    }
+    if (!strcmp(reader, "func_802883B0") && out->n - start > 200)
+        die("%s: %zu bytes, func_802883B0's buffer is 200", yname, out->n - start);
+    yaml_free(y);
+    free(yname);
+}
+
+/* ---- sound: NNN.snd.yaml, its WAVs and files (bm64sound.py's load and pack) */
+
+typedef struct {
+    int type;                   /* 0 VADPCM, 1 raw 16-bit */
+    int order, npred, ncoefs;
+    int16_t *coefs;
+    int has_loop, has_state;
+    uint32_t start, end;
+    int32_t count;
+    int16_t state[16];
+    uint8_t *data;
+    size_t len;
+} swave;
+
+/* libultra's codebook expansion (bm64sound.py's _tables): per predictor, 8
+   rows of order + 8 coefficients */
+static int32_t *vadpcm_tables(const swave *w) {
+    int o = w->order, rl = o + 8;
+    int32_t *tb = calloc((size_t)w->npred * 8 * rl + 1, sizeof *tb);
+    for (int p = 0; p < w->npred; p++) {
+        int32_t *t = tb + (size_t)p * 8 * rl;
+        for (int j = 0; j < o; j++)
+            for (int k = 0; k < 8; k++)
+                t[k * rl + j] = w->coefs[(p * o + j) * 8 + k];
+        for (int k = 1; k < 8; k++)
+            t[k * rl + o] = t[(k - 1) * rl + o - 1];
+        t[o] = 2048;
+        for (int k = 1; k < 8; k++)
+            for (int j = k; j < 8; j++)
+                t[j * rl + k + o] = t[(j - k) * rl + o];
+    }
+    return tb;
+}
+
+static int32_t clamp16(int64_t v) { return v < -32768 ? -32768 : v > 32767 ? 32767 : (int32_t)v; }
+
+/* floor(a / 2048), as Python's >> */
+static int64_t shr11(int64_t a) { return a >= 0 ? a >> 11 : -((-a + 2047) >> 11); }
+
+/* the samples of the first nf frames of the wave's VADPCM (decode()) */
+static int16_t *vadpcm_decode(const swave *w, size_t nf, const char *what) {
+    int o = w->order, rl = o + 8;
+    int32_t *tb = vadpcm_tables(w);
+    int16_t *out = malloc(nf * 16 * sizeof *out + 2);
+    int32_t state[16] = {0};
+    for (size_t f = 0; f < nf; f++) {
+        const uint8_t *d = w->data + 9 * f;
+        int sh = d[0] >> 4, p = d[0] & 15;
+        if (p >= w->npred)
+            die("%s: %s: frame %zu uses predictor %d of %d", cur_file, what, f, p, w->npred);
+        const int32_t *t = tb + (size_t)p * 8 * rl;
+        int32_t ix[16];
+        for (int i = 0; i < 8; i++) {
+            int hi = d[1 + i] >> 4, lo = d[1 + i] & 15;
+            ix[2 * i] = (hi > 7 ? hi - 16 : hi) * (1 << sh);
+            ix[2 * i + 1] = (lo > 7 ? lo - 16 : lo) * (1 << sh);
+        }
+        for (int j = 0; j < 16; j += 8) {
+            int32_t vec[24];
+            for (int m = 0; m < o; m++)
+                vec[m] = state[(j == 0 ? 16 : 8) - o + m];
+            for (int m = 0; m < 8; m++)
+                vec[o + m] = ix[j + m];
+            for (int i = 0; i < 8; i++) {
+                int64_t acc = 0;
+                for (int m = 0; m < o + i; m++)
+                    acc += (int64_t)t[i * rl + m] * vec[m];
+                state[j + i] = clamp16(shr11(acc) + ix[j + i]);
+            }
+        }
+        for (int i = 0; i < 16; i++)
+            out[16 * f + i] = (int16_t)state[i];
+    }
+    free(tb);
+    return out;
+}
+
+/* round(a / 2^e) with ties to even, as Python's round() of the quotient */
+static int64_t div_round(int64_t a, int e) {
+    int64_t s = (int64_t)1 << e;
+    int64_t q = a >= 0 ? a >> e : -((-a) >> e);     /* toward zero */
+    int64_t r = a - q * s;                           /* same sign as a */
+    int64_t r2 = 2 * (r < 0 ? -r : r);
+    if (r2 > s || (r2 == s && (q & 1)))
+        q += a >= 0 ? 1 : -1;
+    return q;
+}
+
+/* VADPCM of pcm with the wave's book (bm64sound.py's encode, bit for bit):
+   per frame the predictor and scale whose decoded samples are nearest */
+static uint8_t *vadpcm_encode(const swave *w, const int16_t *pcm, size_t n, size_t *len, const char *what) {
+    if (w->order < 1 || w->order > 16 || w->npred < 1)
+        die("%s: %s: a book of order %d with %d predictors can't encode", cur_file, what, w->order, w->npred);
+    int o = w->order, rl = o + 8;
+    int32_t *tb = vadpcm_tables(w);
+    size_t nf = (n + 15) / 16;
+    uint8_t *out = malloc(nf * 9 + 2);
+    size_t ol = 0;
+    int32_t state[16] = {0};
+    for (size_t f = 0; f < nf; f++) {
+        int32_t x[16];
+        for (int i = 0; i < 16; i++)
+            x[i] = 16 * f + i < n ? pcm[16 * f + i] : 0;
+        int have = 0, bp = 0, be = 0;
+        int64_t best = 0;
+        int bnib[16];
+        int32_t bst[16];
+        for (int p = 0; p < w->npred; p++) {
+            const int32_t *t = tb + (size_t)p * 8 * rl;
+            int64_t err = 0;
+            for (int e = 0; e < 13; e++) {
+                int32_t st[16], vec[24];
+                int nib[16];
+                memcpy(st, state, sizeof st);
+                err = 0;
+                for (int j = 0; j < 16; j += 8) {
+                    for (int m = 0; m < o; m++)
+                        vec[m] = st[(j == 0 ? 16 : 8) - o + m];
+                    for (int i = 0; i < 8; i++) {
+                        int64_t acc = 0;
+                        for (int m = 0; m < o + i; m++)
+                            acc += (int64_t)t[i * rl + m] * vec[m];
+                        int64_t pred = shr11(acc);
+                        int64_t q = div_round(x[j + i] - pred, e);
+                        q = q < -8 ? -8 : q > 7 ? 7 : q;
+                        int32_t v = clamp16(pred + q * (1 << e));
+                        vec[o + i] = (int32_t)q * (1 << e);
+                        st[j + i] = v;
+                        nib[j + i] = (int)(q & 15);
+                        err += (int64_t)(x[j + i] - v) * (x[j + i] - v);
+                    }
+                    if (have && err >= best)
+                        break;
+                }
+                if (!have || err < best) {
+                    have = 1;
+                    best = err;
+                    bp = p;
+                    be = e;
+                    memcpy(bnib, nib, sizeof bnib);
+                    memcpy(bst, st, sizeof bst);
+                }
+                if (err == 0)
+                    break;
+            }
+            if (best == 0)
+                break;
+        }
+        memcpy(state, bst, sizeof state);
+        out[ol++] = (uint8_t)(be << 4 | bp);
+        for (int i = 0; i < 16; i += 2)
+            out[ol++] = (uint8_t)(bnib[i] << 4 | bnib[i + 1]);
+    }
+    if (ol & 1)
+        out[ol++] = 0;
+    free(tb);
+    *len = ol;
+    return out;
+}
+
+/* a WAV's samples, and the VADPCM they were decoded from if its bm64 chunk
+   is there and its sha1 is still the samples' (read_wav); *orig NULL if not */
+static int16_t *read_wav(const char *path, size_t *n, uint8_t **orig, size_t *olen) {
+    size_t len;
+    uint8_t *b = must_read(path, &len);
+    if (len < 12 || memcmp(b, "RIFF", 4) || memcmp(b + 8, "WAVE", 4))
+        die("%s: not a WAV file", path);
+    const uint8_t *fmt = NULL, *data = NULL, *own = NULL;
+    size_t fl = 0, dl = 0, ol = 0;
+    for (size_t p = 12; p + 8 <= len;) {
+        size_t k = (size_t)b[p + 4] | (size_t)b[p + 5] << 8 | (size_t)b[p + 6] << 16 | (size_t)b[p + 7] << 24;
+        size_t avail = p + 8 + k <= len ? k : len - p - 8;
+        if (!fmt && !memcmp(b + p, "fmt ", 4))
+            fmt = b + p + 8, fl = avail;
+        else if (!data && !memcmp(b + p, "data", 4))
+            data = b + p + 8, dl = avail;
+        else if (!own && !memcmp(b + p, "bm64", 4))
+            own = b + p + 8, ol = avail;
+        p += 8 + k + (k & 1);
+    }
+    if (!fmt || !data)
+        die("%s: no fmt or data chunk", path);
+    if (fl < 16)
+        die("%s: a short fmt chunk", path);
+    int tag = fmt[0] | fmt[1] << 8, nch = fmt[2] | fmt[3] << 8, bits = fmt[14] | fmt[15] << 8;
+    if ((tag != 1 && tag != 0xFFFE) || nch != 1 || bits != 16)
+        die("%s: must be 16-bit mono PCM (is format %d, %d channels, %d bits)", path, tag, nch, bits);
+    dl &= ~(size_t)1;
+    int16_t *pcm = malloc(dl + 2);
+    for (size_t i = 0; i < dl / 2; i++)
+        pcm[i] = (int16_t)(data[2 * i] | data[2 * i + 1] << 8);
+    *n = dl / 2;
+    *orig = NULL;
+    *olen = 0;
+    if (own && ol >= 20) {
+        uint8_t h[20];
+        sha1_raw(data, dl, h);
+        if (!memcmp(h, own, 20)) {
+            *olen = ol - 20;
+            *orig = malloc(*olen + 1);
+            memcpy(*orig, own + 20, *olen);
+        }
+    }
+    free(b);
+    return pcm;
+}
+
+/* the waves of a yaml list (bm64sound.py's _load_waves); an edited WAV is
+   encoded again, its loop's state then derived from the new data */
+static swave *load_waves(const char *dir, const ynode *ys, int *count) {
+    seq_of(ys, "waves");
+    swave *ws = calloc((size_t)ys->n + 1, sizeof *ws);
+    for (int k = 0; k < ys->n; k++) {
+        const ynode *y = ys->items[k];
+        swave *w = &ws[k];
+        char what[32];
+        snprintf(what, sizeof what, "wave %d", k);
+        const ynode *t = ymap(y, "type");
+        w->type = t && t->type == Y_SCALAR && !strcmp(t->str, "raw16") ? 1 : 0;
+        if (w->type == 0) {
+            const ynode *book = ymap(y, "book");
+            w->order = (int)num_in(ymap(book, "order"), -0x80000000ll, 0x7FFFFFFF, "order");
+            const ynode *c = seq_of(ymap(book, "coefs"), "coefs");
+            w->ncoefs = c->n;
+            w->coefs = malloc((size_t)c->n * 2 + 2);
+            for (int i = 0; i < c->n; i++)
+                w->coefs[i] = (int16_t)num_in(c->items[i], -32768, 32767, "coefs");
+            if (w->order < 1)
+                die("%s: %s: order %d", cur_file, what, w->order);
+            w->npred = w->ncoefs / (8 * w->order);
+        }
+        const ynode *lp = ymap(y, "loop");
+        if (!ynull(lp)) {
+            w->has_loop = 1;
+            w->start = (uint32_t)key_in(lp, "start", 0, 0xFFFFFFFFll);
+            w->end = (uint32_t)key_in(lp, "end", 0, 0xFFFFFFFFll);
+            w->count = (int32_t)key_in(lp, "count", -0x80000000ll, 0x7FFFFFFF);
+            const ynode *st = ymap(lp, "state");
+            if (!ynull(st)) {
+                seq_n(st, 16, "state");
+                w->has_state = 1;
+                for (int i = 0; i < 16; i++)
+                    w->state[i] = (int16_t)num_in(st->items[i], -32768, 32767, "state");
+            }
+        }
+        char *path = join(dir, str_of(ymap(y, "file"), "file"));
+        size_t n;
+        int16_t *pcm = read_wav(path, &n, &w->data, &w->len);
+        if (!w->data) {
+            if (w->type == 0) {
+                w->data = vadpcm_encode(w, pcm, n, &w->len, what);
+            } else {
+                w->data = malloc(2 * n + 1);
+                for (size_t i = 0; i < n; i++)
+                    be16(w->data + 2 * i, (uint16_t)pcm[i]);
+                w->len = 2 * n;
+            }
+            w->has_state = 0;
+            if (host_verbose)
+                host_log("pack %s: %s: edited, encoded again (%zu bytes)\n", pack_path, path, w->len);
+        }
+        free(pcm);
+        free(path);
+    }
+    *count = ys->n;
+    return ws;
+}
+
+static void free_waves(swave *ws, int n) {
+    for (int i = 0; i < n; i++) {
+        free(ws[i].coefs);
+        free(ws[i].data);
+    }
+    free(ws);
+}
+
+/* each wave's loop state: the yaml's, else the decoded frame that holds
+   the loop's start (_states and loop_state) */
+static void wave_states(swave *ws, int n) {
+    for (int k = 0; k < n; k++) {
+        swave *w = &ws[k];
+        size_t ns = w->type == 0 ? w->len / 9 * 16 : w->len / 2;
+        if (w->has_loop && !(w->start <= w->end && w->end <= ns))
+            die("%s: wave %d: loop %u-%u outside its %zu samples", cur_file, k, w->start, w->end, ns);
+        if (!w->has_loop || w->type != 0 || w->has_state)
+            continue;
+        size_t f = w->start / 16;
+        size_t nf = f + 1 <= w->len / 9 ? f + 1 : w->len / 9;
+        char what[32];
+        snprintf(what, sizeof what, "wave %d", k);
+        int16_t *pcm = vadpcm_decode(w, nf, what);
+        for (int i = 0; i < 16; i++)
+            w->state[i] = 16 * f + i < ns ? pcm[16 * f + i] : 0;
+        free(pcm);
+    }
+}
+
+/* the wave data: `unused` first, then each wave 8-aligned (_waves_data) */
+static uint32_t *waves_data(const swave *ws, int n, const uint8_t *unused, size_t ulen, buf *tbl) {
+    uint32_t *bases = malloc((size_t)n * 4 + 4);
+    bput(tbl, unused, ulen);
+    for (int k = 0; k < n; k++) {
+        bzeros(tbl, align8(tbl->n) - tbl->n);
+        bases[k] = (uint32_t)tbl->n;
+        bput(tbl, ws[k].data, ws[k].len);
+    }
+    return bases;
+}
+
+/* records placed one after another, 8-aligned (_Out) */
+static uint32_t place(buf *b, size_t size) {
+    size_t at = align8(b->n);
+    bzeros(b, at + size - b->n);
+    return (uint32_t)at;
+}
+
+static int idx_of(const ynode *n, int count, const char *what) {
+    return (int)num_in(n, 0, count - 1, what);
+}
+
+static uint32_t put_envelope(buf *b, const ynode *e) {
+    seq_n(e, 5, "an envelope");
+    uint32_t at = place(b, 16);
+    for (int i = 0; i < 3; i++)
+        be32(b->p + at + 4 * i, (uint32_t)num_in(e->items[i], -0x80000000ll, 0x7FFFFFFF, "an envelope"));
+    b->p[at + 12] = (uint8_t)num_in(e->items[3], 0, 255, "an envelope");
+    b->p[at + 13] = (uint8_t)num_in(e->items[4], 0, 255, "an envelope");
+    return at;
+}
+
+static uint32_t put_book(buf *b, const swave *w) {
+    uint32_t at = place(b, 8 + 2 * (size_t)w->ncoefs);
+    be32(b->p + at, (uint32_t)w->order);
+    be32(b->p + at + 4, (uint32_t)w->npred);
+    for (int i = 0; i < w->ncoefs; i++)
+        be16(b->p + at + 8 + 2 * i, (uint16_t)w->coefs[i]);
+    return at;
+}
+
+static uint32_t put_loop(buf *b, const swave *w) {
+    uint32_t at = place(b, w->type == 0 ? 44 : 12);
+    be32(b->p + at, w->start);
+    be32(b->p + at + 4, w->end);
+    be32(b->p + at + 8, (uint32_t)w->count);
+    if (w->type == 0)
+        for (int i = 0; i < 16; i++)
+            be16(b->p + at + 12 + 2 * i, (uint16_t)w->state[i]);
+    return at;
+}
+
+static uint32_t put_wavetable(buf *b, const swave *w, uint32_t base, uint32_t loop, uint32_t book) {
+    uint32_t at = place(b, 20);
+    be32(b->p + at, base);
+    be32(b->p + at + 4, (uint32_t)w->len);
+    b->p[at + 8] = (uint8_t)w->type;
+    be32(b->p + at + 12, loop);
+    be32(b->p + at + 16, w->type == 0 ? book : 0);
+    return at;
+}
+
+static void put_sound(uint8_t *p, const ynode *s, uint32_t env, uint32_t km, uint32_t wave) {
+    be32(p, env);
+    be32(p + 4, km);
+    be32(p + 8, wave);
+    p[12] = (uint8_t)key_in(s, "pan", 0, 255);
+    p[13] = (uint8_t)key_in(s, "volume", 0, 255);
+    p[14] = (uint8_t)key_in(s, "flags", 0, 255);
+    p[15] = 0;
+}
+
+/* the bank file's .ctl and .tbl, in ic's layout (pack_ctl) */
+static void pack_ctl(const char *dir, const ynode *bf, buf *ctl, buf *tbl) {
+    const ynode *banks = seq_of(ymap(bf, "banks"), "banks");
+    const ynode *insts = seq_of(ymap(bf, "instruments"), "instruments");
+    const ynode *sounds = seq_of(ymap(bf, "sounds"), "sounds");
+    const ynode *envs = seq_of(ymap(bf, "envelopes"), "envelopes");
+    int nw;
+    swave *ws = load_waves(dir, ymap(bf, "waves"), &nw);
+    size_t ulen = 0;
+    uint8_t *unused = ynull(ymap(bf, "unused")) ? NULL : read_rel(dir, ymap(bf, "unused"), "unused", &ulen);
+    uint32_t *bases = waves_data(ws, nw, unused, ulen, tbl);
+    wave_states(ws, nw);
+    int64_t *env_at = malloc(((size_t)envs->n + 1) * sizeof *env_at);
+    int64_t *snd_at = malloc(((size_t)sounds->n + 1) * sizeof *snd_at);
+    int64_t *wave_at = malloc(((size_t)nw + 1) * sizeof *wave_at);
+    int64_t *inst_at = malloc(((size_t)insts->n + 1) * sizeof *inst_at);
+    for (int i = 0; i < envs->n; i++) env_at[i] = -1;
+    for (int i = 0; i < sounds->n; i++) snd_at[i] = -1;
+    for (int i = 0; i < nw; i++) wave_at[i] = -1;
+    for (int i = 0; i < insts->n; i++) inst_at[i] = -1;
+    int nb = banks->n;
+    place(ctl, 4 + 4 * (size_t)nb);
+    for (int i = 0; i < insts->n; i++) {
+        const ynode *ins = insts->items[i];
+        const ynode *ss = seq_of(ymap(ins, "sounds"), "sounds");
+        /* its sounds not yet written, in the order of their indices */
+        int *ks = malloc((size_t)ss->n * sizeof *ks + 4);
+        for (int j = 0; j < ss->n; j++)
+            ks[j] = idx_of(ss->items[j], sounds->n, "a sound");
+        for (int a = 0; a < ss->n; a++)
+            for (int c = a + 1; c < ss->n; c++)
+                if (ks[c] < ks[a]) {
+                    int t = ks[a];
+                    ks[a] = ks[c];
+                    ks[c] = t;
+                }
+        for (int j = 0; j < ss->n; j++) {
+            int k = ks[j];
+            if (snd_at[k] >= 0)
+                continue;
+            const ynode *s = sounds->items[k];
+            uint32_t km = 0;
+            const ynode *kmap = ymap(s, "keymap");
+            if (!ynull(kmap)) {
+                seq_n(kmap, 6, "keymap");
+                km = place(ctl, 6);
+                for (int m = 0; m < 5; m++)
+                    ctl->p[km + m] = (uint8_t)num_in(kmap->items[m], 0, 255, "keymap");
+                ctl->p[km + 5] = (uint8_t)num_in(kmap->items[5], -128, 127, "keymap");
+            }
+            int e = idx_of(ymap(s, "envelope"), envs->n, "envelope");
+            if (env_at[e] < 0)
+                env_at[e] = put_envelope(ctl, envs->items[e]);
+            int w = idx_of(ymap(s, "wave"), nw, "wave");
+            if (wave_at[w] < 0) {
+                uint32_t book = 0, lp = 0;
+                if (ws[w].type == 0)
+                    book = put_book(ctl, &ws[w]);
+                if (ws[w].has_loop)
+                    lp = put_loop(ctl, &ws[w]);
+                wave_at[w] = put_wavetable(ctl, &ws[w], bases[w], lp, book);
+            }
+            snd_at[k] = place(ctl, 16);
+            put_sound(ctl->p + snd_at[k], s, (uint32_t)env_at[e], km, (uint32_t)wave_at[w]);
+        }
+        free(ks);
+        uint32_t at = place(ctl, 16 + 4 * (size_t)ss->n);
+        inst_at[i] = at;
+        static const char *const f4[] = { "volume", "pan", "priority", "flags" };
+        for (int m = 0; m < 4; m++)
+            ctl->p[at + m] = (uint8_t)key_in(ins, f4[m], 0, 255);
+        const ynode *trem = seq_n(ymap(ins, "trem"), 4, "trem"), *vib = seq_n(ymap(ins, "vib"), 4, "vib");
+        for (int m = 0; m < 4; m++) {
+            ctl->p[at + 4 + m] = (uint8_t)num_in(trem->items[m], 0, 255, "trem");
+            ctl->p[at + 8 + m] = (uint8_t)num_in(vib->items[m], 0, 255, "vib");
+        }
+        be16(ctl->p + at + 12, (uint16_t)key_in(ins, "bendRange", -32768, 32767));
+        if (ss->n > 0xFFFF)
+            die("%s: instrument %d: %d sounds", cur_file, i, ss->n);
+        be16(ctl->p + at + 14, (uint16_t)ss->n);
+        for (int j = 0; j < ss->n; j++)
+            be32(ctl->p + at + 16 + 4 * j, (uint32_t)snd_at[idx_of(ss->items[j], sounds->n, "a sound")]);
+    }
+    uint32_t *bank_at = malloc((size_t)nb * 4 + 4);
+    for (int i = 0; i < nb; i++) {
+        const ynode *b = banks->items[i];
+        const ynode *bi = seq_of(ymap(b, "instruments"), "instruments");
+        if (bi->n > 32767)
+            die("%s: bank %d: %d instruments", cur_file, i, bi->n);
+        uint32_t at = place(ctl, 12 + 4 * (size_t)bi->n);
+        bank_at[i] = at;
+        be16(ctl->p + at, (uint16_t)bi->n);
+        ctl->p[at + 2] = (uint8_t)key_in(b, "flags", 0, 255);
+        be32(ctl->p + at + 4, (uint32_t)key_in(b, "sampleRate", -0x80000000ll, 0x7FFFFFFF));
+        const ynode *perc = ymap(b, "percussion");
+        be32(ctl->p + at + 8, ynull(perc) ? 0 : (uint32_t)inst_at[idx_of(perc, insts->n, "percussion")]);
+        for (int j = 0; j < bi->n; j++)
+            be32(ctl->p + at + 12 + 4 * j,
+                 ynull(bi->items[j]) ? 0 : (uint32_t)inst_at[idx_of(bi->items[j], insts->n, "an instrument")]);
+    }
+    if (nb > 32767)
+        die("%s: %d banks", cur_file, nb);
+    be16(ctl->p, 0x4231);
+    be16(ctl->p + 2, (uint16_t)nb);
+    for (int i = 0; i < nb; i++)
+        be32(ctl->p + 4 + 4 * i, bank_at[i]);
+    bzeros(ctl, align8(ctl->n) - ctl->n);
+    free(bank_at);
+    free(env_at);
+    free(snd_at);
+    free(wave_at);
+    free(inst_at);
+    free(bases);
+    free(unused);
+    free_waves(ws, nw);
+}
+
+/* T2's sounds' block and wave data, in Hudson's layout (pack_sounds) */
+static void pack_sounds(const char *dir, const ynode *y, buf *blk, buf *tbl) {
+    const ynode *sounds = seq_of(ymap(y, "sounds"), "sounds");
+    const ynode *envs = seq_of(ymap(y, "envelopes"), "envelopes");
+    int nw;
+    swave *ws = load_waves(dir, ymap(y, "waves"), &nw);
+    size_t ulen = 0;
+    uint8_t *unused = ynull(ymap(y, "unused")) ? NULL : read_rel(dir, ymap(y, "unused"), "unused", &ulen);
+    uint32_t *bases = waves_data(ws, nw, unused, ulen, tbl);
+    wave_states(ws, nw);
+    int64_t *env_at = malloc(((size_t)envs->n + 1) * sizeof *env_at);
+    int64_t *wave_at = malloc(((size_t)nw + 1) * sizeof *wave_at);
+    for (int i = 0; i < envs->n; i++) env_at[i] = -1;
+    for (int i = 0; i < nw; i++) wave_at[i] = -1;
+    place(blk, 16 * (size_t)sounds->n);
+    for (int k = 0; k < sounds->n; k++) {
+        const ynode *s = sounds->items[k];
+        int e = idx_of(ymap(s, "envelope"), envs->n, "envelope");
+        if (env_at[e] < 0)
+            env_at[e] = put_envelope(blk, envs->items[e]);
+        int w = idx_of(ymap(s, "wave"), nw, "wave");
+        if (wave_at[w] < 0) {
+            uint32_t book = 0, lp = 0;
+            if (ws[w].has_loop)
+                lp = put_loop(blk, &ws[w]);
+            if (ws[w].type == 0)
+                book = put_book(blk, &ws[w]);
+            wave_at[w] = put_wavetable(blk, &ws[w], bases[w], lp, book);
+        }
+        put_sound(blk->p + 16 * k, s, (uint32_t)env_at[e], 0, (uint32_t)wave_at[w]);
+    }
+    bzeros(blk, align8(blk->n) - blk->n);
+    free(env_at);
+    free(wave_at);
+    free(bases);
+    free(unused);
+    free_waves(ws, nw);
+}
+
+static void pack_s2(const char *dir, const ynode *y, buf *out) {
+    const ynode *seqs = seq_of(ymap(y, "sequences"), "sequences");
+    int n = seqs->n;
+    if (n > 32767)
+        die("%s: %d sequences", cur_file, n);
+    buf ctl = {0}, body = {0};
+    pack_ctl(dir, ymap(y, "bankfile"), &ctl, &body);
+    size_t hdr = 4 + 24 * (size_t)n, ctl_at = (hdr + 15) & ~(size_t)15, tbl_at = ctl_at + ctl.n;
+    uint8_t **data = calloc((size_t)n + 1, sizeof *data);
+    size_t *dlen = calloc((size_t)n + 1, sizeof *dlen), *where = calloc((size_t)n + 1, sizeof *where);
+    for (int i = 0; i < n; i++)
+        data[i] = read_rel(dir, ymap(seqs->items[i], "file"), "file", &dlen[i]);
+    /* the layout's order (those it has, in it), then the rest */
+    const ynode *lay = ymap(y, "layout");
+    if (!ynull(lay))
+        seq_of(lay, "layout");
+    else
+        lay = NULL;
+    int *order = malloc(((size_t)n + (lay ? (size_t)lay->n : 0) + 1) * sizeof *order), no = 0;
+    char *in = calloc((size_t)n + 1, 1);
+    if (lay) {
+        for (int i = 0; i < lay->n; i++) {
+            long long v = int_of(lay->items[i], "layout");
+            if (v < 0)
+                die("%s: layout: %lld", cur_file, v);
+            if (v < n) {
+                order[no++] = (int)v;
+                in[v] = 1;
+            }
+        }
+    }
+    for (int i = 0; i < n; i++)
+        if (!in[i])
+            order[no++] = i;
+    for (int k = 0; k < no; k++) {
+        int i = order[k];
+        bzeros(&body, align8(tbl_at + body.n) - tbl_at - body.n);
+        where[i] = tbl_at + body.n;
+        bput(&body, data[i], dlen[i]);
+    }
+    bput(out, "S2", 2);
+    bbe16(out, (uint32_t)n);
+    for (int i = 0; i < n; i++) {
+        if (dlen[i] > 0x7FFFFFFF)
+            die("%s: sequence %d: too long", cur_file, i);
+        bbe32(out, (uint32_t)where[i]);
+        bbe32(out, (uint32_t)dlen[i]);
+    }
+    long long pad = key_in(y, "pad", 0, 0xFFFF);
+    for (int i = 0; i < n; i++) {
+        const ynode *s = seqs->items[i];
+        bbyte(out, key_in(s, "bank", 0, 255));
+        bbyte(out, key_in(s, "vol", -128, 127));
+        bbe16(out, (uint32_t)pad);
+        bbe32(out, (uint32_t)ctl_at);
+        bbe32(out, (uint32_t)ctl.n);
+        bbe32(out, (uint32_t)tbl_at);
+    }
+    for (size_t i = hdr; i < ctl_at; i++)
+        bbyte(out, 0xFF);
+    bput(out, ctl.p, ctl.n);
+    bput(out, body.p, body.n);
+    for (int i = 0; i < n; i++)
+        free(data[i]);
+    free(data);
+    free(dlen);
+    free(where);
+    free(order);
+    free(in);
+    free(ctl.p);
+    free(body.p);
+}
+
+/* Python's truth of a yaml value that is a bool or a number */
+static int truthy(const ynode *f, const char *what) {
+    if (ynull(f))
+        return 0;
+    if (bool_of(f))
+        return 1;
+    static const char *const no[] = { "false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF" };
+    for (size_t i = 0; i < sizeof no / sizeof no[0]; i++)
+        if (f->type == Y_SCALAR && !strcmp(f->str, no[i]))
+            return 0;
+    return int_of(f, what) != 0;
+}
+
+static void pack_t2(const char *dir, const ynode *y, buf *out) {
+    const ynode *table = seq_of(ymap(y, "table"), "table");
+    int n = table->n;
+    if (n > 32767)
+        die("%s: %d table entries", cur_file, n);
+    size_t start = out->n;
+    bput(out, "T2", 2);
+    bbe16(out, (uint32_t)n);
+    for (int i = 0; i < n; i++) {
+        const ynode *r = table->items[i];
+        long long b0, b1;
+        if (ymap(r, "script")) {
+            long long sc = int_of(ymap(r, "script"), "script");
+            if (sc < 0 || sc >= 0x8000)
+                die("%s: T2 script %lld: more than 15 bits", cur_file, sc);
+            b0 = 0x80 | sc >> 8;
+            b1 = sc & 0xFF;
+        } else {
+            b0 = int_of(ymap(r, "pan"), "pan");
+            b1 = key_in(r, "vol", 0, 255);
+            if (b0 < 0 || b0 >= 0x80)
+                die("%s: T2 pan %lld: 0-127 (a negative byte is a script)", cur_file, b0);
+        }
+        long long snd = int_of(ymap(r, "sound"), "sound");
+        if (snd < 0 || snd >= 0x8000)
+            die("%s: T2 sound %lld: 0-32767", cur_file, snd);
+        const ynode *f = ymap(r, "unkF");
+        int unkf = truthy(f, "unkF");
+        bbyte(out, b0);
+        bbyte(out, b1);
+        bbyte(out, key_in(r, "unkE", -128, 127));
+        bbyte(out, key_in(r, "prio", 0, 255));
+        bbe16(out, (uint32_t)(snd | (unkf ? 0x8000 : 0)));
+        bbe16(out, (uint32_t)key_in(r, "rate", 0, 0xFFFF));
+    }
+    size_t l = out->n - start, h = l + l % 8;
+    buf blk = {0}, tbl = {0};
+    pack_sounds(dir, y, &blk, &tbl);
+    size_t scl;
+    uint8_t *scripts = read_rel(dir, ymap(y, "scripts"), "scripts", &scl);
+    if (scl > 32767)
+        die("%s: the scripts are %zu bytes (a s16 counts them)", cur_file, scl);
+    size_t rom = align8(h + 0x1C), tablen = align8(tbl.n), srom = rom + blk.n + tablen;
+    const ynode *sounds = ymap(y, "sounds");
+    bzeros(out, h - l);
+    bbe32(out, (uint32_t)sounds->n);
+    bbe32(out, (uint32_t)rom);
+    bbe32(out, (uint32_t)blk.n);
+    bbe32(out, (uint32_t)(rom + blk.n));
+    bbe32(out, (uint32_t)tablen);
+    bbe32(out, (uint32_t)srom);
+    bbe16(out, (uint32_t)key_in(y, "unk18", -32768, 32767));
+    bbe16(out, (uint32_t)scl);
+    bzeros(out, rom - (out->n - start));
+    bput(out, blk.p, blk.n);
+    bput(out, tbl.p, tbl.n);
+    bzeros(out, tablen - tbl.n);
+    bput(out, scripts, scl);
+    l = out->n - start;
+    bzeros(out, align8(l) - l);
+    free(scripts);
+    free(blk.p);
+    free(tbl.p);
+}
+
+static void build_sound(const char *dir, const char *stem, buf *out) {
+    char *yname = malloc(strlen(dir) + strlen(stem) + 16);
+    sprintf(yname, "%s/%s.snd.yaml", dir, stem);
+    cur_file = yname;
+    ynode *y = read_yaml(yname);
+    const char *kind = str_of(ymap(y, "kind"), "kind");
+    if (!strcmp(kind, "S2"))
+        pack_s2(dir, y, out);
+    else if (!strcmp(kind, "T2"))
+        pack_t2(dir, y, out);
+    else
+        die("%s: kind %s: S2 or T2", yname, kind);
+    yaml_free(y);
+    free(yname);
+}
+
 /* ---- the archive (assets.py's build_bank and pack_bank) -------------------- */
 
 static void lzss(const uint8_t *data, size_t len, buf *out) {
@@ -1094,6 +2189,16 @@ static void build_bank(const char *dir, uint32_t slot, const ynode *crcs, uint8_
             stem[fl - 9] = 0;
             build_model(dir, stem, &raw);
             z = 1;
+        } else if (fl > 9 && !strcmp(file + fl - 9, ".map.yaml")) {
+            stem[fl - 9] = 0;
+            build_map(dir, stem, &raw);
+            z = 1;
+        } else if (fl > 9 && !strcmp(file + fl - 9, ".tbl.yaml")) {
+            stem[fl - 9] = 0;
+            build_table(dir, stem, &raw);
+        } else if (fl > 9 && !strcmp(file + fl - 9, ".snd.yaml")) {
+            stem[fl - 9] = 0;
+            build_sound(dir, stem, &raw);
         } else if (fl > 5 && !strcmp(file + fl - 5, ".yaml")) {
             die("%s/%s: an archive's index isn't something a pack holds", dir, file);
         } else {
@@ -1164,7 +2269,7 @@ static void build_bank(const char *dir, uint32_t slot, const ynode *crcs, uint8_
 
 /* ---- SHA-1 (FIPS 180-1), to say whether the image is the ROM --------------- */
 
-static void sha1(const uint8_t *d, size_t n, char hex[41]) {
+static void sha1_raw(const uint8_t *d, size_t n, uint8_t out[20]) {
     uint32_t h[5] = { 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 };
     uint64_t bits = (uint64_t)n * 8;
     size_t total = (n + 9 + 63) / 64 * 64;
@@ -1201,7 +2306,14 @@ static void sha1(const uint8_t *d, size_t n, char hex[41]) {
         h[0] += a; h[1] += b; h[2] += c; h[3] += dd; h[4] += e;
     }
     for (int i = 0; i < 5; i++)
-        snprintf(hex + 8 * i, 9, "%08x", h[i]);
+        be32(out + 4 * i, h[i]);
+}
+
+static void sha1(const uint8_t *d, size_t n, char hex[41]) {
+    uint8_t r[20];
+    sha1_raw(d, n, r);
+    for (int i = 0; i < 20; i++)
+        snprintf(hex + 2 * i, 3, "%02x", r[i]);
 }
 
 /* ---- the image --------------------------------------------------------------- */

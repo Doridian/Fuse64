@@ -10,7 +10,11 @@
 `pack` runs the scenarios from a resource pack (port/make_pack.py's, made
 from the build's version's ROM), which must give the ROM's references, then
 from a copy of it with two pictures' palettes painted (PACK_EDIT), which
-must change the pictures and nothing else (docs/PORT.md, "Resource packs").
+must change the pictures and nothing else, then from a copy with a wave of
+the music replaced by a sine (PACK_SOUND_EDIT: the port encodes it to
+VADPCM), which must change the sound and nothing else (docs/PORT.md,
+"Resource packs"; port/tools/pack_check.py checks the builder itself
+against the Python tools, every format).
 
 Each scenario runs the build headless and deterministic (a virtual clock,
 the same run every time and on every host) from a blank save, with a
@@ -231,10 +235,32 @@ def paint_png(path):
     sys.exit("%s: no palette to paint" % path)
 
 
+# `pack`'s sound edit: wave 2 of the music (S2's instrument 2, program 0,
+# which the menus' music plays) a sine of the same length, as a plain WAV
+# (no bm64 chunk: the port encodes it with the wave's book); the pictures,
+# the game's state and the save stay, the sound changes
+PACK_SOUND_EDIT = "bank18/032.snd/wave_002.wav"
+
+
+def sine_wav(path):
+    """a 16-bit mono WAV's samples replaced by a sine of the same length"""
+    import math
+    import wave
+    with wave.open(path, "rb") as w:
+        n, rate = w.getnframes(), w.getframerate()
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(int(12000 * math.sin(2 * math.pi * i / 64)).to_bytes(2, "little", signed=True)
+                               for i in range(n)))
+
+
 def pack_check(build, pack, names, refs):
     """the scenarios from the pack (the ROM's references), then from a copy
-    with PACK_EDIT painted (the pictures differ, nothing else); the number
-    of failures"""
+    with PACK_EDIT painted (the pictures differ, nothing else), then from one
+    with PACK_SOUND_EDIT (the sound differs, nothing else); the number of
+    failures"""
     import zipfile
     global PACK
     fails = 0
@@ -245,29 +271,35 @@ def pack_check(build, pack, names, refs):
         bad = diff(name, refs[key], got) if key in refs else ["no reference"]
         print("%s from the pack: %s" % (key, "ok" if not bad else "DIFFERS: " + ", ".join(bad)))
         fails += bool(bad)
-    tmp = tempfile.mkdtemp(prefix="fuse64-pack-")
-    try:
-        edited = os.path.join(tmp, "pack")
-        if os.path.isdir(pack):
-            shutil.copytree(pack, edited)
-        else:
-            zipfile.ZipFile(pack).extractall(edited)
-        for f in PACK_EDIT:
-            paint_png(os.path.join(edited, f))
-        PACK = edited
-        changed = False
-        for name in names:
-            ver, got = run(build, name)
-            key = "%s/%s" % (ver, name)
-            bad = [b for b in diff(name, refs[key], got) if b in ("wav", "eeprom", "digest", "digest_pools")]
-            changed |= got["frames"] != refs[key]["frames"]
-            print("%s from the edited pack: %s" % (key, "the same game" if not bad else "DIFFERS: " + ", ".join(bad)))
-            fails += bool(bad)
-        print("the edited pack's pictures: %s" % ("changed" if changed else "NOT CHANGED"))
-        fails += not changed
-    finally:
-        PACK = None
-        shutil.rmtree(tmp, ignore_errors=True)
+    # (what is edited, how, what must change, what must stay)
+    edits = [("pictures", lambda d: [paint_png(os.path.join(d, f)) for f in PACK_EDIT],
+              "frames", ("wav", "eeprom", "digest", "digest_pools")),
+             ("sound", lambda d: sine_wav(os.path.join(d, PACK_SOUND_EDIT)),
+              "wav", ("frames", "eeprom", "digest", "digest_pools"))]
+    for what, apply, must, keep in edits:
+        tmp = tempfile.mkdtemp(prefix="fuse64-pack-")
+        try:
+            edited = os.path.join(tmp, "pack")
+            if os.path.isdir(pack):
+                shutil.copytree(pack, edited)
+            else:
+                zipfile.ZipFile(pack).extractall(edited)
+            apply(edited)
+            PACK = edited
+            changed = False
+            for name in names:
+                ver, got = run(build, name)
+                key = "%s/%s" % (ver, name)
+                bad = [b for b in diff(name, refs[key], got) if b in keep]
+                changed |= got[must] != refs[key][must]
+                print("%s from the pack with its %s edited: %s" % (key, what, "the same game" if not bad
+                                                                  else "DIFFERS: " + ", ".join(bad)))
+                fails += bool(bad)
+            print("the edited pack's %s: %s" % (what, "changed" if changed else "NOT CHANGED"))
+            fails += not changed
+        finally:
+            PACK = None
+            shutil.rmtree(tmp, ignore_errors=True)
     return fails
 
 

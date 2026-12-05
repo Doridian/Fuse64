@@ -6,7 +6,12 @@
 #include "common.h"
 
 /* The object the tables' functions are handed (A2840's name); it is
- * D_800BA900[i].unk14. */
+ * D_800BA900[i].unk14. Entry 221's record for it (func_80285A8C) fills
+ * unk1D-unk1F, unk24, unk2C, unk3C-unk3E, unk44, unk50.b[0], unk6C,
+ * unk6D, unk70, unk74, unk7C and unk7E; what each does is in
+ * tools/assetlib/bm64table.py (e.g. unk24 the cell shapes it may enter,
+ * func_8028556C; unk6D its hit points; unk7C/unk7E the chance and kind
+ * of the item it leaves). */
 typedef struct {
     /* 0x00 */ UnkStructA *unk0;
     /* 0x04 */ s32 unk4;

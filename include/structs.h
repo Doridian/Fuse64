@@ -167,16 +167,22 @@ typedef struct {
 } UnkStruct_802B0260; /* size 0x50 */
 
 /* D_802AC610 (54E40.c), what func_8023A840 (ZeroJump 0x0F0B) returns;
- * 93850 and 949A0 read the low halves of unk4, unk8 and unkC. */
+ * 93850 and 949A0 read the low halves of unk4, unk8 and unkC (entry
+ * 220's key, docs/ASSETS.md "The stored tables"). */
 typedef struct {
     /* 0x00 */ s32 unk0;
-    /* 0x04 */ WordHalves unk4;
-    /* 0x08 */ WordHalves unk8;
-    /* 0x0C */ WordHalves unkC;
-    /* 0x10 */ s32 unk10;
+    /* 0x04 */ WordHalves unk4; /* the room's world, 0-5 (D_802A04C8's
+                                 * rows; func_8023D0F8), 9 in battle */
+    /* 0x08 */ WordHalves unk8; /* the world's stage, 0-3; 0 in battle */
+    /* 0x0C */ WordHalves unkC; /* the room in a stage 0 or 2 (0 in 1 and
+                                 * 3), the battle stage 0-9 in battle */
+    /* 0x10 */ s32 unk10; /* the save's func_8028A060(3), 0 or 1 (0 in
+                           * battle): entry 220's mode; at 0 enemies get
+                           * half speed (9CAB0's func_80285A94) */
     /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ s32 unk1C;
+    /* 0x18 */ s32 unk18; /* a count: 3 at the start, one less per player
+                           * lost, one more per 50 of unk1C */
+    /* 0x1C */ s32 unk1C; /* what items 7 and 8 add to (func_802794FC) */
     /* 0x20 */ s32 unk20;
     /* 0x24 */ s32 unk24;
     /* 0x28 */ s32 unk28;

@@ -1191,3 +1191,15 @@ void host_audio_task(const void *data_ptr, uint32_t data_size, const void *boot,
     else
         audio_task(data_ptr, data_size, ucode_data);
 }
+
+/* the console's state (state.c): what the audio microcode keeps from one
+   task to the next (DMEM, the segments, the loop point; asp_lle.c's DMEM
+   with --audio lle) */
+void host_asp_lle_state(HostStateAdd add);
+
+void host_asp_state(HostStateAdd add) {
+    add(dmem, sizeof dmem, "aspmain.dmem");
+    add(segments, sizeof segments, "aspmain.segments");
+    add(&loop_addr, sizeof loop_addr, "aspmain.loop_addr");
+    host_asp_lle_state(add);
+}

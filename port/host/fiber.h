@@ -51,6 +51,17 @@ void fiber_free(HostFiber *f);
    (the GL context, SDL's window).  A plain call in the ucontext backend. */
 void fiber_call_on_loop(void (*fn)(void *), void *arg);
 
+/* Where a fiber's first frame is: FIBER_TOP_GAP below the top of its
+   stack (fiber.c's fiber_enter) */
+#define FIBER_TOP_GAP 0x10000
+/* the console's state (state.c, docs/NETPLAY.md "Snapshots"): the fibers'
+   contexts given to add (0: the backend can't: its contexts are the host's),
+   and where a suspended fiber's stack was when it yielded (NULL: never run,
+   or unknown) */
+#include "host.h"
+int fiber_state(HostStateAdd add);
+const void *fiber_sp(const HostFiber *f);
+
 /* a backend's entry points (fiber.c dispatches to one) */
 typedef struct {
     const char *name;

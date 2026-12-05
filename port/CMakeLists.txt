@@ -508,6 +508,9 @@ endif()
 
 # ---- the host -------------------------------------------------------------------------
 file(GLOB HOST_C ${CMAKE_CURRENT_SOURCE_DIR}/host/*.c)
+# the netplay session (docs/NETPLAY.md: no transport of its own yet)
+file(GLOB NET_C ${CMAKE_CURRENT_SOURCE_DIR}/net/*.c)
+list(APPEND HOST_C ${NET_C})
 # the gameplay digest's pools as the host lays them out (host/digest.c:
 # where pointers are 8 bytes, by the types the arrays were laid out by)
 set(DIGEST_POOLS_ARG)

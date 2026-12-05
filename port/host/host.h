@@ -70,6 +70,61 @@ extern const char *host_wav_path;
 /* input.c */
 void host_input_init(void);
 void host_input_frame(void);            /* once a retrace: the script's next line, SDL's events */
+/* The four controllers as one (docs/NETPLAY.md, "Input"): a pad (the N64's
+   buttons and stick); all four set for the next frame by a program (the
+   netplay session), and from then on every read gets them; --pads FILE
+   sets them from a file instead; how many are plugged in (--players) */
+typedef struct {
+    uint16_t buttons;
+    int8_t x, y;
+} HostPad;
+void host_pads_set(const HostPad pads[4]);
+extern const char *host_pads_path;
+extern int host_players;
+/* a pad as the input scripts' word (mupen64plus's BUTTONS layout) and back;
+   the --input script's word at a retrace */
+uint32_t host_pad_word(const HostPad *p);
+void host_pad_from_word(HostPad *p, uint32_t w);
+uint32_t host_script_at(unsigned frame);
+
+/* The console's state (port/host/state.c; docs/NETPLAY.md, "Snapshots"):
+   each module's part, given region by region to `add` (a place, its size,
+   a name for the reports) */
+void host_main_state(HostStateAdd add);     /* main.c: the clock, the events */
+void host_threads_state(HostStateAdd add);  /* threads.c, fiber_ucontext.c: the threads and their stacks */
+void host_coro_state(HostStateAdd add);     /* coro.c: 530C0's tasks and their stacks */
+void host_audio_state(HostStateAdd add);    /* audio.c: the AI's queue */
+void host_vi_state(HostStateAdd add);       /* vi.c: the VI's registers */
+void host_asp_state(HostStateAdd add);      /* aspmain.c, asp_lle.c: the audio microcode's DMEM */
+void host_saves_state(HostStateAdd add);    /* saves.c: the EEPROM */
+/* (port/src's part: port.h's port_n64_state) */
+/* a stack in use (its lowest byte and size; gap: the bytes from top - gap
+   up that nothing uses, fiber_enter's alloca) and where a context
+   suspended on some stack had its stack pointer: what of a stack the
+   snapshot takes is from the lowest such place up (state.c) */
+void host_state_stack(const void *lo, size_t n, size_t gap);
+void host_state_sp(const void *sp);
+/* a snapshot: the bytes of every region at a frame's boundary, restored
+   at one (main.c's loop between frames, no thread running) */
+typedef struct HostSnapshot HostSnapshot;
+HostSnapshot *host_snapshot_new(void);
+void host_snapshot_free(HostSnapshot *s);
+void host_snapshot_save(HostSnapshot *s);
+void host_snapshot_restore(const HostSnapshot *s);
+size_t host_snapshot_size(const HostSnapshot *s);
+/* two snapshots' first difference: 0 if the same, else 1 and what differs
+   written to `why` */
+int host_snapshot_cmp(const HostSnapshot *a, const HostSnapshot *b, char *why, size_t n);
+/* the pointer-free hash of the game's state (digest.c: the gameplay
+   digest's fields and pools, the same on every host) */
+uint64_t host_state_hash(void);
+/* main.c: one frame, from a boundary to the next (0: the run ends); the
+   netplay harness (netplay.c: --loopback, --rollback-test), its exit code */
+int host_frame(void);
+void host_netplay_init(const char *mode, const char *spec);
+int host_netplay_run(const char *mode, const char *spec);
+/* gfx.c: the graphics tasks not drawn (PORT_NO_DRAW=1, or the harness) */
+extern int host_gfx_no_draw;
 
 /* gfx.c: the graphics tasks (gfx.h has the renderer's parts) */
 int host_gfx_renderer(const char *name);    /* --renderer: 0 if there is none of that name */

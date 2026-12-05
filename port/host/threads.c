@@ -299,3 +299,23 @@ void host_threads_dump(void) {
                  t->wait_key, t == cur ? " (current)" : "");
     }
 }
+
+/* the console's state (state.c): the threads, their fibers' contexts and
+   the part of each one's stack in use */
+void host_threads_state(HostStateAdd add) {
+    add(threads, sizeof threads, "threads.threads");
+    add(&cur, sizeof cur, "threads.cur");
+    add(&seq_counter, sizeof seq_counter, "threads.seq_counter");
+    add(&host_irqs, sizeof host_irqs, "threads.host_irqs");
+    if (!fiber_state(add))
+        host_fatal("no snapshots with the %s threads (docs/NETPLAY.md, \"Snapshots\")", fiber_backend());
+    for (int i = 0; i < PORT_MAX_THREADS; i++) {
+        if (threads[i].state == T_FREE || !threads[i].fiber)
+            continue;
+        uint32_t size;
+        void *stack = host_thread_stack(i, &size);
+        host_state_stack(stack, size, FIBER_TOP_GAP);
+        if (fiber_sp(threads[i].fiber))
+            host_state_sp(fiber_sp(threads[i].fiber));
+    }
+}

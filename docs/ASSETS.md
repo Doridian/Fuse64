@@ -744,6 +744,62 @@ the text. The port reads the maps from the ROM through the game's own
 loader (`func_8026FC08` through the asset cache), so a ROM with the
 rebuilt bank is all it needs to show an edited map.
 
+## The pack
+
+A resource pack is the asset archive as these editable files, zipped, made
+from the user's ROM by `port/make_pack.py ROM` (it runs `tools/assets.py`'s
+`extract_bank` on bank 0x18 and checks that `build_bank` gives the ROM's
+bytes back), and Fuse64 plays from it instead of the ROM (docs/PORT.md,
+"Resource packs"). Everything in it is the ROM's: it is the user's, never
+shipped.
+
+```
+pack.yaml           format 1, the version, the ROM's sha1 and size, what goes where (below)
+bank18/             make extract's assets/bank18/: archive.yaml, NNN.img.yaml + PNGs,
+                    NNN.mdl.yaml + NNN.tex_XXXX.png, NNN.bin (inflated), NNN.raw (stored)
+rom/head.bin        the ROM below 0x120000 (the code, the two tables), as the ROM has it
+rom/bankNN.bin      the overlay archives (0x09-0x17), as the ROM has them
+README.txt          a short note for whoever opens the zip
+```
+
+`pack.yaml`'s `rom:` lists the ROM in order, each `{at, file}` (bytes as
+they are) or `{at, bank}` (an archive built from its directory, its slot
+up to the next piece's `at` or `rom_size`); `crc32:` has each archive
+entry's CRC-32 as the ROM has it, so that the port can name the entries an
+edit changed. us: 3,358 files, 6.4 MB zipped (32 MB unpacked: the models'
+yaml), 17 s.
+
+**What the port does with it** (port/host/pack.c, in C, at startup): it
+builds each picture and model from its yaml and PNGs exactly as
+bm64image.py's and bm64model.py's `load` and `pack` do (the display
+lists' text, the vertices, the nodes, the poses, the animations, the
+labels resolved after the blocks are laid out), compresses every LZSS
+entry with Hudson's encoder (tools/src/hudson_lzss.c itself), and lays the
+archive out as assets.py's `pack_bank` (the table, the entries back to
+back, the tail, zeros to the slot's end). From an unmodified ROM's pack
+the image is the ROM byte for byte (us, eu and jp; `-v` says so,
+`PORT_PACK_DUMP=FILE` writes it).
+
+**Editing:**
+
+| what | how | the game |
+| --- | --- | --- |
+| a picture | `NNN.png` / `NNN.F.png`: an indexed PNG for CI4 and CI8 (its palette the picture's, up to 16 or 256 colours), any PNG for RGBA32; another size moves what follows it ("Pictures as PNGs") | the entry is rebuilt and compressed again: the game inflates the edited picture |
+| a model's texture | `NNN.tex_XXXX.png`, the same; a palette's colours are its owner's PNG's (`owner: true`) | rebuilt the same way |
+| a model | `NNN.mdl.yaml`: vertices, display lists, nodes, poses, animations ("Models as yaml") | rebuilt the same way |
+| a higher-resolution texture | `NAME.hd.png` beside a picture's or texture's PNG: any PNG k = 2, 3, 4 ... times as wide and high | gl-fast scaled draws it in place of the texture; the game and every other renderer never see it (docs/PORT.md) |
+| `NNN.bin`, `NNN.raw` | the bytes (stage maps, tables, sound) | compressed again (`.bin`) or as they are |
+| `rom/` | not editable | |
+
+Hudson's LZSS is lossless and the encoder exact, so an edited entry is
+simply compressed again: its stream has another size and the entries
+after it move, which only changes the archive's table (the game finds an
+entry through it). The archive has to fit its slot (0x500000; us's
+contents leave 290 KB): what doesn't fit is an error that says by how much.
+The YAML is read by DozerEncore's parser (port/host/pack_yaml.c): block
+and flow style, plain and quoted scalars, comments; PyYAML's output and
+what an editor makes of it.
+
 ## Not yet
 
 The stored tables and the sound entries are still

@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """The port's deterministic headless tests (docs/PORT.md, "Testing").
 
-  test.py run BUILD [--scenario NAME ...] [--qemu ARCH] [--renderer R] [--audio A] [--keep DIR] [--save]
+  test.py run BUILD [--scenario NAME ...] [--qemu ARCH] [--renderer R] [--audio A] [--keep DIR] [--pack PACK] [--save]
   test.py same BUILD_A BUILD_B [--scenario NAME ...] [--renderer R]
   test.py tas BUILD [--movie 4908M ...] [--emu DIGEST] [--save]
+  test.py pack BUILD --pack PACK [--scenario NAME ...]
   test.py netplay BUILD [BUILD ...] [--save]
+
+`pack` runs the scenarios from a resource pack (port/make_pack.py's, made
+from the build's version's ROM), which must give the ROM's references, then
+from a copy of it with two pictures' palettes painted (PACK_EDIT), which
+must change the pictures and nothing else (docs/PORT.md, "Resource packs").
 
 Each scenario runs the build headless and deterministic (a virtual clock,
 the same run every time and on every host) from a blank save, with a
@@ -22,7 +28,9 @@ against the native one, say).  --renderer runs the build with another
 renderer (its --renderer; the references are soft's, which hle-sw gives
 the same: docs/PORT.md, "The HLE front end"), --audio with another audio
 path (its --audio; the references are hle's: docs/PORT.md, "Audio"), and
---keep DIR keeps each run's sound as DIR/<version>-<scenario>.wav.
+--keep DIR keeps each run's sound as DIR/<version>-<scenario>.wav, and
+--pack PACK plays a resource pack instead of the ROM (docs/PORT.md,
+"Resource packs": a pack made from the ROM gives the ROM's references).
 
 `tas` replays a TAS movie's run in mupen64plus on a jp build (docs/PORT.md,
 "The TAS"): the emulator's gameplay digest along the movie
@@ -91,6 +99,7 @@ def cache_value(build, key):
 
 AUDIO = None    # --audio
 KEEP = None     # --keep
+PACK = None     # --pack
 
 
 def run(build, name, qemu=None, timeout=7200, renderer=None):
@@ -126,7 +135,7 @@ def run(build, name, qemu=None, timeout=7200, renderer=None):
             # it (port/tools/inputs: the port loads without the N64's waits)
             own = os.path.join(ROOT, "port", script)
             cmd += ["--input", own if os.path.exists(own) else os.path.join(ROOT, script)]
-        cmd.append(os.path.join(ROOT, "baserom.%s.z64" % ver))
+        cmd.append(os.path.abspath(PACK) if PACK else os.path.join(ROOT, "baserom.%s.z64" % ver))
         env["PORT_DIGEST"] = os.path.join(tmp, "digest.txt")
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         if r.returncode != 0:
@@ -189,6 +198,70 @@ def diff(name, a, b):
                 bad.append("the framebuffer from retrace %s at the latest" % c)
                 break
     return bad
+
+
+# `pack`'s edit (docs/PORT.md, "Resource packs"): these PNGs' palettes
+# painted magenta, the title's PUSH START banner (a picture) and a model's
+# texture the menus draw; the game's state and sound stay, the pictures change
+PACK_EDIT = ["bank18/037.png", "bank18/830.tex_0070.png"]
+
+
+def paint_png(path):
+    """an indexed PNG's palette made magenta (its PLTE chunk; tRNS's alpha
+    stays)"""
+    import struct
+    import zlib
+    d = bytearray(open(path, "rb").read())
+    p = 8
+    while p + 12 <= len(d):
+        n, = struct.unpack_from(">I", d, p)
+        if d[p + 4:p + 8] == b"PLTE":
+            d[p + 8:p + 8 + n] = b"\xff\x00\xff" * (n // 3)
+            struct.pack_into(">I", d, p + 8 + n, zlib.crc32(bytes(d[p + 4:p + 8 + n])))
+            open(path, "wb").write(bytes(d))
+            return
+        p += 12 + n
+    sys.exit("%s: no palette to paint" % path)
+
+
+def pack_check(build, pack, names, refs):
+    """the scenarios from the pack (the ROM's references), then from a copy
+    with PACK_EDIT painted (the pictures differ, nothing else); the number
+    of failures"""
+    import zipfile
+    global PACK
+    fails = 0
+    PACK = pack
+    for name in names:
+        ver, got = run(build, name)
+        key = "%s/%s" % (ver, name)
+        bad = diff(name, refs[key], got) if key in refs else ["no reference"]
+        print("%s from the pack: %s" % (key, "ok" if not bad else "DIFFERS: " + ", ".join(bad)))
+        fails += bool(bad)
+    tmp = tempfile.mkdtemp(prefix="fuse64-pack-")
+    try:
+        edited = os.path.join(tmp, "pack")
+        if os.path.isdir(pack):
+            shutil.copytree(pack, edited)
+        else:
+            zipfile.ZipFile(pack).extractall(edited)
+        for f in PACK_EDIT:
+            paint_png(os.path.join(edited, f))
+        PACK = edited
+        changed = False
+        for name in names:
+            ver, got = run(build, name)
+            key = "%s/%s" % (ver, name)
+            bad = [b for b in diff(name, refs[key], got) if b in ("wav", "eeprom", "digest", "digest_pools")]
+            changed |= got["frames"] != refs[key]["frames"]
+            print("%s from the edited pack: %s" % (key, "the same game" if not bad else "DIFFERS: " + ", ".join(bad)))
+            fails += bool(bad)
+        print("the edited pack's pictures: %s" % ("changed" if changed else "NOT CHANGED"))
+        fails += not changed
+    finally:
+        PACK = None
+        shutil.rmtree(tmp, ignore_errors=True)
+    return fails
 
 
 TAS_SEED = "0x1997"     # emu_digest.py's pinned seed (tools/shift_check.py)
@@ -339,7 +412,7 @@ def tas(build, movie, emu_digest=None, qemu=None, draw=False, timeout=7200):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["run", "same", "tas", "netplay"])
+    ap.add_argument("cmd", choices=["run", "same", "tas", "pack", "netplay"])
     ap.add_argument("builds", nargs="+")
     ap.add_argument("--scenario", action="append", choices=sorted(SCENARIOS))
     ap.add_argument("--qemu", help="the emulator to run the (first) build under")
@@ -347,12 +420,14 @@ def main():
     ap.add_argument("--renderer", help="run, same: the builds' --renderer (soft's references)")
     ap.add_argument("--audio", help="run, same: the builds' --audio (hle's references)")
     ap.add_argument("--keep", help="run: keep each run's sound as KEEP/<version>-<scenario>.wav")
+    ap.add_argument("--pack", help="run, same: the builds play this resource pack (port/make_pack.py's) "
+                                   "instead of the ROM; the references are the ROM's")
     ap.add_argument("--movie", action="append", help="tas: the movies (default 4908M)")
     ap.add_argument("--emu", help="tas: the emulator's digest of the (one) movie")
     ap.add_argument("--draw", action="store_true", help="tas: draw every picture (PORT_NO_DRAW off)")
     a = ap.parse_args()
-    global AUDIO, KEEP
-    AUDIO, KEEP = a.audio, a.keep
+    global AUDIO, KEEP, PACK
+    AUDIO, KEEP, PACK = a.audio, a.keep, a.pack
     names = a.scenario or DEFAULT
     refs = json.load(open(REFS)) if os.path.exists(REFS) else {}
     fails = 0
@@ -391,6 +466,10 @@ def main():
             json.dump(refs, open(REFS, "w"), indent=1, sort_keys=True)
             open(REFS, "a").write("\n")
         sys.exit(1 if fails else 0)
+    if a.cmd == "pack":
+        if not a.pack:
+            sys.exit("pack: --pack PACK (port/make_pack.py's, from the build's version's ROM)")
+        sys.exit(1 if pack_check(a.builds[0], a.pack, names, refs) else 0)
     if a.cmd == "run":
         for name in names:
             ver, got = run(a.builds[0], name, a.qemu, renderer=a.renderer)

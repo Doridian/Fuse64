@@ -81,6 +81,7 @@ enum {
     S_TILE0,                    /* shift s t, mask s t; cm s t, sl tl; sh th */
     S_TILE1 = S_TILE0 + 3,
     S_SEED = S_TILE1 + 3,
+    S_HD,                       /* a resource pack's higher-resolution textures: each tile's k (0: none) */
     S_N
 };
 /* S_MODE's flags: the memory read (the images' copies), the tiles

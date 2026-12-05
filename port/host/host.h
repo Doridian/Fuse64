@@ -95,7 +95,7 @@ uint32_t host_script_at(unsigned frame);
    each module's part, given region by region to `add` (a place, its size,
    a name for the reports) */
 void host_main_state(HostStateAdd add);     /* main.c: the clock, the events */
-void host_threads_state(HostStateAdd add);  /* threads.c, fiber_ucontext.c: the threads and their stacks */
+void host_threads_state(HostStateAdd add);  /* threads.c, fiber_ucontext.c/fiber_asyncify.c: the threads and their stacks */
 void host_coro_state(HostStateAdd add);     /* coro.c: 530C0's tasks and their stacks */
 void host_audio_state(HostStateAdd add);    /* audio.c: the AI's queue */
 void host_vi_state(HostStateAdd add);       /* vi.c: the VI's registers */
@@ -125,7 +125,8 @@ size_t host_snapshot_size(const HostSnapshot *s);
 void host_state_scrub(void);
 extern int host_scrub_stacks;
 /* whether this build and run can take snapshots (ucontext's threads and
-   tasks, the reset's sections; elsewhere host_snapshot_new stops) */
+   tasks with the reset's sections, or WebAssembly's Asyncify fibers;
+   elsewhere host_snapshot_new stops) */
 int host_snapshot_supported(void);
 /* two snapshots' first difference: 0 if the same, else 1 and what differs
    written to `why` */

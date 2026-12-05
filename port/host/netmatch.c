@@ -443,7 +443,9 @@ int host_netmatch_run(void) {
     char hex[41];
     int draw_was = host_gfx_no_draw;
 
-    /* (rollback=auto: 8 frames where this build can take snapshots) */
+    /* (rollback=auto: 8 frames where this build can take snapshots: Linux's
+       ucontext builds and WebAssembly, the page too, whose 8-frame rollback
+       takes 5-8 ms at worst in Chromium: docs/NETPLAY.md, "Rollback") */
     if (opt.rollback < 0)
         opt.rollback = host_snapshot_supported() ? 8 : 0;
     else if (opt.rollback > 0 && !host_snapshot_supported())

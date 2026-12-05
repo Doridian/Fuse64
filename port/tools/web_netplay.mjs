@@ -16,6 +16,9 @@
 //   --delay N         the input delay (default 3)
 //   --loss P          each peer drops P% of the packets it sends (default 10)
 //   --pace 0|1        paced in real time (default 0: as fast as the pads come)
+//   --rollback W|auto every peer's rollback window (default: none given, so auto: 8 where
+//                     the build takes snapshots, the page's and the native's alike)
+//   --lag MS          each peer holds its packets MS ms before sending them (latency)
 //   --seed N          the made-up players' seed (default 1)
 //   --page-first      the pages are players 1.. (default: the natives are)
 //   --natives-first   the natives join the room first, so they offer to the pages
@@ -112,7 +115,8 @@ const httpPort = srv.address().port;
 
 // each peer's player and SPEC (the same keys as test.py's matches)
 const slot = (kind, k) => (kind === 'page') === !!opt['page-first'] ? k + 1 : (kind === 'page' ? nNat : nPages) + k + 1;
-const common = `players=${players},delay=${opt.delay},loss=${opt.loss},pace=${opt.pace},frames=${opt.frames},seed=${opt.seed},ice=none,wait=120,pads=gen`;
+const common = `players=${players},delay=${opt.delay},loss=${opt.loss},pace=${opt.pace},frames=${opt.frames},seed=${opt.seed},ice=none,wait=120,pads=gen` +
+  (opt.rollback !== undefined ? `,rollback=${opt.rollback}` : '') + (opt.lag !== undefined ? `,lag=${opt.lag}` : '');
 
 // ---- the native peers (in the room before the pages with --natives-first: then
 // they make the offers to the pages, else the pages to them) ----
@@ -178,11 +182,11 @@ const took = (Date.now() - t0) / 1000;
 for (const n of nats) {
   if (n.code === undefined) { n.proc.kill(); fail(`native ${n.k + 1}: timed out`); }
   const ls = n.err.split('\n').filter((l) => l.startsWith('netplay:'));
-  console.log(`native ${n.k + 1}: exit ${n.code}; ${ls.filter((l) => /frames in|^netplay: (ok|FAIL|a player|no match)/.test(l)).join(' | ')}`);
+  console.log(`native ${n.k + 1}: exit ${n.code}; ${ls.filter((l) => /frames in|rollback |^netplay: (ok|FAIL|a player|no match)/.test(l)).join(' | ')}`);
 }
 for (const p of pages) {
   if (!p.end) fail(`page ${p.k + 1}: no end (timed out)`);
-  console.log(`page ${p.k + 1}: ${p.lines.filter((l) => /frames in|begins/.test(l)).join(' | ')} | ${p.end}`);
+  console.log(`page ${p.k + 1}: ${p.lines.filter((l) => /frames in|begins|rollback /.test(l)).join(' | ')} | ${p.end}`);
 }
 
 // ---- the hashes ----

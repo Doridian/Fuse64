@@ -27,7 +27,8 @@ lockstep paced in real time, with a handshake that refuses a mismatched
 peer; natively through libdatachannel (in the released packages too), on
 the page through the browser's WebRTC behind the same C API, so pages
 and native peers play in one match. Phase 4 is done
-natively: rollback, the pads that haven't come predicted and the frames
+natively and on the page (WebAssembly's snapshots: Asyncify's fibers):
+rollback, the pads that haven't come predicted and the frames
 played again when they differ, in the loopback harness and in a match
 (`rollback=W`, the default where snapshots work), with input delay 0
 allowed and the peers' clocks steered to each other. "Where the port stands" has the
@@ -84,7 +85,7 @@ The requirements above, checked against the port as of 2026-12-04:
 | 2 | one step on demand | **met inside the process**: main.c's loop is split at the frame's boundary (`run_to_retrace`, `do_retrace`), and `host_frame()` plays one frame from one boundary to the next with the pads set before it (`host_pads_set`). Drawing is optional (`host_gfx_no_draw`, `PORT_NO_DRAW`'s switch: the game's logic gives the same digest without it, docs/PORT.md "The TAS"). A match's loop (netmatch.c) is `host_frame` steps, in a window and on the page too; the page's and a window's ordinary run still run the loop by the clock. |
 | 3 | lag frames | **met: a step is a retrace, and every retrace is a frame.** The port has no lag (docs/PORT.md, "Timing": the game's work takes no time on the virtual clock), so 412F0.c's frame counter `D_8029F600` goes up by one at each step; were a frame ever to span two retraces, it would do so the same way on every peer, since the clock is in the state. |
 | 4 | bit-identical floats | **met where checked**: the game's C, port/src and the host side are built with `-ffp-contract=off`, x86 with `-msse2 -mfpmath=sse` (i386 too), no `-ffast-math`, and `-fno-builtin` for the N64 side; `sinf`, `cosf` and `sqrtf` are port/src/gu.c's (libultra's algorithms; `sqrtf` is IEEE's correctly rounded square root). The host's libm is never called from game logic. Checked: x86-64 and wasm32 (node) give the same state hash at each of 2000 frames of a four-player battle (`test.py netplay`). Not checked here: i386 (no 32-bit toolchain on this machine now; its digest was x86-64's before), aarch64. |
-| 5 | save and restore | **met on Linux (ucontext threads, an ELF build with the reset's sections)**: "Snapshots" below; 5.7 MiB. Not on WebAssembly (Asyncify's fibers), Windows (the OS's fibers and stacks), macOS (host threads) or the scattered layout: there the contexts are the host's, and `--loopback`/`--rollback-test` stop with a message. |
+| 5 | save and restore | **met on Linux (ucontext threads, an ELF build with the reset's sections) and WebAssembly (Asyncify's fibers; node and the page)**: "Snapshots" below; 5.7 MiB, 3.7 MiB on wasm32. Not on Windows (the OS's fibers and stacks), macOS (host threads) or the scattered layout: there the contexts are the host's, and `--loopback`/`--rollback-test` stop with a message. |
 | 6 | a cross-host hash | **met**: "The state hash" below. Bomberman 64 has no bomb or fire grid: the bombs, the fire, the blocks and the items are entries of the object pools, which the hash covers field by field. |
 
 ## What is built
@@ -135,6 +136,23 @@ thread runs, so a snapshot is a copy of regions each module names
   history: the first buffer of sound opening the outputs, say) made two
   games in the same state compare different at the end of a three-player
   run.
+- **On WebAssembly** (port/host/fiber_asyncify.c, coro.c): the threads
+  and the tasks are emscripten's fibers, and a suspended one is all in
+  linear memory: its `emscripten_fiber_t` (the C stack pointer
+  `emscripten_fiber_swap` saved, the Asyncify buffer's fill pointer, and
+  the id of the function its rewind starts from, a key of the JS
+  runtime's map, which only grows, so an id stays good in the process),
+  its Asyncify buffer from the start to the fill pointer (the wasm
+  frames' locals and where each was in its function: Asyncify pushes them
+  as it unwinds and pops them as it rewinds, so that is all a rewind
+  reads), and its C stack from the saved pointer up, as natively. So the
+  fibers and the tasks' buffers are pools in the image (the threads' 32
+  of 512 KiB, the tasks' 128 of 64 KiB: bss, which costs only the pages
+  touched), as fiber_ucontext.c's pool is, and the snapshot takes each
+  suspended one's three parts; the stacks' dead bytes are cleared as
+  natively. Nothing on the JS side changes from frame to frame at a
+  boundary (no fiber runs, Asyncify is idle). 3.7 MiB (4-byte pointers:
+  the audio heap needs no 8-byte copy).
 
 Not in it: the renderer's state and RDRAM's hidden bits (only drawn),
 the sound played, the input sources, files. Pointers are the process's
@@ -202,7 +220,10 @@ frames, save; play K frames; keep their hashes and the state; restore;
 play them again: the hashes and the whole state must be the same.
 
 `test.py netplay BUILD [BUILD...]` runs (us, 2026-12-04, x86-64 and
-wasm32 under node; 8 seconds, and 30 more with the transport):
+wasm32 under node; 8 seconds, and 30 more with the transport; the
+loopback and rollback checks on the first build, which may be the node
+one: 22 seconds there, every check passing with the hashes x86-64's
+gives):
 
 | check | what |
 |---|---|
@@ -340,6 +361,8 @@ fetched libdatachannel):
 | check | what |
 |---|---|
 | a page and a native | 2000 frames, delay 3, 10% dropped, unpaced: both the loopback harness's hashes; 10.5 s (the page about 5 ms a frame undrawn: its turns between frames) |
+| rollback, a page and a native | delay 0, rollback auto (8 on both), `--lag 20`, 10% dropped, 2000 frames unpaced: every confirmed frame's hash the loopback harness's; the page 53 rollbacks, 8 frames at most, 3.6 ms a rollback, the worst 6.4 ms |
+| rollback paced | delay 0, `--lag 120`, 10% dropped, 1800 frames paced (30 s): the same hashes; the page 44 rollbacks (8 frames at most), 2.8 ms a rollback, the worst 4.7 ms; drawn with gl-fast on the GPU, `--lag 80`, 900 frames: the worst 8.0 ms (5 frames), 2 frames not drawn |
 | two pages and two natives | delay 2, 20% dropped, seed 2: every peer the loopback harness's; pages joining first (they offer) and natives first (they offer to the pages) |
 | paced, drawn | 1800 frames with gl-fast on the GPU (Vulkan): 30.2 s, the page 1.7 ms a frame, 9 frames not drawn, the native waited 3 times (36 ms); with SwiftShader's WebGL (soft) 600 frames in 10.2 s, 102 of them not drawn |
 | the form | a page joining through Online match (default STUN, live pads) with two natives: the match begins in 0.2 s, the natives' hashes the same |
@@ -407,7 +430,10 @@ lockstep does; `rollback=0` is lockstep.
   latency it moves the peer with the shorter way out ahead, which shares
   the predicting.
 - **Drawing**: frames played again aren't drawn; the picture is the next
-  frame's, drawn from the corrected state. A paced two-peer match drawn
+  frame's, drawn from the corrected state. Nor is a frame not drawn shown
+  (video.c: the window keeps the last one drawn, without running the
+  VI's filter again over a framebuffer that hasn't changed: on the page
+  with soft's VI that cost 3 ms a frame, 25 ms an 8-frame rollback). A paced two-peer match drawn
   by soft (900 frames, 50 ms) gave the same hashes as undrawn.
 
 Measured (us, x86-64, this machine, 2026-12-04; the made-up players
@@ -424,6 +450,15 @@ mispredicted pad comes every few frames from each):
 So the worst rollback, the window's 8 frames, takes about 5 ms on this
 machine: with gl-fast drawing the frame in a window it fits in 16 ms.
 
+On the page (Chromium 158, headless, wasm32; "The page's transport" has
+the matches): a frame played again 0.24 ms undrawn (node: 0.125), a
+snapshot saved in 0.10-0.14 ms and restored in 0.06-0.09 ms, so an
+8-frame rollback 2.8-3.6 ms on average and 4.7-6.4 ms at worst undrawn,
+8 ms with gl-fast drawing on the GPU (the frame after it drawn on top).
+That fits in 16 ms with room to spare, so the page's `rollback=auto` is
+8 as natively; a smaller window there isn't needed (a slow machine's
+page could take `rollback=4`, which halves the worst case).
+
 ### Measurements
 
 us, x86-64, this machine (release flags `-O2`):
@@ -436,6 +471,7 @@ us, x86-64, this machine (release flags `-O2`):
 | a frame, not drawn | 0.06-0.3 ms (the menus to the arena) |
 | a frame, drawn by soft | 18 ms (the RSP interpreter and the RDP in software) |
 | the hash | 0.03 ms |
+| wasm32 (node 24; Chromium 158) | snapshot 3.7 MiB in about 70 regions (106 on the page); save 0.08-0.09 ms (0.10-0.14), restore 0.05-0.09 ms (0.06-0.09); a frame not drawn 0.13-0.2 ms (0.24) |
 
 So a rollback of 8 frames costs about a restore and 8 undrawn frames,
 saves and hashes: 2-4 ms (measured, "Rollback": 3-6 ms). Depth is not limited by the snapshot; the
@@ -450,16 +486,17 @@ KiB, only drawn), the sbrk arena to a high-water mark.
   match (matchbox's `?next=N` isn't used; the page is reloaded for the
   next); the Windows and macOS packages' transport is built by CI only,
   not run.
-- **Phase 4's rough edges**: rollback needs snapshots, so the page,
-  Windows and macOS play lockstep (`rollback=auto` says 0 there); the
+- **Phase 4's rough edges**: rollback needs snapshots, so Windows and
+  macOS play lockstep (`rollback=auto` says 0 there); the
   prediction is the last pad repeated (a stick's direction held, a
   button's press not foreseen); a rollback's corrected picture waits for
   the next drawn frame; the window is each peer's own (not in the hello:
   it doesn't change the game, only when a peer waits). Not tried across
   a real network or with a person at the pad yet.
-- **Snapshots elsewhere**: WebAssembly (Asyncify's fiber stacks are in
-  linear memory, so it can be done), Windows (fibers on stacks of our
-  own, or ucontext-like switching), macOS.
+- **Snapshots elsewhere**: Windows (fibers on stacks of our own, or
+  ucontext-like switching), macOS (host threads: ucontext is deprecated
+  there but still works, or fibers of our own). WebAssembly's are done
+  ("Snapshots").
 - **eu and jp**: not run here (this machine can't extract another
   version now: the ROM build's venv and IDO want the old system's
   `/usr/bin`); nothing in this is version-specific.
@@ -476,7 +513,7 @@ KiB, only drawn), the sbrk arena to a high-water mark.
 3. **Delay-based lockstep over WebRTC** (done: native, the page, the packages). Every peer waits until it has
    every player's input for frame *n*, with a fixed input delay of 2–3
    frames. It is simple and always correct, so it becomes the fallback.
-4. **Rollback** (native: done). Each peer predicts the missing inputs (repeat the last
+4. **Rollback** (native and the page: done). Each peer predicts the missing inputs (repeat the last
    one), simulates ahead, and on a misprediction restores the snapshot and
    re-simulates. It needs (2) and (5) to be cheap: the snapshot size
    decides how many frames of rollback fit in 16 ms, so it is measured

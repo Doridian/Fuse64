@@ -174,25 +174,34 @@ static void coro_switch(Coro *to) {
     SwitchToFiber(to->fiber);
 }
 #elif CORO_EMSCRIPTEN
+/* Each coroutine's Asyncify buffer (fiber_asyncify.c has what a suspended
+   emscripten fiber is), coroutine 0's too: the image's, as the stacks are,
+   so that a snapshot (host_coro_state) finds each where it was */
+#define CORO_ASTACK (64 * 1024)
+static uint8_t coro_astacks[MAX_COROS][CORO_ASTACK] __attribute__((aligned(16)));
+static uint8_t main_astack[CORO_ASTACK] __attribute__((aligned(16)));
+static int main_init;
+
 static void fiber_proc(void *p) {
     (void)p;
     coro_main();
 }
 
 static void coro_start(Coro *c) {
-    if (!c->astack)
-        c->astack = malloc(64 * 1024);
-    emscripten_fiber_init(&c->f, fiber_proc, c, c->stack, CORO_STACK, c->astack, 64 * 1024);
+    c->astack = coro_astacks[c - coros];
+    c->sp = NULL;
+    emscripten_fiber_init(&c->f, fiber_proc, c, c->stack, CORO_STACK, c->astack, CORO_ASTACK);
 }
 
 static void coro_switch(Coro *to) {
-    static char main_astack[64 * 1024];
-    static int main_init;
     Coro *from = cur;
+    volatile char here = 0;
     if (!main_init) {
         emscripten_fiber_init_from_current_context(&main_coro.f, main_astack, sizeof main_astack);
+        main_coro.astack = main_astack;
         main_init = 1;
     }
+    from->sp = (const char *)&here;
     cur = to;
     emscripten_fiber_swap(&from->f, &to->f);
 }
@@ -321,9 +330,10 @@ void port_task_jump(intptr_t *buf, int v) {
    done with, its coroutine free for the next, the scheduler coroutine 0
    again.  Not with a host thread per task (CORO_PTHREAD): a game thread
    can be waiting inside one, and the threads' reset can't end it there. */
-/* whether a snapshot can take the tasks (ucontext's only: host_coro_state) */
+/* whether a snapshot can take the tasks (ucontext's and emscripten's:
+   host_coro_state) */
 int host_coro_snapshots(void) {
-#if CORO_UCONTEXT
+#if CORO_UCONTEXT || CORO_EMSCRIPTEN
     return 1;
 #else
     return 0;
@@ -376,10 +386,23 @@ int port_coro_stack(const void *p) {
 }
 
 /* The console's state (state.c): the coroutines, the buffers, and the part
-   of each task's stack in use (ucontext's only: the others' contexts are
-   the host's) */
-void host_coro_state(HostStateAdd add) {
+   of each task's stack in use (ucontext's and emscripten's: Windows' and
+   the host threads' contexts are the host's).  A suspended emscripten
+   fiber's frames are its Asyncify buffer up to its fill pointer, and its
+   stack pointer the one emscripten_fiber_swap saved (fiber_asyncify.c). */
 #if CORO_UCONTEXT
+static const void *coro_sp(const Coro *c) { return host_uc_sp(&c->uc, c->sp); }
+#elif CORO_EMSCRIPTEN
+static const void *coro_sp(const Coro *c) { return c->f.stack_ptr; }
+
+static void add_frames(HostStateAdd add, const Coro *c) {
+    if (c->sp && c->astack)
+        add(c->astack, (size_t)((uint8_t *)c->f.asyncify_data.stack_ptr - (uint8_t *)c->astack), "coro.asyncify");
+}
+#endif
+
+void host_coro_state(HostStateAdd add) {
+#if CORO_UCONTEXT || CORO_EMSCRIPTEN
     add(&main_coro, sizeof main_coro, "coro.main_coro");
     add(&cur, sizeof cur, "coro.cur");
     add(bufs, (size_t)nbufs * sizeof bufs[0], "coro.bufs");
@@ -390,12 +413,18 @@ void host_coro_state(HostStateAdd add) {
     add(&nfree, sizeof nfree, "coro.nfree");
     add(coros, (size_t)ncoros * sizeof coros[0], "coro.coros");
     add(&ncoros, sizeof ncoros, "coro.ncoros");
+#if CORO_EMSCRIPTEN
+    add(&main_init, sizeof main_init, "coro.main_init");
+    add_frames(add, &main_coro);
+    for (int i = 0; i < ncoros; i++)
+        add_frames(add, &coros[i]);
+#endif
     if (main_coro.sp)
-        host_state_sp(host_uc_sp(&main_coro.uc, main_coro.sp));
+        host_state_sp(coro_sp(&main_coro));
     for (int i = 0; i < ncoros; i++) {
         host_state_stack(coro_stacks[i], CORO_STACK, 0);
         if (coros[i].sp)
-            host_state_sp(host_uc_sp(&coros[i].uc, coros[i].sp));
+            host_state_sp(coro_sp(&coros[i]));
     }
 #else
     (void)add;

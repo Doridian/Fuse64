@@ -87,17 +87,27 @@ void fiber_free(HostFiber *f) { ops->free(f); }
 void fiber_call_on_loop(void (*fn)(void *), void *arg) { ops->call_on_loop(fn, arg); }
 
 /* The console's state (state.c): the fibers' contexts, in the ucontext
-   backend only (the others' are the host's: pthread's threads, Windows'
-   and emscripten's fibers); 0 where there is none to give */
+   and asyncify backends (the others' are the host's: pthread's threads,
+   Windows' fibers); 0 where there is none to give */
 #ifdef PORT_HAVE_UCONTEXT
 void fiber_ucontext_state(HostStateAdd add);
 const void *fiber_ucontext_sp(const HostFiber *f);
+#endif
+#ifdef PORT_HAVE_ASYNCIFY
+void fiber_asyncify_state(HostStateAdd add);
+const void *fiber_asyncify_sp(const HostFiber *f);
 #endif
 
 int fiber_state(HostStateAdd add) {
 #ifdef PORT_HAVE_UCONTEXT
     if (ops == &fiber_ucontext_ops) {
         fiber_ucontext_state(add);
+        return 1;
+    }
+#endif
+#ifdef PORT_HAVE_ASYNCIFY
+    if (ops == &fiber_asyncify_ops) {
+        fiber_asyncify_state(add);
         return 1;
     }
 #endif
@@ -109,6 +119,10 @@ const void *fiber_sp(const HostFiber *f) {
 #ifdef PORT_HAVE_UCONTEXT
     if (ops == &fiber_ucontext_ops)
         return fiber_ucontext_sp(f);
+#endif
+#ifdef PORT_HAVE_ASYNCIFY
+    if (ops == &fiber_asyncify_ops)
+        return fiber_asyncify_sp(f);
 #endif
     (void)f;
     return NULL;

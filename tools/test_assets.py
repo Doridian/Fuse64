@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Self-test for the picture and model converters (tools/assetlib/bm64image.py,
-bm64model.py).
+"""Self-test for the picture, model and stage map converters
+(tools/assetlib/bm64image.py, bm64model.py, bm64stage.py).
 
 Without a ROM (CI runs this): synthetic CI4, CI8 and RGBA32 files go to PNGs
 and back byte for byte, and editing a pixel of a PNG changes the built
@@ -14,7 +14,9 @@ With baserom.<v>.z64 present (or --rom): every picture entry of bank 0x18
 (129 in us and eu, 126 in jp) is converted to PNGs and rebuilt to the ROM's own bytes,
 and one pixel of a real entry is edited; the same for the 652 models (641, and
 the 11 pictures with a model behind them), with
-a vertex and a texel edited.
+a vertex and a texel edited; and the same for the 96 stage maps, with a
+cell of a grid edited.  A synthetic map goes to its yaml and back, a cell
+and a legend edit change only that cell, and a wider layer grows the file.
 
   test_assets.py [--rom us|eu|jp ...]
 """
@@ -33,12 +35,14 @@ import assets  # noqa: E402
 import hudson_lzss  # noqa: E402
 from assetlib import bm64image as B  # noqa: E402
 from assetlib import bm64model as M  # noqa: E402
+from assetlib import bm64stage as G  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSIONS = ("us", "eu", "jp")
 # picture entries per version (jp's archive lacks us's last three, all pictures)
 PICTURES = {"us": 129, "eu": 129, "jp": 126}
 MODELS = 652
+STAGES = 96
 
 
 def synthetic(rng):
@@ -268,15 +272,123 @@ def test_model_rom(version):
     print(f"{version}: {n} models rebuild byte for byte; a vertex and a texel edit of entry {i} change it")
 
 
+# ---- stage maps (tools/assetlib/bm64stage.py) ----
+
+def synthetic_stage(rng):
+    """Two layers: 2 x 1 blocks from (0, 0), and 1 x 1 from (1, 0)."""
+    vals = [0x0010, 0x0011, 0x001F, 0x2010, 0x8019, 0x1410]
+    def block(bx, bz):
+        return {"at": [bx, bz], "cells": [rng.choice(vals) for _ in range(64)]}
+    return G.pack({"origin": [0, 0, 0], "depth": 0x8A, "layers": [
+        {"w": 2, "h": 1, "unit": 2, "blocks": [block(0, 0), block(1, 0)]},
+        {"w": 1, "h": 1, "unit": 255, "blocks": [block(1, 0)]}]})
+
+
+def stage_dir(data, name, d):
+    """parse + to_yaml `data` into directory d the way assets.py does."""
+    (d / f"{name}.map.yaml").write_text(G.to_yaml(G.parse(data)))
+
+
+def edit_cell(d, name, layer, x, z, ch, legend=None):
+    """Set cell (x, z) of a layer's grid to character ch (and add a legend
+    line `'ch': value` first if given)."""
+    path = d / f"{name}.map.yaml"
+    lines = path.read_text().splitlines(keepends=True)
+    if legend is not None:
+        at = lines.index("legend:  # character: cell value\n") + 1
+        lines.insert(at, f"  '{ch}': 0x{legend:04X}\n")
+    grids = [i for i, ln in enumerate(lines) if ln.strip().startswith("grid:")]
+    row = grids[layer] + 1 + z
+    lead = len(lines[row]) - len(lines[row].lstrip())
+    lines[row] = lines[row][:lead + x] + ch + lines[row][lead + x + 1:]
+    path.write_text("".join(lines))
+
+
+def cell_offset(m, layer, x, z):
+    """The byte offset of a cell in the packed map (row-order blocks)."""
+    p = 5
+    for n, l in enumerate(m["layers"]):
+        p += 3
+        if n == layer:
+            i = (z // 8) * l["w"] + x // 8
+            return p + 130 * i + 2 + 2 * ((z % 8) * 8 + x % 8)
+        p += 130 * len(l["blocks"])
+
+
+def test_stage_synthetic():
+    rng = random.Random(64)
+    data = synthetic_stage(rng)
+    m = G.parse(data)
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        stage_dir(data, "000", d)
+        assert "at: [1, 0]" in (d / "000.map.yaml").read_text()
+        assert build_entry(d, "000", "map") == data, "stage round trip"
+
+        # a cell set to another value, and one to a new legend entry
+        edit_cell(d, "000", 0, 9, 3, "#")
+        edit_cell(d, "000", 1, 7, 7, "Z", 0x0123)
+        new = build_entry(d, "000", "map")
+        assert len(new) == len(data)
+        diff = [i for i in range(len(data)) if data[i] != new[i]]
+        a, b = cell_offset(m, 0, 9, 3), cell_offset(m, 1, 7, 7)
+        assert set(diff) <= {a, a + 1, b, b + 1} and new[b:b + 2] == b"\x01\x23", diff
+        assert new[a:a + 2] == b"\x00\x1f"
+
+        # a layer 8 cells wider is a block more; the next layer follows
+        y = yaml.safe_load((d / "000.map.yaml").read_text())
+        rows = y["layers"][0]["grid"].splitlines()
+        y["layers"][0]["grid"] = "".join(r + "-" * 8 + "\n" for r in rows)
+        (d / "000.map.yaml").write_text(yaml.safe_dump(y))
+        grown = G.parse(build_entry(d, "000", "map"))
+        assert grown["layers"][0]["w"] == 3 and grown["layers"][0]["blocks"][2]["at"] == [2, 0]
+        assert grown["layers"][0]["blocks"][2]["cells"] == [0x0011] * 64
+        assert grown["layers"][1] == G.parse(new)["layers"][1]
+    print("synthetic stage map: round trip, cell and legend edit, a wider layer")
+
+
+def test_stage_rom(version):
+    rom = (ROOT / f"baserom.{version}.z64").read_bytes()
+    entries, _ = assets.layout.archive_entries(rom, assets.layout.ASSET_BANK)
+    n = 0
+    sample = None
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        for i, (at, size) in enumerate(entries):
+            data = assets.try_lzss(rom[at:at + size])
+            if data is None or M.is_model(data) or B.is_image(data) or not G.is_stage(data):
+                continue
+            name = f"{i:03d}"
+            stage_dir(data, name, d)
+            assert build_entry(d, name, "map") == data, f"entry {i}: stage round trip"
+            assert assets.compress(data) == rom[at:at + size]
+            sample = sample or (i, name, data)
+            n += 1
+        assert n == STAGES, f"{n} stage maps"
+        i, name, data = sample
+        m = G.parse(data)
+        old = m["layers"][0]["blocks"][0]["cells"][0]
+        ch = next(c for c, v in yaml.safe_load((d / f"{name}.map.yaml").read_text())["legend"].items()
+                  if v != old)
+        edit_cell(d, name, 0, 0, 0, ch)
+        new = build_entry(d, name, "map")
+        off = cell_offset(m, 0, 0, 0)
+        diff = [k for k in range(len(data)) if data[k] != new[k]]
+        assert len(new) == len(data) and diff and set(diff) <= {off, off + 1}, diff
+    print(f"{version}: {n} stage maps rebuild byte for byte; a cell edit of entry {i} changes that cell")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rom", nargs="*", choices=VERSIONS, help="versions to check (default: those present)")
     a = ap.parse_args()
     test_synthetic()
     test_model_synthetic()
+    test_stage_synthetic()
     for v in a.rom if a.rom is not None else [v for v in VERSIONS if (ROOT / f"baserom.{v}.z64").exists()]:
         test_rom(v)
         test_model_rom(v)
+        test_stage_rom(v)
 
 
 if __name__ == "__main__":

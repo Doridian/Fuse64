@@ -2,8 +2,9 @@
 
 What the archives hold, how the game finds it, and what is known about each
 format. This started as phase 5's inventory; the pictures ("Pictures as
-PNGs") and the models ("Models as yaml") are converted to editable files
-and rebuilt, the rest is still research. Offsets and addresses are US's
+PNGs"), the models ("Models as yaml") and the stage maps ("Stage maps as
+yaml") are converted to editable files and rebuilt, the rest is still
+research. Offsets and addresses are US's
 (`NBME`) unless said otherwise; the EU and JP differences are in "US and
 EU" and "US and JP" below.
 
@@ -38,7 +39,7 @@ Counts by class, bank 0x18 (`tools/inventory.py us`):
 | --- | ---: | ---: | ---: | --- |
 | `model` | 639 | 2.14 MB | 5.03 MB | "64" container with F3DEX display lists (543 kind 0, 69 kind 5, 15 kind 8, 11 kind 6, 1 kind 1) |
 | `image` | 129 | 0.50 MB | 1.72 MB | "64" container of pictures: 81 CI4, 31 CI8, 17 RGBA32 |
-| `stage_map` | 96 | 0.09 MB | 1.26 MB | tile maps, a count byte and `n` records (not decoded) |
+| `stage_map` | 96 | 0.09 MB | 1.26 MB | the stages' cell maps: layers of 8x8-cell blocks of u16 attributes ("Stage maps") |
 | `sound_seq` | 1 | 1.04 MB | 1.04 MB | entry 32, `"S2"`: 47 MIDI-like sequences and an ALBankFile |
 | `sound_wave` | 1 | 1.08 MB | 1.08 MB | entry 33, `"T2"`: a table of 762 8-byte records, then waves |
 | `audio_data` | 2 | 86 KB | 86 KB | entries 71, 72: 32-byte blocks (not understood) |
@@ -269,18 +270,71 @@ from an earlier version of the engine; it stays raw bytes.
 
 ### Stage maps (96 entries)
 
-Byte 0 is a count `n` (1 to 6), bytes 1-4 are `00 00 00 xx` (`xx`: 0x02,
-0x0A, 0x0E, 0x86, 0x8C, 0xA0, ...: a small id; 313 is `10 00 08 0A`),
-bytes 5-6 are `06 04` (`04 04` in 307 and 309, `02 02` in 313), then `n`
-records of **3123 bytes** each (2707, 2915 for the 04 04 ones, 523 for
-313; 599 is 5729 bytes with n = 3, not a multiple). A record is two-byte
-cells (`10 00`, `11 00`, `1f 00`, `16 00`, with a flag byte of `0x20` on
-some) in rows of 0x80 bytes, each row started by a counter (`01 00 00`,
-`02 00 00`, ...). The values are tile or block types and the shape fits a
-Bomberman stage: the debug strings in main_code (`*** MAP INFORMATION
-***`, `Layer :%d`, `Size  :%d x %d`, `Layer Unit`) print a map's layers
-and size, so these are very likely the maps. How a record divides into
-layers, and the meaning of the codes, is open.
+A stage's map: a grid of cells, 100 units on a side, in layers, each cell
+a u16 of attributes that the collision, the floor heights and the
+objects placed at load read. main_code's 87D80 (`src/87D80.c`, zerojump
+module 13) loads one into `D_800B15D8`: a room's overlay calls module
+13's function 0 (`func_8026FF64`, stub `0x0D00`) with the map's entry
+id, which takes it through the asset cache (`func_8026FC08`), then
+places the objects its cells ask for (`func_8026F8B0`). Module 14's
+function 0 (`func_8027FC78`, `src/99F40.c`) reads the first layer of
+another map into one of six side blocks (`D_800B5F20`), which
+`func_8027F9E4`/`func_8027FB18` copy into the stage's map (Blue Resort's
+rooms and two Black Fortress ones, below). The format (big-endian):
+
+| offset | size | what the code does with it |
+| --- | --- | --- |
+| 0x00 | u8 | `n`, the number of layers (1 to 6) |
+| 0x01 | 3 x u8 | the map's origin in cells, x, layer, z: every cell's position is offset by it, and the area the lookups allow (`D_800B15D8->unk4`/`unk8`, in blocks) includes it; 0, 0, 0 but in 313 (16, 0, 8) |
+| 0x04 | u8 | low 7 bits: the floor below every layer is at `-100 *` that (`func_8026E8B8`, what `func_8026E938` gives below the map); bit 7 (`func_8026E8C8`): 20000.0 there instead |
+| 0x05 | | `n` layers |
+
+A layer is `u8 w, u8 h` (its size in blocks of 8x8 cells: 6x4 in all but
+nine layers, so 48x32 cells), `u8 unit` (its height in hundreds, which
+`func_8026DC74` gives and `func_8026E2B0` adds up into a layer's floor
+height; the debug dump `func_8026ECF4` prints it as "Layer Unit"; most
+maps' last layer has 255, and 374, 482 and 484 a middle one), then `w * h` blocks of 130 bytes, `{u8 bx, u8 bz, u16
+cells[64]}`: the block's place in blocks and its 64 cells row by row, cell
+`j` at `x = x0 + 8 bx + j % 8`, `z = z0 + 8 bz + j / 8`. The blocks are in
+row order (`bx = i % w`, `bz = i / w`) in every map but 599, whose second
+and third layers (4x4 and 4x1 blocks) start at `bx = 1`. The loader fills
+a layer with `0x2010` before it reads the blocks, and a lookup outside the
+map reads `D_802AFC58` (`0x2010` too). Nothing follows the last layer.
+That is the whole file: 307 and 309 have a 4x4 and a 5x4 layer, 313 three
+2x2 ones, 599 the offset layers, and every other record is the 3123
+bytes of a 6x4 layer (`3 + 24 x 130`).
+
+What the code tests in a cell (`87D80.c`):
+
+| bits | what |
+| --- | --- |
+| `0x000F` | 0: nothing here (`func_8026E938` and `func_8026E3AC` look a layer down); 3-6: a slope (`func_8026E278`; `func_8026E6E4` turns 3, 4, 5, 6 into 180, 0, 270, 90 degrees and `func_8026DFB8` interpolates the height); 0xF: solid (`func_8026E608`'s test 1, and what a cell below the map reads as); 7, 8, 0xC, 0xD: `func_8026E608`'s test 0x20 |
+| `0x0060` | an object placed at load: `func_8026F5E8` calls `func_8026F068` with `0x20` or `0x40` (its kind, `func_8027DF40`, says whether it takes 1, 2 or 8 cells), which makes it (`func_8027E8EC`) and sets the bits in the cells it takes; `func_8026F8B0` then puts `func_8027DF9C()` more of kind `0x20` at random free cells. Set and cleared while playing (`func_8026EEF0`) |
+| `0x0380` | one of seven things made at load (`func_8026F5E8`): `0x80` `func_802511EC(0)`; `0x100`-`0x200` `func_80286CA8(0-2)` or, in some modes, `func_802511EC(1-3)`; `0x280`-`0x380` `func_80286CA8(3-5)`. Each of the ten battle maps has 0x80, 0x100, 0x180 and 0x200 once (544: inside its four corners) |
+| `0x2000`, `0x8000` | `func_8026E608`'s tests 8 and 0x10 |
+| `0x0010`, `0x0400`, `0x0800`, `0x1000`, `0x4000` | not tested in 87D80 (`0x0010` is in 94% of the cells, and 6% are `0x0000`) |
+
+130 different values occur in us. Which map each room loads (the
+immediate ids of the overlays' `0x0D00` calls; Blue Resort's overlays
+0D_xx and a few others take the id from elsewhere, and `0x0E00`
+loads the side maps):
+
+| maps | loaded by |
+| --- | --- |
+| 307, 309, 862, 313 | the logos and the opening (09_01-09_04; 862 again in 0A_01) |
+| 321, 825, 739 | the menus (0A_02: 321 and 825; 0A_03, 0A_04: 825; 0A_05: 739) |
+| 588-597 | Green Garden (0C_01-0C_10) |
+| 400-408, 421-425, 427 | Red Mountain (0E_01-0E_15) |
+| 567-570, 572, 573, 576 | White Glacier (0F_01-0F_10 but 0F_05, 0F_08, 0F_09; 577 in 12_06) |
+| 481-486, 499, 502-505, 507 | Black Fortress (10_01-10_13 but 10_08) |
+| 735-740 | Rainbow Palace (12_01-12_05) |
+| 661, 374, 466, 635, 701, 743 | the last bosses (13_01, 13_02, 14_01, 14_02, 15_01, 15_02) |
+| 537-546 | the ten battle stages (17_01-17_10 but 17_09) |
+| 340-345, 487, 488, 501 | side maps (`0x0E00`: 0D_01, 0D_03, 0D_04, 10_06, 10_08) |
+
+No constant reaches 311, 320, 322-325, 346, 347, 368, 500, 571, 574, 575
+or 599 (some will be the overlays' computed ids). The ending (16_01)
+passes `0x234`, 564, which is a model.
 
 ### The stored tables (220, 221, 267)
 
@@ -434,8 +488,12 @@ found yet: us's font pictures (304, 305) are the same in jp.
    u16/u32 ids below 873 in the `.data` of an overlay or main_code, indexed
    by a character, a stage, a menu. `docs/inventory.us.csv` gives each
    entry's class, so a table of ids shows what it points at.
-4. **Stage maps.** The record layout (3123 bytes: layers and rows), the cell
-   codes, and why 307, 309, 313 and 599 differ.
+4. **Stage maps** are answered ("Stage maps" above, "Stage maps as yaml"
+   below). Left: what bits 0x10, 0x400, 0x800, 0x1000 and 0x4000 of a
+   cell do (other modules read cells through `0x0D0B`, `func_8026D7D8`),
+   which ids the overlays that don't call `0x0D00` with a constant load
+   (and whether 311, 320, ..., 599 are used),
+   and what `func_802511EC` and `func_80286CA8` make.
 5. **The stored tables** 220, 221, 267 and the audio blocks 71, 72.
 6. **Sound.** How S2's ALBankFile, S2's 0x98B8-0xE0D28 region and T2
    relate; T2's second header; the encoding of the samples (VADPCM, as
@@ -610,9 +668,85 @@ model the way `func_8022D58C` does with any F3DEX 1.x display list
 renderer, segment 2 being the inflated file, and animate it from the
 decoded poses and tracks once their meaning is known (open question 2).
 
+## Stage maps as yaml (phase 5, done)
+
+`make extract` turns the 96 stage maps of bank 0x18 into a yaml each, and
+`make` builds them back into the same bytes (then recompresses the entry):
+`tools/assetlib/bm64stage.py` is the converter, `tools/assets.py` calls it,
+`tools/test_assets.py` tests it (every map in us, eu and jp rebuilds byte
+for byte and recompresses to the ROM's bytes; a cell edit changes that
+cell's two bytes and nothing else).
+
+```
+assets/bank18/NNN.map.yaml     the map (archive.yaml lists it in place of NNN.bin)
+```
+
+Each layer is a **grid of one character per cell**, a row per z and a
+column per x, with a `legend` from characters to cell values (hex, with a
+comment saying which of the tested bits are set: "Stage maps" above).
+544, the eighth battle stage, starts:
+
+```
+origin: [0, 0, 0]  # x, layer, z (cells)
+depth: 0x86  # low 7 bits: floor at -100 * that; bit 7: at 20000 instead
+legend:  # character: cell value
+  '.': 0x0010  # low 0, +0x0010
+  '-': 0x0011  # low 1, +0x0010
+  '#': 0x001F  # low F, +0x0010
+  'b': 0x0001  # low 1
+  'c': 0x0091  # low 1, 0x380: 1, +0x0010
+  ...
+layers:
+- unit: 1  # height in 100s
+  grid: |
+    ...............#################................
+    ...............#---------------#................
+    ...............#-c-----------e-#................
+    ...............#---b-b---b-b---#................
+```
+
+- The characters are arbitrary: `_ . - #` are `0x0000`, `0x0010`,
+  `0x0011` and `0x001F` wherever they occur, and the other values take
+  letters (then digits and punctuation) by how often they occur in the
+  map. They are not names.
+- **Edit** a character in a grid to any the legend has, or add a line to
+  the legend (`'X': 0x0031`) and use it; `make` packs the map again.
+  A layer's size is its grid's, in blocks of 8: a grid 8 columns wider or
+  8 rows longer is a layer a block bigger (everything after it moves; the
+  map's file has no offsets). `at: [bx, bz]` is there when a layer's first
+  block isn't at (0, 0) (599); a layer whose blocks aren't in row order
+  (none in the ROM) is written as `size` and a list of `blocks`, each with
+  its `at` and an 8x8 grid.
+- What stays the editor's job: the game's limits. `D_800B15D8` has room
+  for 6 layers (more is past it), and a layer's cells live in its 23
+  0x82-byte records, so a layer of more than 23 blocks (6x4 is 24) already
+  runs into the next layer's on the N64; the port follows it (docs/PORT.md,
+  "The scattered layout"). The values the code tests are above; the
+  objects a cell places at load (`0x60`, `0x380`) need their overlays'
+  code to agree.
+
+An edit seen in play: a legend line `'X': 0x0031` (low 1 and `0x20`)
+and a row of `X` along the first row inside 544's arena, bank 0x18
+rebuilt with `assets.build_bank` and written over a copy of the us ROM.
+The port (the node build, `PORT_WARP=151 --headless --deterministic
+--input tools/inputs/battle.us.txt`, screenshots every 250 retraces)
+draws the same pictures as with the original ROM until the stage, then a
+row of barrels, the objects `0x20` places, along the arena's back edge,
+where the original has the open row; the round plays out differently
+(the original's ends at retrace 2345, the edited one is still on at
+3000).
+
+### Reuse by the PC port (stage maps)
+
+`parse(bytes)` gives `{origin, depth, layers: [{w, h, unit, blocks:
+[{at, cells}]}]}` and `pack()` is its inverse; `to_yaml`/`from_yaml` are
+the text. The port reads the maps from the ROM through the game's own
+loader (`func_8026FC08` through the asset cache), so a ROM with the
+rebuilt bank is all it needs to show an edited map.
+
 ## Not yet
 
-Stage maps, the stored tables and the sound entries are still
+The stored tables and the sound entries are still
 `NNN.bin`/`NNN.raw`. What they need:
 
 - The ROM link places the bank by its contents' sizes: `rom.py` already packs

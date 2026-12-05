@@ -6,9 +6,10 @@
  *   0  'F' 'N' 1 sender        magic, version, the sender's player
  *   4  u32 ack                 the sender has the receiver's inputs for every frame below ack
  *   8  u32 first               the sender's inputs from this frame ...
- *   12 u8 count, u8 nhash, 0, 0  ... count of them, and nhash hashes
+ *   12 u8 count, u8 nhash, s8 adv, 0  ... count of them, and nhash hashes; adv: the
+ *                              sender's frame advantage over the receiver (ns_advantage)
  *   16 u32 hash_frame          the newest of the hashes (hashes for hash_frame - nhash + 1 ...)
- *   20 u32 0
+ *   20 u32 frame               the sender's frame (the next it plays: ns_set_frame)
  *   24 nhash x u64 hash        oldest first
  *   .. count x pad             u16 buttons, s8 x, s8 y
  */
@@ -23,6 +24,10 @@ struct NetSession {
     uint32_t have[NS_MAXP];             /* each player's pads known for every frame below this */
     uint32_t acked[NS_MAXP];            /* each peer has ours below this */
     uint32_t played;                    /* frames played (a slot is free again NS_RING frames on) */
+    uint32_t frame;                     /* the next frame this peer plays (ns_set_frame) */
+    uint32_t peer_frame[NS_MAXP];       /* each peer's, the newest its packets said */
+    int peer_adv[NS_MAXP];              /* each peer's advantage over this one, as it said */
+    int heard[NS_MAXP];
     /* this peer's hashes, and the peers' ones that came before this peer's */
     struct {
         uint32_t frame;
@@ -66,10 +71,55 @@ NetSession *ns_new(int nplayers, int local, int delay) {
 
 void ns_free(NetSession *s) { free(s); }
 
+/* the oldest frame whose pads may still be wanted: the ring's slots from
+   here on are in use (with rollback, the frames played since the last
+   confirmed one are played again with the pads that come) */
+static uint32_t ring_base(const NetSession *s) {
+    uint32_t c = ns_confirmed(s);
+    return c < s->played ? c : s->played;
+}
+
+uint32_t ns_confirmed(const NetSession *s) {
+    uint32_t m = s->have[0];
+    int p;
+    for (p = 1; p < s->np; p++)
+        if (s->have[p] < m)
+            m = s->have[p];
+    return m;
+}
+
+int ns_predict(const NetSession *s, uint32_t frame, NsPad out[4]) {
+    int p, mask = 0;
+    memset(out, 0, 4 * sizeof *out);
+    for (p = 0; p < s->np; p++) {
+        if (frame < s->have[p])
+            out[p] = s->pads[p][frame % NS_RING];
+        else {
+            /* (the last pad known; the first `delay` frames' are blank) */
+            if (s->have[p] > 0)
+                out[p] = s->pads[p][(s->have[p] - 1) % NS_RING];
+            mask |= 1 << p;
+        }
+    }
+    return mask;
+}
+
+void ns_set_frame(NetSession *s, uint32_t frame) { s->frame = frame; }
+
+int ns_advantage(const NetSession *s, int peer, int *local, int *remote) {
+    if (peer < 0 || peer >= s->np || peer == s->local || !s->heard[peer])
+        return 0;
+    if (local)
+        *local = (int)(s->frame - s->peer_frame[peer]);
+    if (remote)
+        *remote = s->peer_adv[peer];
+    return 1;
+}
+
 uint32_t ns_next_local(const NetSession *s) { return s->have[s->local]; }
 
 void ns_local(NetSession *s, uint32_t frame, NsPad pad) {
-    if (frame != s->have[s->local] || frame >= s->played + NS_RING)
+    if (frame != s->have[s->local] || frame >= ring_base(s) + NS_RING)
         return;
     s->pads[s->local][frame % NS_RING] = pad;
     s->have[s->local]++;
@@ -136,9 +186,13 @@ size_t ns_packet(NetSession *s, int peer, uint8_t *buf) {
     put32(buf + 8, first);
     buf[12] = (uint8_t)n;
     buf[13] = (uint8_t)nh;
-    buf[14] = buf[15] = 0;
+    {
+        int adv = s->heard[peer] ? (int)(s->frame - s->peer_frame[peer]) : 0;
+        buf[14] = (uint8_t)(int8_t)(adv < -127 ? -127 : adv > 127 ? 127 : adv);
+    }
+    buf[15] = 0;
     put32(buf + 16, s->hashed ? s->hashed - 1 : 0);
-    put32(buf + 20, 0);
+    put32(buf + 20, s->frame);
     p = buf + 24;
     for (i = 0; i < nh; i++, p += 8) {
         uint64_t h = s->mine[(s->hashed - nh + i) % NS_RING].h;
@@ -170,6 +224,15 @@ int ns_receive(NetSession *s, int peer, const uint8_t *buf, size_t n) {
     hf = get32(buf + 16);
     if (ack > s->acked[peer] && ack <= s->have[s->local])
         s->acked[peer] = ack;
+    {
+        uint32_t pf = get32(buf + 20);
+        /* (unordered: the newest frame the peer has said) */
+        if (!s->heard[peer] || (int32_t)(pf - s->peer_frame[peer]) >= 0) {
+            s->peer_frame[peer] = pf;
+            s->peer_adv[peer] = (int8_t)buf[14];
+        }
+        s->heard[peer] = 1;
+    }
     p = buf + 24;
     for (i = 0; i < nh; i++, p += 8) {
         uint32_t f = hf - (nh - 1 - i);
@@ -189,7 +252,7 @@ int ns_receive(NetSession *s, int peer, const uint8_t *buf, size_t n) {
     }
     for (i = 0; i < count; i++, p += 4) {
         uint32_t f = first + i;
-        if (f != s->have[peer] || f >= s->played + NS_RING)
+        if (f != s->have[peer] || f >= ring_base(s) + NS_RING)
             continue;           /* (one we have, or past the ring) */
         s->pads[peer][f % NS_RING].buttons = (uint16_t)(p[0] | p[1] << 8);
         s->pads[peer][f % NS_RING].x = (int8_t)p[2];

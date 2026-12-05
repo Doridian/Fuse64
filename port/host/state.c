@@ -60,6 +60,7 @@ static int ncoll, capcoll;
 static struct {
     char *lo;
     size_t n, gap;
+    char *low;          /* collect's: the lowest byte in use (hi: none) */
 } stacks[256];
 static int nstacks;
 static const char *sps[512];
@@ -137,12 +138,12 @@ static void collect(void) {
         for (j = 0; j < nsps; j++)
             if (sps[j] >= lo && sps[j] < hi && sps[j] < low)
                 low = (char *)sps[j];
+        /* (a context's saved stack pointer: host_uc_sp) */
+        stacks[i].low = low;
         if (low == hi) {
             add(hi - FRESH_TOP, FRESH_TOP, "stack (fresh)");
             continue;
         }
-        /* (a context's saved stack pointer: host_uc_sp) */
-        low = low > lo ? low : lo;
         if (stacks[i].gap && low < hi - stacks[i].gap) {
             /* (fiber_enter's first frame: the gap's bottom word, written) */
             add(low, (size_t)(hi - stacks[i].gap + 64 - low), "stack");
@@ -161,6 +162,34 @@ static void collect(void) {
         coll[k++] = coll[i];
     }
     ncoll = k;
+}
+
+/* Below each stack pointer, what deeper calls left: dead, and not in a
+   snapshot, so it follows the host's history rather than the game's: a
+   frame played and then rolled back leaves its own there, which a later
+   frame's slots that are never written (padding, a variable's unused
+   half, a slot for a branch not taken) then keep in the live part, and
+   two games in the same state differ in those bytes (the loopback
+   harness's comparison of whole snapshots found it).  So with
+   host_scrub_stacks (rollback, the loopback harness) SCRUB bytes below
+   every stack pointer are cleared at each frame's boundary (rollback.c,
+   after every frame) and after every restore: what a frame's new stack
+   slots hold to begin with is then the same however the game got there.
+   It costs about 10 microseconds a frame; the game's state never reads
+   it. */
+#define SCRUB (16 * 1024)
+
+int host_scrub_stacks;
+
+void host_state_scrub(void) {
+    int i;
+    collect();
+    for (i = 0; i < nstacks; i++) {
+        char *lo = stacks[i].lo, *hi = lo + stacks[i].n, *low = stacks[i].low;
+        char *z = low - lo > SCRUB ? low - SCRUB : lo;
+        if (low < hi && low > z)
+            memset(z, 0, (size_t)(low - z));
+    }
 }
 
 HostSnapshot *host_snapshot_new(void) {
@@ -217,6 +246,9 @@ void host_snapshot_restore(const HostSnapshot *s) {
         memcpy(s->r[i].p, s->data + at, s->r[i].n);
         at += s->r[i].n;
     }
+    /* (below the stacks restored: what the frames since left, cleared) */
+    if (host_scrub_stacks)
+        host_state_scrub();
 }
 
 int host_snapshot_cmp(const HostSnapshot *a, const HostSnapshot *b, char *why, size_t n) {

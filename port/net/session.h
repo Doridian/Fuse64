@@ -15,6 +15,14 @@
  * the sender's the receiver hasn't acknowledged (up to NS_MAX_SEND), the
  * newest frame the sender has of the receiver's, and the sender's latest
  * state hashes, so a lost packet costs nothing but time.
+ *
+ * Rollback (phase 4, port/host/rollback.c) plays ahead of the pads with
+ * predicted ones (ns_predict: a player's last pad repeated) and plays the
+ * frames again once the real ones differ; a frame is confirmed when every
+ * player's pad for it has come (ns_confirmed), and only confirmed frames'
+ * hashes go to ns_hash.  Each packet also carries the sender's frame and
+ * its advantage over the receiver, for the peers to steer their clocks
+ * to each other (ns_advantage).
  */
 #ifndef NET_SESSION_H
 #define NET_SESSION_H
@@ -50,6 +58,20 @@ void ns_local(NetSession *s, uint32_t frame, NsPad pad);
 int ns_ready(const NetSession *s, uint32_t frame);
 void ns_pads(const NetSession *s, uint32_t frame, NsPad out[4]);
 void ns_played(NetSession *s, uint32_t frame);
+
+/* rollback: every player's pad is here for every frame below this (the
+   confirmed frames); frame's pads, each player's last known one where its
+   own hasn't come: a mask of the players predicted (0: every pad real) */
+uint32_t ns_confirmed(const NetSession *s);
+int ns_predict(const NetSession *s, uint32_t frame, NsPad out[4]);
+
+/* the next frame this peer plays (sent with the packets); peer's frame
+   advantage: local, this peer's frame less the newest the peer said, and
+   remote, the peer's own over this one as it said (both include the
+   one-way latency, which cancels in local - remote: twice how far this
+   peer is ahead).  0 until the peer has been heard from. */
+void ns_set_frame(NetSession *s, uint32_t frame);
+int ns_advantage(const NetSession *s, int peer, int *local, int *remote);
 
 /* this peer's state hash at frame's boundary (after the frame), compared
    with the peers' as theirs arrive */

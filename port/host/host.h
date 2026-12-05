@@ -66,6 +66,10 @@ void host_audio_init(void);
 void host_audio_shutdown(void);
 void host_digest_close(void);
 extern const char *host_wav_path;
+/* rollback's frames played again (rollback.c): the buffers they queue
+   reach the AI's queue (the game reads it) but not the outputs, which had
+   the sound of those frames when they were first played */
+extern int host_audio_mute;
 
 /* input.c */
 void host_input_init(void);
@@ -115,6 +119,11 @@ void host_snapshot_free(HostSnapshot *s);
 void host_snapshot_save(HostSnapshot *s);
 void host_snapshot_restore(const HostSnapshot *s);
 size_t host_snapshot_size(const HostSnapshot *s);
+/* the dead bytes just below every stack pointer cleared (state.c): with
+   host_scrub_stacks, after every restore too, and by rollback.c after
+   every frame (rollback and the loopback harness: snapshots are there) */
+void host_state_scrub(void);
+extern int host_scrub_stacks;
 /* two snapshots' first difference: 0 if the same, else 1 and what differs
    written to `why` */
 int host_snapshot_cmp(const HostSnapshot *a, const HostSnapshot *b, char *why, size_t n);

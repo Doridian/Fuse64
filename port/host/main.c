@@ -344,6 +344,7 @@ static void usage(const char *argv0) {
             "                      and the whole state must come out the same; exits 1 if not\n"
             "  --netplay SPEC      an online match (rollback or lockstep over WebRTC; docs/PORT.md, \"Netplay\"):\n"
             "                      room=NAME,server=ws://HOST:PORT,players=N,player=K|auto,delay=D,rollback=W,...\n"
+            "  --ctx-check         check the threads' context switch and a restore of its stacks (no ROM)\n"
             "  --vi-raw            show the color image as it is, without the VI's filters\n"
             "  --scale N           gl-fast's internal resolution, N times the N64's (1 to 8; with a window and\n"
             "                      no --renderer, 3; else 1: within the thresholds of soft's; more: the picture\n"
@@ -729,6 +730,8 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(a, "-v"))
             host_verbose++;
+        else if (!strcmp(a, "--ctx-check"))
+            return port_ctx_check();
         else if (a[0] == '-')
             usage(argv[0]);
         else

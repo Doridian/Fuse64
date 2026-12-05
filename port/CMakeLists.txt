@@ -564,7 +564,9 @@ if(PORT_RELEASE)
 endif()
 target_compile_options(fuse64 PRIVATE ${HOST_FLAGS})
 include(CheckSymbolExists)
-if(NOT APPLE)    # (deprecated there, and only with _XOPEN_SOURCE: the pthread fibers)
+# (not on macOS: deprecated there, and arm64's fails; fiber_ctx.c's switch
+# there, as on Windows and musl: port/host/fiber.h)
+if(NOT APPLE)
     check_symbol_exists(swapcontext "ucontext.h" HAVE_SWAPCONTEXT)
 endif()
 if(HAVE_SWAPCONTEXT)
@@ -590,13 +592,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_POSITION_INDEPENDENT_CODE)
     endif()
 endif()
 if(WIN32)
-    # Windows: the game's threads and 530C0's tasks are Windows fibers
-    # (fiber_win32.c, coro.c); the image above 8 MiB, as on Linux (no N64
+    # Windows: the game's threads and 530C0's tasks are fiber_ctx.c's
+    # contexts (coro.c too); the image above 8 MiB, as on Linux (no N64
     # physical address there), and nothing of MinGW's runtime as a DLL; no
     # link time in the headers, so that a build is the same file every time
     # (zig's linker has no such option: port/tools/snapshot.py --check
     # leaves its time out)
-    target_compile_definitions(fuse64 PRIVATE PORT_HAVE_WIN32_FIBERS)
     target_link_options(fuse64 PRIVATE -Wl,--image-base=0x10000000 -static)
     if(NOT PORT_ZIG_TARGET)
         target_link_options(fuse64 PRIVATE -Wl,--no-insert-timestamp)

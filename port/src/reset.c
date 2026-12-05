@@ -35,13 +35,32 @@ extern char __start_fuse64r[] __attribute__((weak)), __stop_fuse64r[] __attribut
 #define BSS_LO ((char *)0)
 #define BSS_HI ((char *)0)
 #elif defined(__APPLE__)
-/* (Mach-O has no __start_/__stop_ names, nor a weak undefined name in an
-   executable; port_reset_section.h is ELF's alone: no soft reset, as
-   where the threads are host threads, which macOS's are) */
-#define DATA_LO ((char *)0)
-#define DATA_HI ((char *)0)
-#define BSS_LO ((char *)0)
-#define BSS_HI ((char *)0)
+/* (Mach-O has no __start_/__stop_ names: the linker's section$ names,
+   port_reset_section.h's __DATA,f64rd and f64rb) */
+extern char f64rd_lo[] __asm("section$start$__DATA$f64rd");
+extern char f64rd_hi[] __asm("section$end$__DATA$f64rd");
+extern char f64rb_lo[] __asm("section$start$__DATA$f64rb");
+extern char f64rb_hi[] __asm("section$end$__DATA$f64rb");
+#define DATA_LO f64rd_lo
+#define DATA_HI f64rd_hi
+#define BSS_LO f64rb_lo
+#define BSS_HI f64rb_hi
+#elif defined(_WIN32)
+/* (PE's linker has no such names: port_reset_section.h's .f64rd$m and
+   .f64rb$m go between these, which lld sorts by what follows the $.  The
+   markers' own bytes are in the bounds; nothing reads them.  The data
+   ones aren't zero, or they would be the bss's.) */
+#pragma clang section data = ".f64rd$a" bss = ".f64rb$a"
+char port_f64rd_lo[1] = {1};
+char port_f64rb_lo[1];
+#pragma clang section data = ".f64rd$z" bss = ".f64rb$z"
+char port_f64rd_hi[1] = {1};
+char port_f64rb_hi[1];
+#pragma clang section data = "" bss = ""
+#define DATA_LO port_f64rd_lo
+#define DATA_HI port_f64rd_hi
+#define BSS_LO port_f64rb_lo
+#define BSS_HI port_f64rb_hi
 #else
 extern char __start_fuse64rd[] __attribute__((weak)), __stop_fuse64rd[] __attribute__((weak));
 extern char __start_fuse64rb[] __attribute__((weak)), __stop_fuse64rb[] __attribute__((weak));

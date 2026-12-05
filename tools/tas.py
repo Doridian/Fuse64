@@ -101,10 +101,10 @@ MOVIES = {
     },
 }
 
-# The stage timer: main_code bss, u32.  Its label (us's name, as every
-# version has) and its address in the original jp ROM; a build's ELF gives
-# it elsewhere.
-STAGE_TIMER = ("D_802AC640", 0x802AB870)
+# The stage timer: main_code bss, u32, D_802AC610.unk30 (54E40.c).  Its
+# struct's label (us's name, as every version has), its offset in it, and
+# its address in the original jp ROM; a build's ELF gives it elsewhere.
+STAGE_TIMER = ("D_802AC610", 0x30, 0x802AB870)
 
 
 def sha1(data):
@@ -476,8 +476,8 @@ def timer_address(rom, rom_sha1, elf=None):
         guess = Path(rom).with_suffix(".elf")
         elf = guess if guess.exists() else None
     if elf:
-        return elf_symbol(elf, STAGE_TIMER[0])
-    return STAGE_TIMER[1] if rom_sha1 == JP_SHA1 else None
+        return elf_symbol(elf, STAGE_TIMER[0]) + STAGE_TIMER[1]
+    return STAGE_TIMER[2] if rom_sha1 == JP_SHA1 else None
 
 
 def play(movie, rom, frames=None, offset=2, vi="bizhawk", raw=True, eeprom=0x00, dp=1,

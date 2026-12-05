@@ -36,6 +36,7 @@ import array
 import ctypes
 import hashlib
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -94,6 +95,17 @@ def find_m64p(m64p):
     rsp = next((Path(d) / "mupen64plus-rsp-hle.so" for d in SYSTEM_PLUGIN_DIRS
                 if (Path(d) / "mupen64plus-rsp-hle.so").exists()), None)
     data = next((d for d in SYSTEM_DATA_DIRS if Path(d).is_dir()), None)
+    if rsp is None or data is None:
+        # a prefix of its own (NixOS): the one holding the mupen64plus on PATH
+        exe = shutil.which("mupen64plus")
+        if exe:
+            prefix = Path(exe).resolve().parent.parent
+            core = prefix / "lib" / "libmupen64plus.so.2"
+            rsp = prefix / "lib" / "mupen64plus" / "mupen64plus-rsp-hle.so"
+            data = prefix / "share" / "mupen64plus"
+            if core.exists() and rsp.exists() and data.is_dir():
+                return str(core), str(rsp), str(data)
+        rsp = data = None
     if rsp is None or data is None:
         sys.exit("no mupen64plus install found: pass --m64p or set $M64P_DIR")
     return "libmupen64plus.so.2", str(rsp), data

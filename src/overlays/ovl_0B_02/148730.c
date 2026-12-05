@@ -1070,8 +1070,8 @@ void func_ovl0B_02_800454F0(void) {
             func_ovl0B_02_80049198(0x3C);
         }
         for (i = 0; i < 16; i++) {
-            /* (the 4x4 table's 16 words in a row: flat on the host, as in 800431C4) */
-            if (PORT_HOST(tbl[0][i], ((s32 *) tbl)[i]) == 0) {
+            /* (the 4x4 table's 16 words in a row: row by row on the host) */
+            if (PORT_HOST(tbl[0][i], tbl[i / 4][i % 4]) == 0) {
                 break;
             }
         }

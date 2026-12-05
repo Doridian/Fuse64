@@ -355,4 +355,5 @@ $(TARGET).z64: $(IMAGE) $(ARCHIVE_SRCS) $(CONFIG) $(TOOLS_DIR)/rom.py $(TOOLS_DI
 
 .SECONDARY:
 .PHONY: FORCE libultra-ref all image check shift-check shift-check-battle shift-build clean default extract lzss-check nonmatching-check setup stamp verify vermap
-SHELL = /bin/bash -e -o pipefail
+# bash from PATH: not every host has /bin/bash (NixOS).
+SHELL := $(shell command -v bash) -e -o pipefail

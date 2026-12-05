@@ -298,7 +298,8 @@ The match runs the virtual clock (`--deterministic`'s) one frame at a
 time, `host_frame`, paced to the retrace rate in real time: a frame once
 it is due. With rollback (`rollback=W`, the frames it may run ahead of
 the pads; `auto`, the default, is 8 where the build can take snapshots,
-Linux's, and 0 elsewhere) the pads that haven't come are predicted (each
+Linux's and WebAssembly's, the page's too, and 0 elsewhere: Windows,
+macOS) the pads that haven't come are predicted (each
 player's last, repeated) and, when they come and differ, the state from
 before the first wrong frame is restored and the frames since played
 again at once, not drawn and not heard (their sound was heard when they

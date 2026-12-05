@@ -16,12 +16,17 @@
  * - port_alloc's arena as far as it was ever used, and its records;
  * - the host's part of the console: the loop's clock and pending events
  *   (main.c), the threads and their fibers' contexts (threads.c,
- *   fiber_ucontext.c's pool), 530C0's tasks (coro.c), the AI's queue,
- *   the VI's registers, the audio microcode's DMEM, the EEPROM;
+ *   fiber_ucontext.c's or fiber_asyncify.c's pool), 530C0's tasks
+ *   (coro.c), the AI's queue, the VI's registers, the audio microcode's
+ *   DMEM, the EEPROM;
+ * - on WebAssembly, each suspended fiber's Asyncify buffer up to its fill
+ *   pointer (the wasm frames' locals: fiber_asyncify.c), the threads' and
+ *   the tasks' alike;
  * - of each stack in use (the threads', the tasks'), the part from the
  *   lowest place a context suspended on it had its stack pointer at
- *   (the one swapcontext saved: host_uc_sp) to its top; a thread's stack without fiber_enter's
- *   gap below its first frame.
+ *   (the one swapcontext saved: host_uc_sp; emscripten_fiber_swap's
+ *   stackSave) to its top; a thread's stack without fiber_enter's gap
+ *   below its first frame.
  *
  * Not in it: what is only drawn or heard (the renderer's state, RDRAM's
  * hidden bits, the picture, the sound played), the input sources and the
@@ -29,10 +34,11 @@
  * means nothing in another process (rollback needs no more); what crosses
  * hosts is the pointer-free hash (digest.c's host_state_hash).
  *
- * Only with the ucontext threads and tasks (Linux's default), in an ELF
- * build with the reset's sections (not the scattered layout): elsewhere
- * the contexts are the host's (pthread's threads, Windows' and
- * emscripten's fibers), and host_snapshot_new stops with a message.
+ * Only with the ucontext threads and tasks (Linux's default) in an ELF
+ * build with the reset's sections (not the scattered layout), and on
+ * WebAssembly (Asyncify's fibers, the reset's section fuse64r): elsewhere
+ * the contexts are the host's (pthread's threads, Windows' fibers), and
+ * host_snapshot_new stops with a message.
  */
 #include <stdlib.h>
 #include <string.h>

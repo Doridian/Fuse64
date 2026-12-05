@@ -490,7 +490,8 @@ after the port runs battle mode correctly.
   frame, by a program or `--pads FILE`; `--players N`.
 - [x] Snapshots of the console's whole state (5.7 MiB, about 0.1 ms to
   save or restore warm) and a pointer-free state hash, the same on
-  x86-64 and WebAssembly; Linux's ucontext builds only.
+  x86-64 and WebAssembly; Linux's ucontext builds and WebAssembly
+  (Asyncify's fibers: 3.7 MiB).
 - [x] NETPLAY.md phase 2, the loopback harness: two and four games in
   one process over a simulated lossy link, hashes compared every frame,
   a rollback smoke test; `test.py netplay`.
@@ -517,8 +518,15 @@ after the port runs battle mode correctly.
   rollback over the loopback harness's links and over WebRTC, every
   confirmed frame's hash the lockstep runs'; four players paced with 50
   ms of latency: about 4-7 rollbacks a second, the worst 1.5-3 ms.
-- [ ] Phase 5, the lobby; snapshots (and so rollback) on WebAssembly,
-  Windows and macOS.
+- [x] Phase 4 on WebAssembly: snapshots with Asyncify's fibers (each
+  suspended fiber's context, Asyncify buffer and C stack, the fibers and
+  buffers pools in the image), so rollback on node and the page
+  (`rollback=auto` is 8 there): `test.py netplay` on the node build gives
+  x86-64's hashes; a page and a native with delay 0 and 20-120 ms of
+  latency, every confirmed hash the loopback harness's, the page's worst
+  8-frame rollback 5-6 ms undrawn.
+- [ ] Phase 5, the lobby; snapshots (and so rollback) on Windows and
+  macOS.
 
 ## Out of scope, for now
 

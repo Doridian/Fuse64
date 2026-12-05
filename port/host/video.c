@@ -349,6 +349,12 @@ void host_video_frame(void) {
     if (!win)
         return;
     host_video_events();
+    /* a frame not drawn (played again by a rollback, caught up in a match,
+       PORT_NO_DRAW): its framebuffer is the last drawn one's, so the window
+       keeps showing that, and the VI's filter isn't run for nothing (on
+       the page with soft's VI, 3 ms a frame: an 8-frame rollback's 25) */
+    if (host_gfx_no_draw > 0)
+        return;
     if (glctx) {
         int dw, dh;
         SDL_GL_GetDrawableSize(win, &dw, &dh);

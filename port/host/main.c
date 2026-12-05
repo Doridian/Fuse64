@@ -839,5 +839,13 @@ int main(int argc, char **argv) {
     /* (and any other file still open, PORT_DUMP_DL's: under node nothing
        flushes them at the exit) */
     fflush(NULL);
+#if defined(__EMSCRIPTEN__) && !defined(PORT_WASM_WEB)
+    /* (under node main's return value is lost: the first fiber switch
+       unwound main, so emscripten's callMain took main as returned then,
+       and ends the run with 0 after this; a failed check's status has to
+       end the process itself: the output is written, synchronously) */
+    if (netplay_status)
+        EM_ASM({ process.exit($0); }, netplay_status);
+#endif
     return netplay_status;
 }

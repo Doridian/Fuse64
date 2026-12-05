@@ -124,8 +124,13 @@ thread runs, so a snapshot is a copy of regions each module names
   calloc), 530C0's tasks (coro.c), the AI's queue, the VI's registers, the
   audio microcode's DMEM, the EEPROM;
 - of each stack in use, from the lowest stack pointer a context suspended
-  on it had (recorded at each switch) to its top, less fiber_enter's
-  64 KiB gap below a thread's first frame.
+  on it had (the one swapcontext saved in the context) to its top, less
+  fiber_enter's 64 KiB gap below a thread's first frame. Nothing below a
+  saved stack pointer is live; it was taken with a 1 KiB margin at first,
+  whose dead bytes (what deeper calls left, which follows the host's
+  history: the first buffer of sound opening the outputs, say) made two
+  games in the same state compare different at the end of a three-player
+  run.
 
 Not in it: the renderer's state and RDRAM's hidden bits (only drawn),
 the sound played, the input sources, files. Pointers are the process's
@@ -191,6 +196,7 @@ wasm32 under node; 5 seconds):
 | check | what |
 |---|---|
 | loopback 2 | 2000 frames, delay 3, loss 10%, latency 2 + 0-2 frames |
+| loopback 3 | 2000 frames, delay 2, loss 15%, latency 2 + 0-3 |
 | loopback 4 | 2000 frames, delay 2, loss 20%, latency 3 + 0-4: 68,088 packets, 13,592 lost, peers waited 3,670 ticks each; the menus, the four-player arena from about frame 1230 |
 | loopback fault | one pad bit changed on one peer at frame 1400: must be found (it is, at that frame) |
 | rollback | 2000 frames, 8 restored and played again every 7 (143 rollbacks), through the menus, the scene changes and the arena |

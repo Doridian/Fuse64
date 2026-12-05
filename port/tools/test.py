@@ -358,6 +358,7 @@ def netplay(builds, qemu=None, timeout=900):
         lb = "frames=2000,record=%s,hashes=%s" % (os.path.join(tmp, "pads4.txt"), os.path.join(tmp, "hashes4.txt"))
         go("loopback 2", ["--input", script, "--loopback", "players=2,frames=2000,delay=3,loss=10,lat=2,jitter=2,"
                           "hashes=" + os.path.join(tmp, "hashes2.txt")])
+        go("loopback 3", ["--input", script, "--loopback", "players=3,frames=2000,delay=2,loss=15,lat=2,jitter=3,seed=2"])
         go("loopback 4", ["--input", script, "--loopback", "players=4,delay=2,loss=20,lat=3,jitter=4,seed=2," + lb])
         go("loopback fault", ["--input", script, "--loopback", "players=2,frames=1450,fault=1:1400"], want_fail=True)
         go("rollback", ["--input", script, "--players", "4", "--rollback-test", "depth=8,every=7,from=1,frames=2000"])

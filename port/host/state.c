@@ -20,7 +20,7 @@
  *   the VI's registers, the audio microcode's DMEM, the EEPROM;
  * - of each stack in use (the threads', the tasks'), the part from the
  *   lowest place a context suspended on it had its stack pointer at
- *   (less a margin) to its top; a thread's stack without fiber_enter's
+ *   (the one swapcontext saved: host_uc_sp) to its top; a thread's stack without fiber_enter's
  *   gap below its first frame.
  *
  * Not in it: what is only drawn or heard (the renderer's state, RDRAM's
@@ -52,9 +52,6 @@ struct HostSnapshot {
     size_t size, cap;
 };
 
-/* a stack's margin below the lowest stack pointer (what the switch's own
-   call pushed: its return address, the registers swapcontext spills) */
-#define SP_MARGIN 1024
 /* a stack with no context suspended on it yet: its top (makecontext's) */
 #define FRESH_TOP 4096
 
@@ -144,7 +141,8 @@ static void collect(void) {
             add(hi - FRESH_TOP, FRESH_TOP, "stack (fresh)");
             continue;
         }
-        low = low - lo > SP_MARGIN ? low - SP_MARGIN : lo;
+        /* (a context's saved stack pointer: host_uc_sp) */
+        low = low > lo ? low : lo;
         if (stacks[i].gap && low < hi - stacks[i].gap) {
             /* (fiber_enter's first frame: the gap's bottom word, written) */
             add(low, (size_t)(hi - stacks[i].gap + 64 - low), "stack");

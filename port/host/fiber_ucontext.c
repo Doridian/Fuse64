@@ -124,7 +124,34 @@ static void f_free(HostFiber *f) { f->used = 0; }
 
 /* the console's state (state.c): the pool, every fiber's context */
 void fiber_ucontext_state(HostStateAdd add) { add(pool, sizeof pool, "fiber.pool"); }
-const void *fiber_ucontext_sp(const HostFiber *f) { return f->sp; }
+const void *fiber_ucontext_sp(const HostFiber *f) { return f->sp ? host_uc_sp(&f->uc, f->sp) : NULL; }
+
+/* The lowest byte of a suspended context's stack that is still to be read:
+   the stack pointer swapcontext saved in it.  Nothing below it is live:
+   glibc's setcontext pushes the return address there before it reads it
+   (x86), or returns through a register (aarch64), and a function's red
+   zone doesn't outlive the call to swapcontext.  The bytes below are what
+   deeper calls left, which differ with the host's history (the first
+   buffer of sound opening the outputs, a log line), so a snapshot that
+   took them would differ between games in the same state (the loopback
+   harness's three players found it).  Elsewhere: `here`, a local of the
+   switch, less a margin for the switch's own frame. */
+const void *host_uc_sp(const void *uc, const void *here) {
+    const ucontext_t *u = uc;
+#if defined(__x86_64__)
+    (void)here;
+    return (const void *)u->uc_mcontext.gregs[REG_RSP];
+#elif defined(__i386__)
+    (void)here;
+    return (const void *)u->uc_mcontext.gregs[REG_ESP];
+#elif defined(__aarch64__)
+    (void)here;
+    return (const void *)u->uc_mcontext.sp;
+#else
+    (void)u;
+    return (const char *)here - 1024;
+#endif
+}
 
 static void f_call_on_loop(void (*fn)(void *), void *arg) { fn(arg); }
 

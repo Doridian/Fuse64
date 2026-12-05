@@ -103,6 +103,9 @@ void host_saves_state(HostStateAdd add);    /* saves.c: the EEPROM */
    suspended on some stack had its stack pointer: what of a stack the
    snapshot takes is from the lowest such place up (state.c) */
 void host_state_stack(const void *lo, size_t n, size_t gap);
+/* a suspended ucontext_t's stack pointer, the lowest byte in use (here: a
+   local of the switch, the fallback less a margin; fiber_ucontext.c) */
+const void *host_uc_sp(const void *uc, const void *here);
 void host_state_sp(const void *sp);
 /* a snapshot: the bytes of every region at a frame's boundary, restored
    at one (main.c's loop between frames, no thread running) */

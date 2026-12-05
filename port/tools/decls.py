@@ -24,6 +24,7 @@ import collections
 import concurrent.futures as cf
 import json
 import os
+import time
 import re
 import shlex
 import subprocess
@@ -98,6 +99,26 @@ def untargeted(argv):
     return out
 
 
+def _replace_shared(tmp, p, text):
+    """os.replace(tmp, p), where other processes (ninja's parallel compiles)
+    may be writing or reading the same file: Windows refuses to replace a
+    file another process has open, and then the file it has is the one
+    wanted (every writer writes the same text), or it is retried"""
+    for attempt in range(50):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            try:
+                if open(p).read() == text:
+                    os.remove(tmp)
+                    return
+            except OSError:
+                pass
+            time.sleep(0.1)
+    os.replace(tmp, p)
+
+
 LIBC32_LOCK = threading.Lock()
 LIBC32_DIR = []
 
@@ -113,7 +134,7 @@ def libc32():
                 if not os.path.exists(p) or open(p).read() != text:
                     tmp = "%s.%d" % (p, os.getpid())
                     open(tmp, "w").write(text)
-                    os.replace(tmp, p)
+                    _replace_shared(tmp, p, text)
             LIBC32_DIR.append(d)
         return LIBC32_DIR[0]
 

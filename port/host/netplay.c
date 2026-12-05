@@ -27,6 +27,9 @@
  *   players=N  the players (default 2; --rollback-test: --players's)
  *   frames=N   the session's frames to play (default 2400)
  *   delay=N    the input delay (default 3)
+ *   rollback=W rollback (rollback.c): play up to W frames ahead of the
+ *              confirmed ones with predicted pads, and again when the real
+ *              ones differ (default 0: delay-based lockstep)
  *   loss=P     the link's loss, percent (default 10)
  *   lat=N      the link's latency in frames (default 2), jitter=N more at random (default 2)
  *   seed=N     the link's and the generated players' seed (default 1)
@@ -53,6 +56,7 @@
 
 #include "../net/session.h"
 #include "host.h"
+#include "rollback.h"
 
 void host_snapshot_report(const HostSnapshot *s);
 NsPad host_netplay_gen(int p, unsigned vi, unsigned seed, unsigned from);
@@ -63,7 +67,8 @@ static struct {
     int players, frames, delay, loss, lat, jitter, depth, every, draw, fault_peer;
     unsigned seed, from, fault_frame;
     const char *record, *hashes;
-} opt = { 2, 2400, 3, 10, 2, 2, 8, 7, 0, -1, 1, 1300, 0, NULL, NULL };
+    int rollback;
+} opt = { 2, 2400, 3, 10, 2, 2, 8, 7, 0, -1, 1, 1300, 0, NULL, NULL, 0 };
 
 static void parse(const char *spec) {
     char buf[1024], *p, *next;
@@ -84,6 +89,8 @@ static void parse(const char *spec) {
             opt.frames = atoi(v);
         else if (!strcmp(p, "delay"))
             opt.delay = atoi(v);
+        else if (!strcmp(p, "rollback"))
+            opt.rollback = atoi(v);
         else if (!strcmp(p, "loss"))
             opt.loss = atoi(v);
         else if (!strcmp(p, "lat"))
@@ -110,7 +117,8 @@ static void parse(const char *spec) {
             host_fatal("netplay: no key %s", p);
     }
     if (opt.players < 1 || opt.players > 4 || opt.frames < 1 || opt.delay < 0 || opt.delay > 60 || opt.depth < 1 ||
-        opt.every < 1 || opt.loss < 0 || opt.loss > 90 || opt.lat < 0 || opt.jitter < 0)
+        opt.every < 1 || opt.loss < 0 || opt.loss > 90 || opt.lat < 0 || opt.jitter < 0 || opt.rollback < 0 ||
+        opt.rollback > RB_MAX_WINDOW)
         host_fatal("netplay: %s: out of range", spec);
 }
 
@@ -218,11 +226,16 @@ static uint64_t t_hash(void) {
 }
 
 static void t_report(void) {
+    char h[64];
+    if (tm.hashes)
+        snprintf(h, sizeof h, "), its hash %.3f ms", tm.hash / tm.hashes);
+    else
+        snprintf(h, sizeof h, "; with its hash, and a snapshot when it predicts)");
     host_log("netplay: snapshot %.2f MiB (at most), save %.3f ms, restore %.3f ms (%lu, %lu); a frame %.3f ms (%lu, "
-             "%s), its hash %.3f ms\n",
+             "%s%s\n",
              tm.max_size / 1048576.0, tm.saves ? tm.save / tm.saves : 0, tm.restores ? tm.restore / tm.restores : 0,
              tm.saves, tm.restores, tm.frames ? tm.frame / tm.frames : 0, tm.frames, opt.draw ? "drawn" : "not drawn",
-             tm.hashes ? tm.hash / tm.hashes : 0);
+             h);
 }
 
 /* ---- the loopback harness ------------------------------------------------------------- */
@@ -230,9 +243,41 @@ static void t_report(void) {
 typedef struct {
     HostSnapshot *snap;
     NetSession *ns;
-    uint32_t frame;             /* the session's frames played */
+    Rollback *rb;
+    uint32_t frame;             /* the session's frames played (with rollback: the present) */
     unsigned long stalls;
+    int index;
+    uint64_t *hash;             /* each confirmed frame's */
 } Peer;
+
+static FILE *rec, *hout;
+static NsPad last_rec[4];
+static unsigned lb_base;
+
+/* a peer's frame confirmed (rollback.c): its hash, and peer 0's pads and
+   hash to the files */
+static void confirmed(void *ctx, uint32_t frame, uint64_t h, const NsPad pads[4]) {
+    Peer *p = ctx;
+    int j;
+    if (frame < (uint32_t)opt.frames)
+        p->hash[frame] = h;
+    if (p->index != 0)
+        return;
+    if (rec && memcmp(pads, last_rec, sizeof last_rec)) {
+        HostPad hp[4];
+        fprintf(rec, "%u", lb_base + 1 + frame);
+        for (j = 0; j < 4; j++) {
+            hp[j].buttons = pads[j].buttons;
+            hp[j].x = pads[j].x;
+            hp[j].y = pads[j].y;
+            fprintf(rec, " %08x", (unsigned)host_pad_word(&hp[j]));
+        }
+        fprintf(rec, "\n");
+        memcpy(last_rec, pads, sizeof last_rec);
+    }
+    if (hout)
+        fprintf(hout, "%u %016llx\n", lb_base + 1 + frame, (unsigned long long)h);
+}
 
 typedef struct {
     unsigned long at;           /* the tick it arrives at */
@@ -257,8 +302,8 @@ static int loopback(void) {
     Packet *q = NULL;
     size_t nq = 0, capq = 0;
     int cur = 0;
-    FILE *rec = NULL, *hout = NULL;
-    NsPad last_rec[4];
+    lb_base = base;
+    host_scrub_stacks = 1;     /* (state.c: the games share the stacks' dead bytes) */
     if (np < 2)
         host_fatal("--loopback: players=2 to 4");
     if (opt.record && !(rec = fopen(opt.record, "w")))
@@ -274,9 +319,14 @@ static int loopback(void) {
         peer[i].ns = ns_new(np, i, opt.delay);
         peer[i].frame = 0;
         peer[i].stalls = 0;
+        peer[i].index = i;
         hash[i] = calloc((size_t)opt.frames, sizeof *hash[i]);
-        if (!peer[i].ns || !hash[i])
+        peer[i].hash = hash[i];
+        peer[i].rb = peer[i].ns ? rb_new(peer[i].ns, opt.rollback, confirmed, &peer[i]) : NULL;
+        if (!peer[i].ns || !hash[i] || !peer[i].rb)
             host_fatal("--loopback: out of memory");
+        if (i == opt.fault_peer)
+            rb_fault(peer[i].rb, opt.fault_frame);
         /* (every game from the boot's state: as each peer's own boot,
            which is the same everywhere) */
         t_save(peer[i].snap);
@@ -322,56 +372,49 @@ static int loopback(void) {
         }
         if (nq > maxq)
             maxq = nq;
-        /* each peer that has every pad for its next frame plays it */
+        /* each peer: a misprediction played again (rollback), then its next
+           frame if every pad for it is here (or, with rollback, within the
+           window); the console is each peer's in turn */
         for (i = 0; i < np; i++) {
             Peer *p = &peer[i];
-            NsPad pads[4];
-            if (p->frame >= (uint32_t)opt.frames)
+            int rolled, played = 0;
+            if (rb_confirmed(p->rb) >= (uint32_t)opt.frames)
                 continue;
             done = 0;
-            if (!ns_ready(p->ns, p->frame)) {
-                p->stalls++;
-                continue;
-            }
-            if (cur != i)
-                t_restore(p->snap);
-            cur = i;
-            ns_pads(p->ns, p->frame, pads);
-            if (i == opt.fault_peer && p->frame == opt.fault_frame) {
-                pads[0].buttons ^= B_A;
-                pads[0].x ^= 0x40;
-            }
-            set_pads(pads);
-            if (!t_frame())
+            rolled = rb_sync(p->rb);
+            if (rolled < 0)
                 host_fatal("--loopback: the run ended at retrace %u", host_vi_count);
-            hash[i][p->frame] = t_hash();
-            ns_hash(p->ns, p->frame, hash[i][p->frame]);
-            ns_played(p->ns, p->frame);
-            if (i == 0) {
-                if (rec && memcmp(pads, last_rec, sizeof last_rec)) {
-                    HostPad h[4];
-                    fprintf(rec, "%u", host_vi_count);
-                    for (j = 0; j < 4; j++) {
-                        h[j].buttons = pads[j].buttons;
-                        h[j].x = pads[j].x;
-                        h[j].y = pads[j].y;
-                        fprintf(rec, " %08x", (unsigned)host_pad_word(&h[j]));
+            if (rolled)
+                cur = i;    /* (the state restored was this peer's own) */
+            if (rb_frame(p->rb) < (uint32_t)opt.frames) {
+                if (rb_can_advance(p->rb)) {
+                    if (cur != i)
+                        t_restore(p->snap);
+                    cur = i;
+                    {
+                        /* (a frame, its hash, and its snapshot when it predicts) */
+                        double t = now_ms();
+                        if (!rb_advance(p->rb))
+                            host_fatal("--loopback: the run ended at retrace %u", host_vi_count);
+                        tm.frame += now_ms() - t;
+                        tm.frames++;
                     }
-                    fprintf(rec, "\n");
-                    memcpy(last_rec, pads, sizeof last_rec);
-                }
-                if (hout)
-                    fprintf(hout, "%u %016llx\n", host_vi_count, (unsigned long long)hash[i][p->frame]);
+                    played = 1;
+                } else
+                    p->stalls++;
             }
-            p->frame++;
-            t_save(p->snap);
+            p->frame = rb_frame(p->rb);
+            if (rolled || played)
+                t_save(p->snap);
         }
         /* every game's hash at every frame they have all played */
         {
-            uint32_t m = peer[0].frame;
+            uint32_t m = rb_confirmed(peer[0].rb);
             for (i = 1; i < np; i++)
-                if (peer[i].frame < m)
-                    m = peer[i].frame;
+                if (rb_confirmed(peer[i].rb) < m)
+                    m = rb_confirmed(peer[i].rb);
+            if (m > (uint32_t)opt.frames)
+                m = (uint32_t)opt.frames;
             for (; checked < m; checked++)
                 for (i = 1; i < np; i++)
                     if (hash[i][checked] != hash[0][checked]) {
@@ -407,9 +450,18 @@ static int loopback(void) {
                 fail = 1;
             }
     }
-    for (i = 0; i < np; i++)
+    for (i = 0; i < np; i++) {
+        const RbStats *st = rb_stats(peer[i].rb);
         host_log("netplay: peer %d: %u frames, %lu ticks waited, %lu hashes compared in its session\n", i,
                  peer[i].frame, peer[i].stalls, ns_compared(peer[i].ns));
+        if (opt.rollback)
+            host_log("netplay: peer %d: rollback %d: %lu frames predicted, %lu rollbacks (%.2f a second of play), "
+                     "%lu frames played again (%u at most at once), %.3f ms a rollback, %.3f ms at most; %lu "
+                     "snapshots, %.3f ms each\n",
+                     i, opt.rollback, st->predicted, st->rollbacks, st->rollbacks * (double)PORT_RETRACE_HZ / opt.frames,
+                     st->resimulated, st->max_depth, st->rollbacks ? st->resim_ms / st->rollbacks : 0,
+                     st->max_resim_ms, st->saves, st->saves ? st->save_ms / st->saves : 0);
+    }
     host_log("netplay: %lu ticks, %lu packets sent, %lu lost, %lu in flight at most; %u frames' hashes compared "
              "across the %d games\n",
              tick, sent, lost, maxq, checked, np);
@@ -419,8 +471,10 @@ static int loopback(void) {
         fclose(rec);
     if (hout)
         fclose(hout);
+    rec = hout = NULL;
     for (i = 0; i < np; i++) {
         host_snapshot_free(peer[i].snap);
+        rb_free(peer[i].rb);
         ns_free(peer[i].ns);
         free(hash[i]);
     }

@@ -66,6 +66,10 @@ void host_audio_init(void);
 void host_audio_shutdown(void);
 void host_digest_close(void);
 extern const char *host_wav_path;
+/* rollback's frames played again (rollback.c): the buffers they queue
+   reach the AI's queue (the game reads it) but not the outputs, which had
+   the sound of those frames when they were first played */
+extern int host_audio_mute;
 
 /* input.c */
 void host_input_init(void);
@@ -103,6 +107,9 @@ void host_saves_state(HostStateAdd add);    /* saves.c: the EEPROM */
    suspended on some stack had its stack pointer: what of a stack the
    snapshot takes is from the lowest such place up (state.c) */
 void host_state_stack(const void *lo, size_t n, size_t gap);
+/* a suspended ucontext_t's stack pointer, the lowest byte in use (here: a
+   local of the switch, the fallback less a margin; fiber_ucontext.c) */
+const void *host_uc_sp(const void *uc, const void *here);
 void host_state_sp(const void *sp);
 /* a snapshot: the bytes of every region at a frame's boundary, restored
    at one (main.c's loop between frames, no thread running) */
@@ -112,6 +119,14 @@ void host_snapshot_free(HostSnapshot *s);
 void host_snapshot_save(HostSnapshot *s);
 void host_snapshot_restore(const HostSnapshot *s);
 size_t host_snapshot_size(const HostSnapshot *s);
+/* the dead bytes just below every stack pointer cleared (state.c): with
+   host_scrub_stacks, after every restore too, and by rollback.c after
+   every frame (rollback and the loopback harness: snapshots are there) */
+void host_state_scrub(void);
+extern int host_scrub_stacks;
+/* whether this build and run can take snapshots (ucontext's threads and
+   tasks, the reset's sections; elsewhere host_snapshot_new stops) */
+int host_snapshot_supported(void);
 /* two snapshots' first difference: 0 if the same, else 1 and what differs
    written to `why` */
 int host_snapshot_cmp(const HostSnapshot *a, const HostSnapshot *b, char *why, size_t n);

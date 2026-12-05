@@ -10,12 +10,15 @@
  * data channels (port/net/rtc.c); over them each sends a hello (the game,
  * the ROM's and the save's SHA-1, the players, the input delay, its
  * player slot), and a peer whose hello isn't this one's refuses the match.
- * Then each plays the session (port/net/session.c): delay-based lockstep,
- * frame f once every player's pad for it has arrived, each frame one
- * host_frame step of the virtual clock, paced in real time (a frame every
- * 1/60 s, 1/50 in eu, waiting when a pad is late, never more than four
- * frames' catching up, and those not drawn but the last).  Each frame's
- * state hash goes to the peers, and a difference ends the match (exit 1).
+ * Then each plays the session (port/net/session.c) through rollback.c:
+ * each frame one host_frame step of the virtual clock, paced in real time
+ * (a frame every 1/60 s, 1/50 in eu, never more than four frames' catching
+ * up, and those not drawn but the last), with the pads that haven't come
+ * predicted and the frames played again when they come and differ, up to
+ * `rollback` frames ahead (phase 4); past that, or with rollback=0
+ * (delay-based lockstep, phase 3), it waits for them.  The peers' clocks
+ * are steered to each other (steer).  Each confirmed frame's state hash
+ * goes to the peers, and a difference ends the match (exit 1).
  *
  * SPEC is key=value pairs separated by commas:
  *   room=NAME     the room (a matchbox room: the path; or the whole url, ws://...)
@@ -24,6 +27,11 @@
  *   player=K|auto this peer's player, 1 to N, or auto (default): by the
  *                 server's ids, sorted
  *   delay=N       the input delay in frames (default 3)
+ *   rollback=W|auto  play up to W frames ahead of the pads with predicted ones,
+ *                 and again when they differ (default auto: 8 where this build can
+ *                 take snapshots, else 0: delay-based lockstep)
+ *   steer=0|1     frame advantage balancing: the peer ahead of another slows by an
+ *                 eighth of a frame a frame until it isn't (default 1; paced only)
  *   ice=URL       a STUN or TURN server (stun:HOST:PORT, turn:USER:PASS@HOST:PORT; several
  *                 ice= keys for several); ice=none: none, host candidates only (default:
  *                 stun:stun.l.google.com:19302)
@@ -39,7 +47,8 @@
  *   pace=0        not paced: frames as fast as the inputs come (the tests)
  *   draw=0|1      draw the frames (default: with a window)
  *   loss=P        drop P percent of the session's packets sent (a check)
- *   hashes=FILE   the hash at each frame's boundary (`retrace hash`, as --state-hash)
+ *   lag=MS        hold the session's packets MS ms before sending them (a check: latency)
+ *   hashes=FILE   each confirmed frame's hash at its boundary (`retrace hash`, as --state-hash)
  *   log=N         libdatachannel's log level (0 none ... 6 verbose; default 2, errors)
  */
 #include <stdio.h>
@@ -57,6 +66,7 @@ void host_page_wait(double ms);
 #include "../net/session.h"
 #include "../net/sha1.h"
 #include "host.h"
+#include "rollback.h"
 #ifdef PORT_HAVE_RTC
 #include "../net/rtc.h"
 #endif
@@ -75,6 +85,8 @@ static struct {
     unsigned seed, from;
     const char *ice[MAX_ICE];
     char hashes[512];
+    int rollback, steer;        /* rollback.c's window (-1: auto), frame advantage balancing */
+    int lag;                    /* ms the session's packets are held before they are sent (a check) */
 } opt;
 
 static void parse(const char *spec) {
@@ -90,6 +102,8 @@ static void parse(const char *spec) {
     opt.seed = 1;
     opt.from = 1300;
     opt.log = 2;
+    opt.rollback = -1;
+    opt.steer = 1;
     snprintf(buf, sizeof buf, "%s", spec);
     for (p = buf; p && *p; p = next) {
         char *v;
@@ -110,6 +124,10 @@ static void parse(const char *spec) {
             opt.player = !strcmp(v, "auto") ? 0 : atoi(v);
         else if (!strcmp(p, "delay"))
             opt.delay = atoi(v);
+        else if (!strcmp(p, "rollback"))
+            opt.rollback = !strcmp(v, "auto") ? -1 : atoi(v);
+        else if (!strcmp(p, "steer"))
+            opt.steer = atoi(v);
         else if (!strcmp(p, "ice")) {
             ice_set = 1;
             if (strcmp(v, "none")) {
@@ -135,6 +153,8 @@ static void parse(const char *spec) {
             opt.draw = atoi(v);
         else if (!strcmp(p, "loss"))
             opt.loss = atoi(v);
+        else if (!strcmp(p, "lag"))
+            opt.lag = atoi(v);
         else if (!strcmp(p, "hashes"))
             snprintf(opt.hashes, sizeof opt.hashes, "%s", v);
         else if (!strcmp(p, "log"))
@@ -151,8 +171,9 @@ static void parse(const char *spec) {
     else
         snprintf(opt.url, sizeof opt.url, "%s%s%s", server, server[strlen(server) - 1] == '/' ? "" : "/", room);
     if (opt.players < 2 || opt.players > NS_MAXP || opt.player < 0 || opt.player > opt.players || opt.delay < 0 ||
-        opt.delay > 30 || opt.frames < 0 || opt.loss < 0 || opt.loss > 90)
-        host_fatal("--netplay: %s: out of range (players 2 to 4, player 1 to players or auto, delay 0 to 30)", spec);
+        opt.delay > 30 || opt.frames < 0 || opt.loss < 0 || opt.loss > 90 || opt.lag < 0 || opt.lag > 2000 || opt.rollback < -1 || opt.rollback > RB_MAX_WINDOW)
+        host_fatal("--netplay: %s: out of range (players 2 to 4, player 1 to players or auto, delay 0 to 30, "
+                   "rollback 0 to %d)", spec, RB_MAX_WINDOW);
 }
 
 /* before the boot: the controllers plugged in, the save */
@@ -304,17 +325,107 @@ static int lost(void) {
     return opt.loss && (int)((lcg >> 8) % 100) < opt.loss;
 }
 
-static void set_pads(const NsPad in[4]) {
-    HostPad h[4];
-    for (int i = 0; i < 4; i++) {
-        h[i].buttons = in[i].buttons;
-        h[i].x = in[i].x;
-        h[i].y = in[i].y;
+/* lag=MS: the session's packets held, sent when their time comes */
+#define LAGQ 1024
+static struct {
+    double at;
+    int link;
+    size_t n;
+    uint8_t b[NS_PACKET_MAX];
+} lagq[LAGQ];
+static int nlag;
+
+static void lag_flush(NetTransport *t, double now) {
+    int i, k = 0;
+    for (i = 0; i < nlag; i++)
+        if (lagq[i].at <= now)
+            nt_send(t, lagq[i].link, lagq[i].b, lagq[i].n);
+        else
+            lagq[k++] = lagq[i];
+    nlag = k;
+}
+
+static void send_session(NetTransport *t, int link, const uint8_t *b, size_t n, double now) {
+    if (!opt.lag) {
+        nt_send(t, link, b, n);
+        return;
     }
-    host_pads_set(h);
+    if (nlag == LAGQ)
+        lag_flush(t, 1e300);    /* (full: out now) */
+    lagq[nlag].at = now + opt.lag;
+    lagq[nlag].link = link;
+    lagq[nlag].n = n;
+    memcpy(lagq[nlag].b, b, n);
+    nlag++;
 }
 
 static int cmp_str(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
+
+/* ---- rollback (rollback.c) and the clocks ------------------------------------------------ */
+
+static FILE *hout;
+static unsigned hout_base;
+
+/* a frame confirmed: its hash to hashes=FILE */
+static void confirmed(void *ctx, uint32_t frame, uint64_t h, const NsPad pads[4]) {
+    (void)ctx;
+    (void)pads;
+    if (hout)
+        fprintf(hout, "%u %016llx\n", hout_base + 1 + frame, (unsigned long long)h);
+}
+
+/* a desync seen by the session: logged, status 1 */
+static int match_desync(NetSession *ns, unsigned base, int *status) {
+    uint32_t df;
+    int who;
+    if (!ns_desync(ns, &df, &who))
+        return 0;
+    host_log("netplay: DESYNC: player %d's state hash differs from this one's at frame %u (retrace %u)\n", who + 1,
+             df, base + 1 + df);
+    *status = 1;
+    return 1;
+}
+
+/* Frame advantage balancing (steer=1, paced): each peer's advantage over
+   another, its frame less the newest that peer said, includes the one-way
+   latency, which cancels in the difference of the two sides' (session.h,
+   ns_advantage): half of it is how many frames this peer is ahead.  Ahead
+   by a frame or more of any peer, this one plays its next frame an eighth
+   of a frame later, until it isn't: the peers' clocks meet without a
+   stall, and the one that started first stops predicting (and rolling
+   back) more than the other.  The extra time, in ms, for the next frame. */
+static unsigned long steered;
+static double adv_avg[NS_MAXP];
+static double steer(NetSession *ns, int local, double period) {
+    double ahead = 0;
+    int p, l, r;
+    if (!opt.steer || !opt.pace)
+        return 0;
+    /* (each peer's averaged over about 32 frames: one packet's advantage
+       is off by a frame or two with the latency's jitter and the loss) */
+    for (p = 0; p < opt.players; p++)
+        if (p != local && ns_advantage(ns, p, &l, &r)) {
+            adv_avg[p] += ((l - r) / 2.0 - adv_avg[p]) / 32;
+            if (adv_avg[p] > ahead)
+                ahead = adv_avg[p];
+        }
+    if (ahead < 1)
+        return 0;
+    steered++;
+    return period / 8;
+}
+
+static void rb_report(const Rollback *rb, int local, double secs) {
+    const RbStats *st = rb_stats(rb);
+    if (!opt.rollback)
+        return;
+    host_log("netplay: player %d: rollback %d: %lu of %lu frames predicted, %lu rollbacks (%.2f a second), %lu frames "
+             "played again (%u at most at once), %.3f ms a rollback, %.3f ms at most; %lu snapshots (%.3f ms each); "
+             "%lu waits for the window; %lu frames slowed to the peers' clocks\n",
+             local + 1, opt.rollback, st->predicted, st->frames, st->rollbacks, secs > 0 ? st->rollbacks / secs : 0,
+             st->resimulated, st->max_depth, st->rollbacks ? st->resim_ms / st->rollbacks : 0, st->max_resim_ms,
+             st->saves, st->saves ? st->save_ms / st->saves : 0, st->waits, steered);
+}
 
 int host_netmatch_run(void) {
     NetTransport *t;
@@ -328,9 +439,20 @@ int host_netmatch_run(void) {
     double waited = 0, t_frames = 0, last = start;
     uint32_t stall_frame = ~0u;
     unsigned long sent = 0, recvd = 0, dropped = 0, stalls = 0, undrawn = 0;
-    FILE *hout = NULL;
+    Rollback *rb = NULL;
     char hex[41];
     int draw_was = host_gfx_no_draw;
+
+    /* (rollback=auto: 8 frames where this build can take snapshots) */
+    if (opt.rollback < 0)
+        opt.rollback = host_snapshot_supported() ? 8 : 0;
+    else if (opt.rollback > 0 && !host_snapshot_supported())
+        host_fatal("--netplay: rollback=%d: this build or run has no snapshots (docs/NETPLAY.md, \"Snapshots\"); "
+                   "rollback=0 plays delay-based lockstep", opt.rollback);
+    hout = NULL;
+    hout_base = base;
+    steered = 0;
+    memset(adv_avg, 0, sizeof adv_avg);
 
     memset(link, 0, sizeof link);
     for (i = 0; i < NT_MAX_LINKS; i++)
@@ -508,7 +630,8 @@ int host_netmatch_run(void) {
                 if (quit)
                     break;
                 ns = ns_new(opt.players, local, opt.delay);
-                if (!ns)
+                rb = ns ? rb_new(ns, opt.rollback, confirmed, NULL) : NULL;
+                if (!rb)
                     host_fatal("--netplay: out of memory");
                 host_log("netplay: the match begins: player %d of %d (%.1f s to connect)\n", local + 1, opt.players,
                          (now - start) / 1000);
@@ -562,12 +685,21 @@ int host_netmatch_run(void) {
                 if (lost())
                     dropped++;
                 else
-                    nt_send(t, slot_link[p], b, n);
+                    send_session(t, slot_link[p], b, n, now);
             }
         }
-        /* ---- the end: once every player has all of this one's inputs ---- */
+        lag_flush(t, now);
+        /* ---- rollback: a misprediction played again, the frames confirmed ---- */
+        if (rb_sync(rb) < 0) {
+            host_log("netplay: the run ended at retrace %u\n", host_vi_count);
+            break;
+        }
+        if (match_desync(ns, base, &status))
+            break;
+        /* ---- the end: once every frame is confirmed and every player has
+           all of this one's inputs ---- */
         if (opt.frames && frame >= (uint32_t)opt.frames) {
-            int all = 1;
+            int all = rb_confirmed(rb) >= (uint32_t)opt.frames;
             if (!linger)
                 linger = now;
             for (int p = 0; p < opt.players; p++)
@@ -579,45 +711,28 @@ int host_netmatch_run(void) {
             sleep_ms(2);
             continue;
         }
-        /* ---- the next frame, when it is due and every pad is here ---- */
-        if ((!opt.pace || now >= due) && ns_ready(ns, frame)) {
-            NsPad pads[4];
-            uint64_t h;
+        /* ---- the next frame, when it is due and every pad is here (or,
+           with rollback, it is within the window: predicted) ---- */
+        if ((!opt.pace || now >= due) && rb_can_advance(rb)) {
             double t0;
             int behind = opt.pace && now >= due + period;
             /* (catching up: the frames not drawn but the last; a frame is
                the same drawn or not, docs/PORT.md "The TAS") */
             if (opt.draw)
-                host_gfx_no_draw = behind && ns_ready(ns, frame + 1);
+                host_gfx_no_draw = behind;
             undrawn += opt.draw && host_gfx_no_draw;
-            ns_pads(ns, frame, pads);
-            set_pads(pads);
             t0 = now_ms();
-            if (!host_frame()) {
+            if (!rb_advance(rb)) {
                 host_log("netplay: the run ended at retrace %u\n", host_vi_count);
                 break;
             }
             t_frames += now_ms() - t0;
-            h = host_state_hash();
-            ns_hash(ns, frame, h);
-            ns_played(ns, frame);
-            if (hout)
-                fprintf(hout, "%u %016llx\n", host_vi_count, (unsigned long long)h);
-            frame++;
+            frame = rb_frame(rb);
             last = now_ms();
             due += period;
             if (opt.pace && now > due + 4 * period)
                 due = now;      /* (fell behind: no more catching up) */
-            {
-                uint32_t df;
-                int who;
-                if (ns_desync(ns, &df, &who)) {
-                    host_log("netplay: DESYNC: player %d's state hash differs from this one's at frame %u "
-                             "(retrace %u)\n", who + 1, df, base + 1 + df);
-                    status = 1;
-                    break;
-                }
-            }
+            due += steer(ns, local, period);
             continue;
         }
         /* ---- waiting: for the time, or a late pad ---- */
@@ -633,25 +748,22 @@ int host_netmatch_run(void) {
         sleep_ms(opt.pace && due - now > 1 ? (due - now > 4 ? 4 : due - now) : 0.5);
     }
     /* (the hashes of the last frames, which the peers' packets bring) */
-    if (ns && !status) {
-        uint32_t df;
-        int who;
-        if (ns_desync(ns, &df, &who)) {
-            host_log("netplay: DESYNC: player %d's state hash differs from this one's at frame %u (retrace %u)\n",
-                     who + 1, df, base + 1 + df);
-            status = 1;
-        }
-    }
+    if (ns && !status)
+        match_desync(ns, base, &status);
     host_gfx_no_draw = draw_was;
     if (ns)
         host_log("netplay: player %d: %u frames in %.1f s (%.3f ms a frame), %lu waits for a pad (%.0f ms), %lu frames "
                  "not drawn; %lu packets sent (%lu dropped), %lu received; %lu hashes compared with the peers'\n",
                  local + 1, frame, (now_ms() - start) / 1000, frame ? t_frames / frame : 0, stalls, waited, undrawn, sent,
                  dropped, recvd, ns_compared(ns));
+    if (rb)
+        rb_report(rb, local, (now_ms() - start) / 1000);
+    rb_free(rb);
     host_log("netplay: %s\n", status == 0 ? "ok" : status == 1 ? "FAIL: a desync" : status == 2 ? "a player left"
                                                                                                   : "no match");
     if (hout)
         fclose(hout);
+    hout = NULL;
     nt_close(t);
     ns_free(ns);
     return status;

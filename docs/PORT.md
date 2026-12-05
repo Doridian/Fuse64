@@ -250,8 +250,8 @@ give the others); the last ones are kept in `localStorage`.
 
 ### Netplay
 
-An online match (docs/NETPLAY.md, phase 3):
-delay-based lockstep over WebRTC data channels, natively, in the packages
+An online match (docs/NETPLAY.md, phases 3 and 4):
+rollback, or delay-based lockstep, over WebRTC data channels, natively, in the packages
 and on the page, all in one match. The page's transport is the browser's
 (port/net/web: libdatachannel's C API over its `RTCPeerConnection` and
 `WebSocket`; docs/NETPLAY.md, "The page's transport"), built in whenever
@@ -296,25 +296,39 @@ with `players` controllers plugged in.
 
 The match runs the virtual clock (`--deterministic`'s) one frame at a
 time, `host_frame`, paced to the retrace rate in real time: a frame once
-it is due and every player's pad for it has arrived; when the pads are
-late it waits, and when it is behind it catches up by at most four
+it is due. With rollback (`rollback=W`, the frames it may run ahead of
+the pads; `auto`, the default, is 8 where the build can take snapshots,
+Linux's, and 0 elsewhere) the pads that haven't come are predicted (each
+player's last, repeated) and, when they come and differ, the state from
+before the first wrong frame is restored and the frames since played
+again at once, not drawn and not heard (their sound was heard when they
+were first played); W frames ahead it waits for the pads. With
+`rollback=0` (delay-based lockstep) it waits for every player's pad. The
+input delay (`delay=N`, 0 allowed) hides that much latency without a
+rollback: with rollback a small one (0 to 2) is the usual choice, with
+lockstep one above the latency. Behind, it catches up by at most four
 frames, those not drawn but the last (the game's state is the same drawn
-or not). With a window the local pad is the keyboard or the first game
+or not), and a peer ahead of the others by a frame or more slows by an
+eighth of a frame a frame until it isn't (`steer=0`: not). With a window the local pad is the keyboard or the first game
 controller (`pads=live`), the renderer and the enhancements are the
 window's, without interpolation (whose display clock is the loop's), and
 F9 (the reset button) is off: it would be one console's. Escape or closing
 the window ends the match; the other peers see the player leave and stop
-(exit 2). Each frame's state hash goes to the peers with the inputs, and
-a difference ends the match (exit 1, "DESYNC").
+(exit 2). Each confirmed frame's state hash (every player's pad for it
+in) goes to the peers with the inputs, and a difference ends the match
+(exit 1, "DESYNC"). At the end each peer logs its rollbacks: how many, a
+second, the frames played again and the worst one's time.
 
 The rest of SPEC's keys (port/host/netmatch.c's comment): `delay=N`
 (frames, default 3), `frames=N` (end after N), `wait=S` (give up if the
-match hasn't begun in S seconds), `hashes=FILE` (each frame's state hash,
-as `--state-hash`), `pads=gen` (the loopback harness's scripted players:
+match hasn't begun in S seconds), `hashes=FILE` (each confirmed frame's
+state hash, as `--state-hash`), `pads=gen` (the loopback harness's scripted players:
 player 1 `--input`'s script, the others made up; the default headless),
 `seed=`, `from=`, `pace=0` (frames as fast as the pads come), `draw=0|1`,
-`loss=P` (drop P% of the packets sent), `log=N` (libdatachannel's log,
-0 to 6). `test.py netplay` plays matches between processes over it
+`loss=P` (drop P% of the packets sent), `lag=MS` (hold them MS ms
+first: latency, to try rollback on one machine), `log=N` (libdatachannel's log,
+0 to 6). The loopback harness takes `rollback=W` too (`--loopback`,
+docs/NETPLAY.md). `test.py netplay` plays matches between processes over it
 ("Testing", docs/NETPLAY.md "The match over WebRTC"), and
 `port/tools/web_netplay.mjs WEB_BUILD NATIVE_BUILD ROM` matches between
 pages in headless Chromium and native peers (its comment has the

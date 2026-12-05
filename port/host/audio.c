@@ -27,6 +27,7 @@ static int dev_started;
 #endif
 
 const char *host_wav_path;
+int host_audio_mute;
 static FILE *wav;
 static uint64_t samples_out;        /* all queued so far */
 static int outputs_open;
@@ -378,6 +379,8 @@ int host_ai_submit(const void *buf, uint32_t len) {
     fifo[nfifo].len = len;
     fifo[nfifo].start_ns = host_now_ns();
     nfifo++;
+    if (host_audio_mute)
+        return 0;
 
     const uint8_t *b = buf;
     uint32_t n = len / 2;

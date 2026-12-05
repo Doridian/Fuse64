@@ -392,6 +392,27 @@ EM_ASYNC_JS(void, wait_display, (void), {
     });
 });
 static double last_yield;
+
+/* the page's turn for a match (netmatch.c's waits, port/host): a timer for
+   ms, or with none to wait, or on a hidden page (whose timers the browser
+   slows to one a second, which would hold up every other player), the
+   next task (a MessageChannel's message: no clamp, not slowed) */
+EM_ASYNC_JS(void, page_wait, (double ms), {
+    return new Promise(function (resolve) {
+        if (ms >= 1 && !document.hidden) {
+            setTimeout(resolve, ms);
+            return;
+        }
+        var c = new MessageChannel();
+        c.port1.onmessage = function () { resolve(); };
+        c.port2.postMessage(0);
+    });
+});
+
+void host_page_wait(double ms) {
+    page_wait(ms);
+    last_yield = emscripten_get_now();
+}
 #endif
 
 /* PORT_DUMP_RDRAM=N[,N...]:FILE writes the RDRAM buffer (the work area,
@@ -545,7 +566,10 @@ static int do_retrace(void) {
        after a retrace when it hasn't had one for 12 ms, even when
        the game is behind and never sleeps, or the tab hangs */
     if (emscripten_get_now() - last_yield >= 12.0) {
-        wait_display();
+        if (host_netplay_active)
+            host_page_wait(0);  /* (a match: netmatch.c's pace, not the display's) */
+        else
+            wait_display();
         last_yield = emscripten_get_now();
     }
 #endif

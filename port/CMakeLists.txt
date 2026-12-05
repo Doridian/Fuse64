@@ -670,7 +670,10 @@ endif()
 # none); ON: the system's or fail; FETCH: its source fetched at
 # PORT_LIBDATACHANNEL_TAG and built static into the executable (needs git,
 # the network at the configure, a C++ compiler and OpenSSL); OFF: none.
-# The page has none yet (docs/NETPLAY.md, "What is left").
+# WebAssembly: the page's is the browser's WebRTC and WebSocket behind
+# libdatachannel's C API (net/web: AUTO, ON or FETCH); under node only with
+# ON, for a node that has an RTCPeerConnection (a package's, put in
+# globalThis before the program: node has none of its own).
 set(PORT_NETPLAY AUTO CACHE STRING "the netplay transport (libdatachannel): AUTO, ON, FETCH or OFF")
 set_property(CACHE PORT_NETPLAY PROPERTY STRINGS AUTO ON FETCH OFF)
 set(PORT_LIBDATACHANNEL_TAG v0.24.1 CACHE STRING "PORT_NETPLAY=FETCH's libdatachannel tag")
@@ -687,6 +690,13 @@ if(NOT EMSCRIPTEN AND PORT_NETPLAY MATCHES "^(AUTO|ON)$")
     else()
         message(STATUS "netplay: no libdatachannel, no transport (PORT_NETPLAY=FETCH builds it)")
     endif()
+elseif(EMSCRIPTEN AND (PORT_NETPLAY STREQUAL "ON" OR (PORT_WASM_TARGET STREQUAL "web" AND PORT_NETPLAY MATCHES "^(AUTO|FETCH)$")))
+    target_sources(fuse64 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/net/web/rtc_web.c)
+    target_include_directories(fuse64 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/net/web)
+    target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
+    target_link_options(fuse64 PRIVATE --js-library=${CMAKE_CURRENT_SOURCE_DIR}/net/web/rtc_web.js)
+    set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/net/web/rtc_web.js)
+    message(STATUS "netplay: the browser's WebRTC (net/web)")
 elseif(NOT EMSCRIPTEN AND PORT_NETPLAY STREQUAL "FETCH")
     enable_language(CXX)
     include(FetchContent)
@@ -701,8 +711,29 @@ elseif(NOT EMSCRIPTEN AND PORT_NETPLAY STREQUAL "FETCH")
         GIT_SUBMODULES deps/libjuice deps/usrsctp deps/plog
         EXCLUDE_FROM_ALL)
     FetchContent_MakeAvailable(libdatachannel)
+    # (v0.24.1's configuration.cpp uses std::transform without <algorithm>,
+    # which MSYS2's newer libc++ no longer brings in through <regex>)
+    target_compile_options(datachannel-static PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-includealgorithm>)
     target_link_libraries(fuse64 PRIVATE datachannel-static)
     target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
+    # (its C++ runtime linked in on Linux: a package then needs no newer
+    # libstdc++ than the system it runs on has, docs/PORT.md "Packages")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_options(fuse64 PRIVATE -static-libstdc++)
+    elseif(WIN32)
+        # (what a static OpenSSL and libjuice want of Windows: sockets, the
+        # certificate store, the random numbers, the interfaces)
+        target_link_libraries(fuse64 PRIVATE ws2_32 crypt32 bcrypt iphlpapi)
+    endif()
+    # the licenses a package carries with it (NOTICES.md): BUILD/licenses
+    foreach(lic libdatachannel:LICENSE libjuice:deps/libjuice/LICENSE usrsctp:deps/usrsctp/LICENSE.md
+            plog:deps/plog/LICENSE)
+        string(REPLACE ":" ";" lic ${lic})
+        list(GET lic 0 name)
+        list(GET lic 1 file)
+        get_filename_component(ext ${file} EXT)
+        configure_file(${libdatachannel_SOURCE_DIR}/${file} ${CMAKE_BINARY_DIR}/licenses/${name}-LICENSE${ext} COPYONLY)
+    endforeach()
     set(FUSE64_NETPLAY_RTC ON CACHE INTERNAL "")
     message(STATUS "netplay: libdatachannel ${PORT_LIBDATACHANNEL_TAG}, built here")
 endif()

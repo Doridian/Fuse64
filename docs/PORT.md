@@ -243,10 +243,20 @@ frames, even at 2x with 2 samples and 4:3 (and it isn't Chromium's
 fallback for WebGL any more without `--enable-unsafe-swiftshader`), hence
 the CPU's WebGL is soft's.
 
+"Online match" under the ROM's buttons joins an online match ("Netplay"
+below): a room, the signaling server and the players, or `?room=`,
+`?server=` and `?players=` in the address (the form shows the address to
+give the others); the last ones are kept in `localStorage`.
+
 ### Netplay
 
-An online match (docs/NETPLAY.md, phase 3): delay-based lockstep over
-WebRTC data channels, natively; the page has no transport yet. It needs
+An online match (docs/NETPLAY.md, phase 3):
+delay-based lockstep over WebRTC data channels, natively, in the packages
+and on the page, all in one match. The page's transport is the browser's
+(port/net/web: libdatachannel's C API over its `RTCPeerConnection` and
+`WebSocket`; docs/NETPLAY.md, "The page's transport"), built in whenever
+the target is the page (`PORT_NETPLAY` AUTO, ON or FETCH; OFF leaves it
+out), its form "Online match" ("The page"). Natively it needs
 [libdatachannel](https://github.com/paullouisageneau/libdatachannel)
 (MPL-2.0, NOTICES.md), which CMake takes from the system
 (`-DPORT_NETPLAY=AUTO`, the default: its `LibDataChannel` CMake package
@@ -256,6 +266,11 @@ the executable (`-DPORT_NETPLAY=FETCH`: git and the network at the
 configure, a C++ compiler, OpenSSL's headers; checked: a fetched build
 and one with nixpkgs' library play a match together). Without it the build has
 no transport (`--netplay` says so; the loopback harness needs none).
+A fetched build links the C++ runtime statically on Linux
+(`-static-libstdc++`), and CI's packages OpenSSL too
+(`-DOPENSSL_USE_STATIC_LIBS=TRUE`): the executable then needs nothing
+more of the system than before ("Packages"). The fetched sources'
+licenses go to `BUILD/licenses`, which the packages carry.
 
 The peers meet in a room of a signaling server that speaks
 [matchbox](https://github.com/johanhelsing/matchbox)'s protocol:
@@ -300,7 +315,19 @@ player 1 `--input`'s script, the others made up; the default headless),
 `seed=`, `from=`, `pace=0` (frames as fast as the pads come), `draw=0|1`,
 `loss=P` (drop P% of the packets sent), `log=N` (libdatachannel's log,
 0 to 6). `test.py netplay` plays matches between processes over it
-("Testing", docs/NETPLAY.md "The match over WebRTC").
+("Testing", docs/NETPLAY.md "The match over WebRTC"), and
+`port/tools/web_netplay.mjs WEB_BUILD NATIVE_BUILD ROM` matches between
+pages in headless Chromium and native peers (its comment has the
+options; docs/NETPLAY.md, "The page's transport"):
+
+```
+node port/tools/web_netplay.mjs build-port-web build-port-rtc baserom.us.z64 --ref --pages 2 --natives 2
+```
+
+The page is served from https on GitHub Pages, where the browser takes
+only a `wss://` signaling server (TLS in front of matchbox_server or
+signal_server.py, a reverse proxy's, say); a page served from localhost
+can use `ws://` on localhost.
 
 ### Packages
 
@@ -330,7 +357,29 @@ and tried here (us, 2026-11-27, x86-64): `rom_free_check.py` nothing
 before and after linuxdeploy, `--help`, 60 retraces with the ROM; 4.2 MB,
 with SDL2, SDL3 (the host's SDL2 is sdl2-compat) and libepoxy inside.
 Without the ROM (CI) the script skips its `rom_free_check.py`: the build
-from the snapshot has checked itself ("The snapshot").
+from the snapshot has checked itself ("The snapshot"). Its check takes
+the build's objects (`--objects BUILD/CMakeFiles`, as the build's own
+gate), so that a library's bytes that are the ROM's by chance aren't
+counted: static OpenSSL's hex digits (`Hex`, "0123456789ABCDEF" and
+zeros) are libultra's `_Litob`'s.
+
+**The netplay transport** ("Netplay"): CI's Linux, Windows and macOS
+builds fetch libdatachannel (`PORT_NETPLAY=FETCH`) and link it with
+OpenSSL statically (Ubuntu's `libssl-dev`, MSYS2's `openssl`,
+Homebrew's `openssl@3`), so every package plays online; each checks that
+the build has it (`PORT_HAVE_RTC`), and each carries the licenses of
+libdatachannel, libjuice, usrsctp, plog and OpenSSL. Checked here
+(2026-12-04): the Linux job in `port/tools/ci/linux.Containerfile`'s
+image (Ubuntu 22.04, clang 18, now with `libssl-dev` and git), its
+AppImage's executable needing no libssl and no libstdc++ (8.5 MB),
+`rom_free_check.py` with the build's objects nothing; its AppDir's
+fuse64, run in the container, played 2000 frames against a native
+build here, the hashes the same. The Windows and macOS jobs' transport
+is CI's alone (rtc.c and netmatch.c compile for `x86_64-windows-gnu` and
+`aarch64-macos` with zig against libdatachannel's headers; nothing
+linked or run). This machine's binfmt_misc takes AppImages for its own
+appimage-run, which the container doesn't have, so running an AppImage
+there needs a copy with the magic bytes (`AI\x02` at byte 8) zeroed.
 
 On Windows the executable is one file: `PORT_STATIC` (on by default
 there) links SDL2's static library and libepoxy's (`EPOXY_PUBLIC` made

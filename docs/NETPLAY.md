@@ -262,7 +262,31 @@ framebuffers come out the same after a rollback too).
   peers has one data channel, unordered with no retransmits; the session's
   packets go over it as they are. libdatachannel calls back on its own
   threads, which only queue; the match's loop takes the queue's events
-  (`nt_poll`) on the game's thread.
+  (`nt_poll`) on the game's thread. At the end (`nt_close`) the data
+  channels, the peer connections and the websocket are deleted (the C
+  API calls no callback of a deleted object; one already under way only
+  queues), then `rtcCleanup` waits for libdatachannel's threads, and
+  only then is the queue freed.
+- **A system libdatachannel built with libnice** (nixpkgs' is; the
+  packages' `PORT_NETPLAY=FETCH` one has libjuice): its ICE transport's
+  destructor, on a pool thread, detaches the receive callback with
+  `nice_agent_attach_recv(..., NULL, NULL)` before it removes the stream
+  on glib's loop thread. libnice 0.1.23 and later wrap the callback in a
+  closure and, given NULL, install a closure with a NULL function and
+  free the old one, so a datagram that comes in between (the other
+  peer's DTLS close_notify, sent as both close at once, or its last
+  packets) has the loop's thread call NULL, or a freed closure if it was
+  being dispatched: 6 runs of `test.py netplay` in 10 had a peer crash
+  in `component_io_cb` after "netplay: ok" (11 crashes in all), and none
+  of 15 with the fix. port/net/nice_detach.c fixes it from the
+  executable (Linux, the system's libdatachannel): its own
+  `nice_agent_attach_recv`, exported so that libdatachannel's call
+  binds to it, passes a callback through, and makes a detach a real one
+  (`nice_agent_attach_recv_ex` with no function) run on the context's
+  own thread, where no dispatch can be under way. Nothing in rtc.c's
+  teardown order could avoid it: deleting a peer connection closes SCTP
+  and DTLS on both sides together, so the other side's packets always
+  race the destructor.
 - **Signaling**: libdatachannel's websocket client, speaking matchbox's
   JSON (`IdAssigned`, `NewPeer`, `PeerLeft`, `Signal` with `Offer`,
   `Answer` and `IceCandidate`; `KeepAlive` every 10 s): as in

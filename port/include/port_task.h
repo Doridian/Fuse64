@@ -30,9 +30,14 @@
    back the frame pointer less the offset the prologue gave it (rbp is
    rsp plus the frame's size there), so the setjmp's function restored
    xmm6-xmm15 and its locals from the wrong place: a float the game kept
-   across a task switch (9BFD0's fades) came back 0. */
+   across a task switch (9BFD0's fades) came back 0.  Its buffer keeps
+   MXCSR, whose exception flags are sticky: a snapshot restored doesn't
+   put the thread's back, so a buffer saved after a rollback had a flag
+   (invalid operation) that the first time hadn't (the rollback test's
+   whole-state comparison, under wine).  Nothing reads them: they are
+   cleared before each save. */
 typedef jmp_buf port_jmp_buf;
-#define PORT_SETJMP(b) _setjmp((b), NULL)
+#define PORT_SETJMP(b) (__builtin_ia32_ldmxcsr(__builtin_ia32_stmxcsr() & ~0x3fu), _setjmp((b), NULL))
 #define PORT_LONGJMP(b, v) longjmp((b), (v))
 #elif defined(_WIN32)
 /* MinGW's i386 longjmp unwinds the SEH chain, which a switch of fibers

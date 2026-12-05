@@ -25,7 +25,16 @@ endif()
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES PORT_ZIG PORT_ZIG_TARGET)
 set(CMAKE_C_COMPILER ${PORT_ZIG} cc)
 set(CMAKE_ASM_COMPILER ${PORT_ZIG} cc)
-foreach(lang C ASM)
+# (C++ only for PORT_NETPLAY=FETCH's libdatachannel: zig c++, its libc++
+# linked in statically)
+set(CMAKE_CXX_COMPILER ${PORT_ZIG} c++)
+# (zig cc and c++ turn on UBSan's traps where no -O is given, as in
+# libdatachannel's and its parts' objects, the port's own having -O2:
+# v0.24.1's SctpTransport::sendReset casts a misaligned buffer to
+# sctp_reset_streams, which panicked at every WebRTC match's end)
+set(CMAKE_C_FLAGS_INIT -fno-sanitize=undefined)
+set(CMAKE_CXX_FLAGS_INIT -fno-sanitize=undefined)
+foreach(lang C CXX ASM)
     set(CMAKE_${lang}_COMPILER_TARGET ${PORT_ZIG_TARGET})
 endforeach()
 set(PORT_SDL OFF CACHE BOOL "a window and sound (SDL2)")

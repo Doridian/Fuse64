@@ -850,5 +850,9 @@ int main(int argc, char **argv) {
     if (netplay_status)
         EM_ASM({ process.exit($0); }, netplay_status);
 #endif
+#ifdef _WIN32
+    if (netplay_mode && !strcmp(netplay_mode, "netplay"))
+        host_netmatch_exit(netplay_status);
+#endif
     return netplay_status;
 }

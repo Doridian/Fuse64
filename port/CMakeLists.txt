@@ -726,9 +726,16 @@ elseif(NOT EMSCRIPTEN AND PORT_NETPLAY STREQUAL "FETCH")
     target_link_libraries(fuse64 PRIVATE datachannel-static)
     target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
     # (its C++ runtime linked in on Linux: a package then needs no newer
-    # libstdc++ than the system it runs on has, docs/PORT.md "Packages")
+    # libstdc++ than the system it runs on has, docs/PORT.md "Packages";
+    # where there is no static libstdc++, NixOS's, the shared one)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_link_options(fuse64 PRIVATE -static-libstdc++)
+        include(CheckLinkerFlag)
+        check_linker_flag(CXX -static-libstdc++ PORT_STATIC_LIBSTDCXX)
+        if(PORT_STATIC_LIBSTDCXX)
+            target_link_options(fuse64 PRIVATE -static-libstdc++)
+        else()
+            message(STATUS "netplay: no static libstdc++, the shared one linked")
+        endif()
     elseif(WIN32)
         # (what a static OpenSSL and libjuice want of Windows: sockets, the
         # certificate store, the random numbers, the interfaces)

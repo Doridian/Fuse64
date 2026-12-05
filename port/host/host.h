@@ -152,6 +152,10 @@ uint64_t host_state_hash(void);
 int host_frame(void);
 void host_netplay_init(const char *mode, const char *spec);
 int host_netplay_run(const char *mode, const char *spec);
+#ifdef _WIN32
+/* netmatch.c: the end of a --netplay run on Windows, with its status */
+void host_netmatch_exit(int status) __attribute__((noreturn));
+#endif
 /* a netplay match is on (--netplay): nothing local may reach the game
    (the reset button is off) */
 extern int host_netplay_active;

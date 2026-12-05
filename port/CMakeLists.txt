@@ -508,7 +508,8 @@ endif()
 
 # ---- the host -------------------------------------------------------------------------
 file(GLOB HOST_C ${CMAKE_CURRENT_SOURCE_DIR}/host/*.c)
-# the netplay session (docs/NETPLAY.md: no transport of its own yet)
+# the netplay session and its transport (docs/NETPLAY.md; the transport's
+# file, net/rtc.c, is empty without libdatachannel)
 file(GLOB NET_C ${CMAKE_CURRENT_SOURCE_DIR}/net/*.c)
 list(APPEND HOST_C ${NET_C})
 # the gameplay digest's pools as the host lays them out (host/digest.c:
@@ -661,6 +662,49 @@ else()
     find_package(Threads REQUIRED)
     target_link_libraries(fuse64 PRIVATE Threads::Threads m)
     target_compile_definitions(fuse64 PRIVATE PORT_HAVE_PTHREAD)
+endif()
+# the netplay transport (docs/PORT.md, "Netplay"): WebRTC data channels and
+# the signaling server's websocket through libdatachannel (MPL-2.0;
+# NOTICES.md).  AUTO: the system's if CMake finds it (its LibDataChannel
+# package), else none (--netplay then says so; the loopback harness needs
+# none); ON: the system's or fail; FETCH: its source fetched at
+# PORT_LIBDATACHANNEL_TAG and built static into the executable (needs git,
+# the network at the configure, a C++ compiler and OpenSSL); OFF: none.
+# The page has none yet (docs/NETPLAY.md, "What is left").
+set(PORT_NETPLAY AUTO CACHE STRING "the netplay transport (libdatachannel): AUTO, ON, FETCH or OFF")
+set_property(CACHE PORT_NETPLAY PROPERTY STRINGS AUTO ON FETCH OFF)
+set(PORT_LIBDATACHANNEL_TAG v0.24.1 CACHE STRING "PORT_NETPLAY=FETCH's libdatachannel tag")
+set(FUSE64_NETPLAY_RTC OFF CACHE INTERNAL "whether the build has the netplay transport (test.py reads it)")
+if(NOT EMSCRIPTEN AND PORT_NETPLAY MATCHES "^(AUTO|ON)$")
+    find_package(LibDataChannel CONFIG QUIET)
+    if(TARGET LibDataChannel::LibDataChannel)
+        target_link_libraries(fuse64 PRIVATE LibDataChannel::LibDataChannel)
+        target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
+        set(FUSE64_NETPLAY_RTC ON CACHE INTERNAL "")
+        message(STATUS "netplay: libdatachannel ${LibDataChannel_VERSION} (the system's)")
+    elseif(PORT_NETPLAY STREQUAL "ON")
+        message(FATAL_ERROR "PORT_NETPLAY=ON: no libdatachannel (its CMake package LibDataChannel); PORT_NETPLAY=FETCH builds it")
+    else()
+        message(STATUS "netplay: no libdatachannel, no transport (PORT_NETPLAY=FETCH builds it)")
+    endif()
+elseif(NOT EMSCRIPTEN AND PORT_NETPLAY STREQUAL "FETCH")
+    enable_language(CXX)
+    include(FetchContent)
+    set(NO_MEDIA ON CACHE BOOL "" FORCE)
+    set(NO_EXAMPLES ON CACHE BOOL "" FORCE)
+    set(NO_TESTS ON CACHE BOOL "" FORCE)
+    set(NO_WEBSOCKET OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(libdatachannel
+        GIT_REPOSITORY https://github.com/paullouisageneau/libdatachannel.git
+        GIT_TAG ${PORT_LIBDATACHANNEL_TAG}
+        GIT_SHALLOW TRUE
+        GIT_SUBMODULES deps/libjuice deps/usrsctp deps/plog
+        EXCLUDE_FROM_ALL)
+    FetchContent_MakeAvailable(libdatachannel)
+    target_link_libraries(fuse64 PRIVATE datachannel-static)
+    target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
+    set(FUSE64_NETPLAY_RTC ON CACHE INTERNAL "")
+    message(STATUS "netplay: libdatachannel ${PORT_LIBDATACHANNEL_TAG}, built here")
 endif()
 # PORT_STATIC: SDL2 and libepoxy linked into the executable, which is then
 # the one file (the default on Windows, where there is no system SDL2:

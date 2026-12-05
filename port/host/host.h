@@ -123,6 +123,15 @@ uint64_t host_state_hash(void);
 int host_frame(void);
 void host_netplay_init(const char *mode, const char *spec);
 int host_netplay_run(const char *mode, const char *spec);
+/* a netplay match is on (--netplay): nothing local may reach the game
+   (the reset button is off) */
+extern int host_netplay_active;
+/* video.c: the window's events and the live pads, without a picture */
+void host_video_events(void);
+/* saves.c: the EEPROM's bytes (512); blank: an empty one, never read from
+   or written to a file (a netplay match's default) */
+const uint8_t *host_eeprom_bytes(void);
+extern int host_eeprom_blank;
 /* gfx.c: the graphics tasks not drawn (PORT_NO_DRAW=1, or the harness) */
 extern int host_gfx_no_draw;
 

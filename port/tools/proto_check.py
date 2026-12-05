@@ -87,7 +87,7 @@ def tus(build, version):
     out = []
     for e in cc:
         src = e["file"]
-        if "/port/host/" in src:
+        if "/port/host/" in src or "/port/net/" in src or "/_deps/" in src or not src.endswith(".c"):
             continue
         argv = shlex.split(e["command"]) if "command" in e else list(e["arguments"])
         if "-o" in argv:

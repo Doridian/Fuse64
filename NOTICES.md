@@ -20,6 +20,9 @@ terms they are here. No package carries any of the ROM's data
 | mupen64plus-rsp-cxd4 (Iconoclast): the RSP's vector arithmetic | followed in `port/host/rsp.c` | CC0 1.0 (public domain dedication); see below |
 | SDL2 | the native build links it (statically on Windows; inside the AppImage); the WebAssembly build uses Emscripten's SDL2 port | zlib; see below |
 | libepoxy | the native build's OpenGL loader (as SDL2) | MIT; see below |
+| libdatachannel (Paul-Louis Ageneau), with libjuice, usrsctp and plog | the native build's netplay transport (`port/net/rtc.c`), linked when CMake finds it or `PORT_NETPLAY=FETCH` fetches and builds it; nothing of it in the repository | MPL-2.0 (libdatachannel, libjuice), BSD-3-Clause (usrsctp), MIT (plog); see below |
+| OpenSSL | libdatachannel's DTLS (as libdatachannel) | Apache-2.0 |
+| matchbox (Johan Helsing): its signaling protocol | spoken by `port/net/rtc.c` and `port/tools/signal_server.py`, written here from the protocol (no code of matchbox's) | matchbox is MIT or Apache-2.0 |
 | MinGW-w64 runtime, winpthreads | the Windows build links them statically (the release's licenses archive has their texts) | ZPL 2.1 and public domain (runtime), MIT (winpthreads) |
 | compiler-rt | the Windows and WebAssembly builds' compiler runtime | Apache-2.0 with LLVM exception |
 | musl libc | the WebAssembly build's C library (Emscripten's copy) | MIT; see below |
@@ -250,6 +253,28 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
 ```
+
+## libdatachannel
+
+[libdatachannel](https://github.com/paullouisageneau/libdatachannel),
+Copyright (c) Paul-Louis Ageneau, and
+[libjuice](https://github.com/paullouisageneau/libjuice), the same
+author's, are under the Mozilla Public License 2.0:
+
+```
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+```
+
+A build linked with them uses them unmodified; their source is at the
+URLs above (the tag a fetched build uses is `PORT_LIBDATACHANNEL_TAG` in
+`port/CMakeLists.txt`). libdatachannel's SCTP is
+[usrsctp](https://github.com/sctplab/usrsctp) (BSD-3-Clause, Copyright
+(c) the usrsctp authors, the University of Delaware and others: its
+LICENSE.md) and its logging [plog](https://github.com/SergiusTheBest/plog)
+(MIT, Copyright (c) 2016 Sergey Podobry): their texts are in their
+repositories and go with a package that carries them.
 
 ## musl libc
 

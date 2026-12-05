@@ -57,7 +57,8 @@ extract (CMake checks `.version`). Other options: `-DPORT_SDL=OFF`
 (headless only), `-DPORT_SANITIZE=address,undefined`,
 `-DPORT_HOST_MALLOC=ON` (the game's malloc the host's, for ASan; `PORT_HOST_MALLOC_EXACT=1` at run time: blocks of the size asked),
 `-DPORT_ROM_FREE=OFF` (the ROM's data left in the executable: "The
-ROM's data").
+ROM's data"), `-DPORT_NETPLAY=AUTO|ON|FETCH|OFF` (the netplay transport,
+libdatachannel: "Netplay").
 
 `fuse64 --help` lists the options: `--headless` (no window and no sound;
 a virtual clock), `--deterministic`, `--frames N`, `--screenshot PREFIX`
@@ -67,7 +68,8 @@ from a gameplay digest, by the game's frame: "The gameplay digest"),
 `--pads FILE` (all four controllers by retrace), `--players N` (how
 many are plugged in), `--state-hash FILE` (the pointer-free state hash at
 every frame), `--loopback SPEC` and `--rollback-test SPEC` (the netplay
-harness: docs/NETPLAY.md, "What is built"),
+harness: docs/NETPLAY.md, "What is built"), `--netplay SPEC` (an
+online match: "Netplay"),
 `--save-dir DIR` (the EEPROM file
 `fuse64.<v>.eep`), `--wav FILE`, `--hash` (each retrace's picture
 hash), `--vi-raw` (the color image as it is, without the VI: "The VI"),
@@ -240,6 +242,65 @@ run gl-fast at all: its GPU process stops (exit code 133) in the first
 frames, even at 2x with 2 samples and 4:3 (and it isn't Chromium's
 fallback for WebGL any more without `--enable-unsafe-swiftshader`), hence
 the CPU's WebGL is soft's.
+
+### Netplay
+
+An online match (docs/NETPLAY.md, phase 3): delay-based lockstep over
+WebRTC data channels, natively; the page has no transport yet. It needs
+[libdatachannel](https://github.com/paullouisageneau/libdatachannel)
+(MPL-2.0, NOTICES.md), which CMake takes from the system
+(`-DPORT_NETPLAY=AUTO`, the default: its `LibDataChannel` CMake package
+if it finds one: nixpkgs' `libdatachannel`, say, with
+`-DCMAKE_PREFIX_PATH` at its `-dev` output; `ON`: the system's or fail) or fetches at `PORT_LIBDATACHANNEL_TAG` (v0.24.1) and builds into
+the executable (`-DPORT_NETPLAY=FETCH`: git and the network at the
+configure, a C++ compiler, OpenSSL's headers; checked: a fetched build
+and one with nixpkgs' library play a match together). Without it the build has
+no transport (`--netplay` says so; the loopback harness needs none).
+
+The peers meet in a room of a signaling server that speaks
+[matchbox](https://github.com/johanhelsing/matchbox)'s protocol:
+`matchbox_server` as it is (checked with 0.15.0), or
+`port/tools/signal_server.py`, a stand-in in Python's standard library
+(`--host`, `--port`, default 127.0.0.1:3536). Then each player runs
+
+```
+fuse64 --netplay room=NAME,server=ws://HOST:3536,players=2 baserom.us.z64
+```
+
+with the same room, the same `players` and `delay`, and the same ROM. Each
+peer connects to every other one directly (ICE: `stun:stun.l.google.com:19302`
+by default to find its public address, `ice=URL` for others, a TURN
+server as `ice=turn:USER:PASS@HOST:PORT`; `ice=none` on one network).
+Each sends the others a hello: the ROM's game code and SHA-1, the save's
+SHA-1, the players, the input delay, its player, the first frame's
+retrace; any difference and every peer refuses the match (exit 3). The
+players are numbered by the server's ids (`player=auto`) or each says its
+own (`player=K`, every peer then). Every peer plays from a blank save,
+never written (`save=own`: each its own, which must then be the same),
+with `players` controllers plugged in.
+
+The match runs the virtual clock (`--deterministic`'s) one frame at a
+time, `host_frame`, paced to the retrace rate in real time: a frame once
+it is due and every player's pad for it has arrived; when the pads are
+late it waits, and when it is behind it catches up by at most four
+frames, those not drawn but the last (the game's state is the same drawn
+or not). With a window the local pad is the keyboard or the first game
+controller (`pads=live`), the renderer and the enhancements are the
+window's, without interpolation (whose display clock is the loop's), and
+F9 (the reset button) is off: it would be one console's. Escape or closing
+the window ends the match; the other peers see the player leave and stop
+(exit 2). Each frame's state hash goes to the peers with the inputs, and
+a difference ends the match (exit 1, "DESYNC").
+
+The rest of SPEC's keys (port/host/netmatch.c's comment): `delay=N`
+(frames, default 3), `frames=N` (end after N), `wait=S` (give up if the
+match hasn't begun in S seconds), `hashes=FILE` (each frame's state hash,
+as `--state-hash`), `pads=gen` (the loopback harness's scripted players:
+player 1 `--input`'s script, the others made up; the default headless),
+`seed=`, `from=`, `pace=0` (frames as fast as the pads come), `draw=0|1`,
+`loss=P` (drop P% of the packets sent), `log=N` (libdatachannel's log,
+0 to 6). `test.py netplay` plays matches between processes over it
+("Testing", docs/NETPLAY.md "The match over WebRTC").
 
 ### Packages
 
@@ -489,7 +550,9 @@ sound (`--wav`) and the EEPROM file.
 each other (a cross build under qemu, a sanitized build, the WebAssembly
 build against x86). `test.py netplay BUILD [BUILD...]` runs the netplay
 harness and replays its recorded pads on each build (docs/NETPLAY.md,
-"The loopback harness"). `--renderer R` and `--audio A` pass the build's
+"The loopback harness"), and with the WebRTC transport plays matches
+between processes of the first build through port/tools/signal_server.py
+("Netplay"). `--renderer R` and `--audio A` pass the build's
 own options (the references are `soft`'s and `hle`'s), `--keep DIR`
 keeps each run's sound as `DIR/<v>-<scenario>.wav`. Recorded: legal, menus, battle and story in us, eu
 and jp (on Linux i386; eu's and jp's story checked by screenshots

@@ -311,15 +311,9 @@ void host_video_between(double phase) {
 #endif
 }
 
-void host_video_frame(void) {
-    if (!clocked)
-        ilog_line('R', 0);
-    host_vi_frame();
-    if (host_screenshot_prefix && host_screenshot_every && host_vi_count % host_screenshot_every == 0) {
-        char path[1024];
-        snprintf(path, sizeof path, "%s_%05u.bmp", host_screenshot_prefix, host_vi_count);
-        host_frame_shot(path);
-    }
+/* the window's events and the live pads' state (each retrace, and while
+   a netplay match waits for a peer: netmatch.c) */
+void host_video_events(void) {
 #ifdef PORT_HAVE_SDL
     if (!win)
         return;
@@ -339,6 +333,22 @@ void host_video_frame(void) {
             host_reset_button();        /* the console's reset button (main.c) */
     }
     keyboard();
+#endif
+}
+
+void host_video_frame(void) {
+    if (!clocked)
+        ilog_line('R', 0);
+    host_vi_frame();
+    if (host_screenshot_prefix && host_screenshot_every && host_vi_count % host_screenshot_every == 0) {
+        char path[1024];
+        snprintf(path, sizeof path, "%s_%05u.bmp", host_screenshot_prefix, host_vi_count);
+        host_frame_shot(path);
+    }
+#ifdef PORT_HAVE_SDL
+    if (!win)
+        return;
+    host_video_events();
     if (glctx) {
         int dw, dh;
         SDL_GL_GetDrawableSize(win, &dw, &dh);

@@ -236,6 +236,13 @@ EMSCRIPTEN_KEEPALIVE
 void host_reset_button(void) {
     if (nmi_pending)
         return;
+    if (host_netplay_active) {
+        /* (one console's reset would be that peer's alone: a desync) */
+        static int told;
+        if (!told++)
+            host_log("fuse64: no reset button in a netplay match\n");
+        return;
+    }
     nmi_pending = 1;
     nmi_at = host_now_ns() + NMI_DELAY_NS;
     if (host_verbose)
@@ -335,6 +342,8 @@ static void usage(const char *argv0) {
             "                      (docs/NETPLAY.md, \"The loopback harness\"); exits 1 on a desync\n"
             "  --rollback-test SPEC  restore K frames back and play them again, every E frames: the hashes\n"
             "                      and the whole state must come out the same; exits 1 if not\n"
+            "  --netplay SPEC      an online match (delay-based lockstep over WebRTC; docs/PORT.md, \"Netplay\"):\n"
+            "                      room=NAME,server=ws://HOST:PORT,players=N,player=K|auto,delay=D,...\n"
             "  --vi-raw            show the color image as it is, without the VI's filters\n"
             "  --scale N           gl-fast's internal resolution, N times the N64's (1 to 8; with a window and\n"
             "                      no --renderer, 3; else 1: within the thresholds of soft's; more: the picture\n"
@@ -619,7 +628,8 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(a, "--players") && i + 1 < argc)
             host_players = atoi(argv[++i]);
-        else if ((!strcmp(a, "--loopback") || !strcmp(a, "--rollback-test")) && i + 1 < argc) {
+        else if ((!strcmp(a, "--loopback") || !strcmp(a, "--rollback-test") || !strcmp(a, "--netplay")) &&
+                 i + 1 < argc) {
             netplay_mode = a + 2;
             netplay_spec = argv[++i];
             deterministic = 1;
@@ -702,6 +712,12 @@ int main(int argc, char **argv) {
     }
     if (deterministic < 0)
         deterministic = host_headless;
+    /* (a match: the virtual clock, paced by netmatch.c in real time; in a
+       window the window's renderer and enhancements, but no interpolation,
+       whose display clock is the loop's) */
+    int net_window = netplay_mode && !strcmp(netplay_mode, "netplay") && !host_headless;
+    if (net_window)
+        interp = 0;
     /* the renderer, when none was asked for (docs/PORT.md, "Which
        renderer"): with a window, the approximate OpenGL path with any
        enhancement on (the default: now the scale, 3, the window's 960x720),
@@ -710,7 +726,7 @@ int main(int argc, char **argv) {
        there is no OpenGL: host_gfx_init) */
     if (no_scale)
         host_gfx_scale = 1;
-    if (!renderer_given && !deterministic) {
+    if (!renderer_given && (!deterministic || net_window)) {
         if (!scale_given && !no_scale)
             host_gfx_scale = 3;
         /* (widescreen: on by default here, scaled; it rides on the scale, so

@@ -52,6 +52,13 @@ and the whole state the same); and the four players' recorded pads played
 again with --pads on each BUILD (the first one's and the others', a
 WebAssembly build under node, say), whose state hashes must be the
 harness's at every frame, and the references' (--save writes them).
+With a build that has the WebRTC transport (docs/PORT.md, "Netplay"),
+also matches between separate processes of the first BUILD over WebRTC
+through port/tools/signal_server.py on this machine: two players, then
+four (player=auto, 20% of the packets dropped), each peer's hash at every
+frame the same as the loopback harness's for the same pads; one paced in
+real time; and two peers whose hellos differ (the input delay), which must
+both refuse the match.
 
 A cross build (port/tools/cross-*.cmake) runs under the emulator its
 CMake cache names, or --qemu's; the WebAssembly build under node.
@@ -317,7 +324,8 @@ def netplay(builds, qemu=None, timeout=900):
             return r
 
         lb = "frames=2000,record=%s,hashes=%s" % (os.path.join(tmp, "pads4.txt"), os.path.join(tmp, "hashes4.txt"))
-        go("loopback 2", ["--input", script, "--loopback", "players=2,frames=2000,delay=3,loss=10,lat=2,jitter=2"])
+        go("loopback 2", ["--input", script, "--loopback", "players=2,frames=2000,delay=3,loss=10,lat=2,jitter=2,"
+                          "hashes=" + os.path.join(tmp, "hashes2.txt")])
         go("loopback 4", ["--input", script, "--loopback", "players=4,delay=2,loss=20,lat=3,jitter=4,seed=2," + lb])
         go("loopback fault", ["--input", script, "--loopback", "players=2,frames=1450,fault=1:1400"], want_fail=True)
         go("rollback", ["--input", script, "--players", "4", "--rollback-test", "depth=8,every=7,from=1,frames=2000"])
@@ -338,9 +346,87 @@ def netplay(builds, qemu=None, timeout=900):
                        "frame %s differs: %s, the harness's %s" % (bad, g[bad] if bad is not None else len(g),
                                                                   want[bad] if bad is not None else len(want)))
         digest = hashlib.sha1("\n".join(want).encode()).hexdigest() if want else None
+        if cache_value(builds[0], "FUSE64_NETPLAY_RTC") == "ON":
+            out += webrtc(builds[0], rom, script, env, tmp, qemu)
+        else:
+            out.append(("webrtc", True, "skipped: the build has no WebRTC transport"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return ver, out, digest
+
+
+def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
+    """netplay's matches between processes over WebRTC (docs/NETPLAY.md,
+    phase 3), through a signaling server of our own on this machine: a list
+    of (what, ok, note); the loopback checks' hash files in tmp first"""
+    out = []
+    srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "port/tools/signal_server.py"), "--port", "0"],
+                           stdout=subprocess.PIPE, text=True)
+    try:
+        port = int(srv.stdout.readline().split()[-1])
+
+        def match(name, n, spec, peer_spec=None, want=None, want_status=0, min_s=0):
+            procs, files = [], []
+            import time
+            t0 = time.time()
+            for k in range(n):
+                save = os.path.join(tmp, "save-%s-%d" % (name.replace(" ", "-"), k))
+                os.makedirs(save, exist_ok=True)
+                hashes = os.path.join(tmp, "rtc-%s-%d.txt" % (name.replace(" ", "-"), k))
+                files.append(hashes)
+                sp = "room=%s,server=ws://127.0.0.1:%d,ice=none,wait=60,hashes=%s,%s" % (
+                    name.replace(" ", "-"), port, hashes, peer_spec(k) if peer_spec else spec)
+                cmd = exe_of(build, qemu) + ["--headless", "--save-dir", save, "--input", script, "--netplay", sp, rom]
+                procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                              env=env))
+            errs, codes = [], []
+            for p in procs:
+                try:
+                    _, e = p.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    _, e = p.communicate()
+                    e += "\n(timed out)"
+                errs.append(e)
+                codes.append(p.returncode)
+            took = time.time() - t0
+            lines = [l for e in errs for l in e.splitlines() if l.startswith("netplay:")]
+            if want_status:
+                ok = all(c == want_status for c in codes) and any("can't play" in l for l in lines)
+                out.append((name, ok, "every peer refused it" if ok else "exits %s: %s" % (codes, errs[0][-800:])))
+                return
+            if any(codes):
+                out.append((name, False, "exits %s: %s" % (codes, "\n".join(e[-800:] for e in errs))))
+                return
+            got = [[l for l in open(f).read().split("\n") if l] for f in files]
+            ref = [l for l in open(want).read().split("\n") if l] if want and os.path.exists(want) else got[0]
+            bad = [k for k in range(n) if got[k] != ref]
+            if bad:
+                k = bad[0]
+                first = next((i for i in range(min(len(got[k]), len(ref))) if got[k][i] != ref[i]), None)
+                out.append((name, False, "peer %d's hashes differ from %s at line %s (%d lines, %d wanted)" % (
+                    k, "the loopback harness's" if want else "peer 0's", first, len(got[k]), len(ref))))
+            elif took < min_s:
+                out.append((name, False, "%.1f s: not paced (%.1f s at least)" % (took, min_s)))
+            else:
+                stats = [l for l in lines if "frames in" in l]
+                out.append((name, True, "%d frames, every peer's hash %s at every frame (%.1f s)%s" % (
+                    len(ref), "the loopback harness's" if want else "the same", took,
+                    "; " + stats[0].split(": ", 1)[1] if stats else "")))
+
+        match("webrtc 2", 2, None,
+              peer_spec=lambda k: "players=2,player=%d,delay=3,loss=10,pace=0,frames=2000" % (k + 1),
+              want=os.path.join(tmp, "hashes2.txt"))
+        match("webrtc 4", 4, "players=4,player=auto,delay=2,loss=20,pace=0,frames=2000,seed=2",
+              want=os.path.join(tmp, "hashes4.txt"))
+        match("webrtc paced", 2, None, peer_spec=lambda k: "players=2,player=%d,delay=2,frames=240" % (k + 1),
+              min_s=3.9)
+        match("webrtc refused", 2, None, peer_spec=lambda k: "players=2,player=%d,delay=%d,frames=100" % (k + 1, 2 + k),
+              want_status=3)
+    finally:
+        srv.kill()
+        srv.wait()
+    return out
 
 
 def tas(build, movie, emu_digest=None, qemu=None, draw=False, timeout=7200):

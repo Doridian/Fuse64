@@ -20,9 +20,13 @@ the four controllers are set as one each frame, the console's whole state
 can be saved and restored, a pointer-free state hash is the same on x86-64
 and WebAssembly, and a loopback harness plays two or four games in one
 process over a simulated lossy link with their hashes compared every frame
-(`test.py netplay`). "Where the port stands" has the requirements check,
-"What is built" the parts and their measurements. There is no transport
-yet: WebRTC (phase 3) is next.
+(`test.py netplay`). Phase 3 is done natively: `--netplay` plays a match
+between processes, on one machine or across the network, over WebRTC
+data channels (libdatachannel) found through a matchbox signaling server,
+delay-based lockstep paced in real time, with a handshake that refuses a
+mismatched peer; the page has no transport yet. "Where the port stands"
+has the requirements check, "What is built" the parts and their
+measurements.
 
 ## Requirements the port has to meet first
 
@@ -71,8 +75,8 @@ The requirements above, checked against the port as of 2026-12-04:
 
 | # | requirement | status |
 |---|---|---|
-| 1 | inputs alone | **met with the virtual clock** (`--deterministic`, implied by `--headless`, `--replay`, `--pads` and the harness). The game reads the clock only for the RNG's seed (40040.c, `osGetTime` at each main_code init; 14B0.c's scheduler times its frames with `osGetTime` too, but nothing reads those times: func_80001698 is a ZeroJump target no ROM code calls) and never the retrace count (52270.c's counter `D_802A8954`, func_80237F34, has no caller). With the virtual clock `osGetTime` is the run's own time, part of the snapshot, so the seed is the same on every peer given the same inputs. **Not met in a window's run**: that paces the retraces by the host's clock, and the seed comes from it. A peer has to run the virtual clock and pace frames itself (phase 3). The EEPROM is part of the state: peers must start from the same save (the battle setup reads none that was seen, but the lobby should send a hash of it, or start every peer from a blank one). |
-| 2 | one step on demand | **met inside the process**: main.c's loop is split at the frame's boundary (`run_to_retrace`, `do_retrace`), and `host_frame()` plays one frame from one boundary to the next with the pads set before it (`host_pads_set`). Drawing is optional (`host_gfx_no_draw`, `PORT_NO_DRAW`'s switch: the game's logic gives the same digest without it, docs/PORT.md "The TAS"). Missing: a window's and the page's main loop driven this way (they still run the loop by the clock). |
+| 1 | inputs alone | **met with the virtual clock** (`--deterministic`, implied by `--headless`, `--replay`, `--pads` and the harness). The game reads the clock only for the RNG's seed (40040.c, `osGetTime` at each main_code init; 14B0.c's scheduler times its frames with `osGetTime` too, but nothing reads those times: func_80001698 is a ZeroJump target no ROM code calls) and never the retrace count (52270.c's counter `D_802A8954`, func_80237F34, has no caller). With the virtual clock `osGetTime` is the run's own time, part of the snapshot, so the seed is the same on every peer given the same inputs. A window's ordinary run paces the retraces by the host's clock, and the seed comes from it; a match (`--netplay`) runs the virtual clock in a window too, and paces the frames itself ("The match over WebRTC"). The EEPROM is part of the state: a match starts every peer from a blank one by default, or from each peer's own whose SHA-1 the handshake compares. |
+| 2 | one step on demand | **met inside the process**: main.c's loop is split at the frame's boundary (`run_to_retrace`, `do_retrace`), and `host_frame()` plays one frame from one boundary to the next with the pads set before it (`host_pads_set`). Drawing is optional (`host_gfx_no_draw`, `PORT_NO_DRAW`'s switch: the game's logic gives the same digest without it, docs/PORT.md "The TAS"). A match's loop (netmatch.c) is `host_frame` steps, in a window too; the page's and a window's ordinary run still run the loop by the clock. |
 | 3 | lag frames | **met: a step is a retrace, and every retrace is a frame.** The port has no lag (docs/PORT.md, "Timing": the game's work takes no time on the virtual clock), so 412F0.c's frame counter `D_8029F600` goes up by one at each step; were a frame ever to span two retraces, it would do so the same way on every peer, since the clock is in the state. |
 | 4 | bit-identical floats | **met where checked**: the game's C, port/src and the host side are built with `-ffp-contract=off`, x86 with `-msse2 -mfpmath=sse` (i386 too), no `-ffast-math`, and `-fno-builtin` for the N64 side; `sinf`, `cosf` and `sqrtf` are port/src/gu.c's (libultra's algorithms; `sqrtf` is IEEE's correctly rounded square root). The host's libm is never called from game logic. Checked: x86-64 and wasm32 (node) give the same state hash at each of 2000 frames of a four-player battle (`test.py netplay`). Not checked here: i386 (no 32-bit toolchain on this machine now; its digest was x86-64's before), aarch64. |
 | 5 | save and restore | **met on Linux (ucontext threads, an ELF build with the reset's sections)**: "Snapshots" below; 5.7 MiB. Not on WebAssembly (Asyncify's fibers), Windows (the OS's fibers and stacks), macOS (host threads) or the scattered layout: there the contexts are the host's, and `--loopback`/`--rollback-test` stop with a message. |
@@ -197,6 +201,60 @@ two rounds and the result screen; the rollback test for 5000 frames
 from the arena (265 rollbacks); and with drawing (`draw=1`, soft: the
 framebuffers come out the same after a rollback too).
 
+### The match over WebRTC
+
+`fuse64 --netplay SPEC` (docs/PORT.md, "Netplay", has the options).
+
+- **Transport** (port/net/rtc.c): libdatachannel's C API. Each pair of
+  peers has one data channel, unordered with no retransmits; the session's
+  packets go over it as they are. libdatachannel calls back on its own
+  threads, which only queue; the match's loop takes the queue's events
+  (`nt_poll`) on the game's thread.
+- **Signaling**: libdatachannel's websocket client, speaking matchbox's
+  JSON (`IdAssigned`, `NewPeer`, `PeerLeft`, `Signal` with `Offer`,
+  `Answer` and `IceCandidate`; `KeepAlive` every 10 s): as in
+  matchbox_socket, the peer told of a new one offers, and holds its ICE
+  candidates until the answer has come. Checked with matchbox_server
+  0.15.0 (three peers) and port/tools/signal_server.py, a stand-in in
+  Python's standard library that the tests use.
+- **The handshake** (netmatch.c, the hello): the ROM's game code (us, eu
+  and jp don't play alike) and SHA-1, the retrace rate, the save's SHA-1
+  and whether it is blank, the players, the input delay, the player (or
+  auto: by the server's ids, sorted), and the first frame's retrace. Sent
+  every 100 ms until the peer's session packets come; a difference makes
+  both peers refuse the match (exit 3), as does a peer that comes when the
+  match has begun.
+- **The loop**: every peer boots alike (the virtual clock, the controllers
+  plugged in, the save) and waits at the first frame's boundary until
+  every other player's hello is in. Then the session's frame f is
+  retrace base + 1 + f, as in the harness: the local pad is given for
+  f + delay before f is played (the live pad, or the harness's scripted
+  players), a packet goes to each peer with every new input (else every
+  16 ms), and frame f is played (`host_frame`) when it is due (a frame
+  every 1/60 s from the start, 1/50 in eu) and `ns_ready`. Late pads mean
+  waiting; behind by more than four frames, the schedule starts again
+  from now; a frame played to catch up isn't drawn when the next is ready
+  too. Each frame's hash goes into the session, and a desync ends the match
+  (exit 1). At `frames=N` a peer lingers until every other one has
+  acknowledged all its inputs, so that none is left waiting.
+- **Not drawn, the same**: two peers with windows (SDL's dummy video,
+  soft, 1800 frames, 20% loss) gave the headless run's hash at every frame,
+  with half their frames not drawn (soft takes longer than a frame in
+  the arena).
+
+`test.py netplay` (with a build that has the transport, 5 more seconds):
+
+| check | what |
+|---|---|
+| webrtc 2 | two processes, players 1 and 2, delay 3, 10% of the packets dropped, 2000 frames unpaced: every peer's hash at every frame the loopback 2 check's (the same pads) |
+| webrtc 4 | four processes, `player=auto`, delay 2, 20% dropped, seed 2: the loopback 4 check's hashes |
+| webrtc paced | two processes, 240 frames paced in real time: 4 s, no waits for a pad, the hashes the same |
+| webrtc refused | two peers with different input delays: both refuse the match |
+
+On this machine (2026-12-04, us, x86-64, through 127.0.0.1): a match
+connects in 0.1 s; unpaced, 2000 frames take 0.4 s with two players
+(0.1 ms a frame undrawn), 1.1 s with four.
+
 ### Measurements
 
 us, x86-64, this machine (release flags `-O2`):
@@ -218,12 +276,18 @@ KiB, only drawn), the sbrk arena to a high-water mark.
 
 ## What is left
 
-- **Phase 3 (lockstep over WebRTC)**: the transport (libdatachannel,
-  the browser's), signaling; a frame loop driven by the session and
-  paced by the host (the virtual clock, a frame per 1/60 s, waiting when
-  an input is late; the window's and the page's loops as `host_frame`
-  steps); the version, ROM and save handshake; drawing only the frame
-  shown.
+- **Phase 3 on the page**: the browser's `RTCPeerConnection` and
+  `WebSocket` behind port/net/rtc.h (datachannel-wasm's binding is the
+  model), and the page's loop as `host_frame` steps (it yields to the
+  browser after each frame: Asyncify's `emscripten_sleep`); a native and
+  a browser peer in one match. Not started.
+- **Phase 3's rough edges**: the peers don't steer their clocks to each
+  other (a peer that is ahead waits for the late pads, which with a
+  delay above the latency it never does); the packages don't carry the
+  transport (CI's Ubuntu 22.04 has no libdatachannel: `PORT_NETPLAY=FETCH`
+  there, with OpenSSL, would); a player who leaves ends the match (phase
+  5 hands them to the CPU); a room is one match (matchbox's `?next=N`
+  isn't used).
 - **Phase 4 (rollback)**: prediction and re-simulation on the session's
   inputs (the snapshot and the harness are ready); undrawn re-simulated
   frames; the audio of re-simulated frames (played once, not again).
@@ -243,7 +307,7 @@ KiB, only drawn), the sbrk arena to a high-water mark.
    exchanging inputs through a simulated lossy, delayed link with
    comparing hashes every frame. Any desync fails CI. This is where
    determinism bugs are found, without a network.
-3. **Delay-based lockstep over WebRTC.** Every peer waits until it has
+3. **Delay-based lockstep over WebRTC** (native: done). Every peer waits until it has
    every player's input for frame *n*, with a fixed input delay of 2–3
    frames. It is simple and always correct, so it becomes the fallback.
 4. **Rollback.** Each peer predicts the missing inputs (repeat the last
@@ -258,9 +322,10 @@ KiB, only drawn), the sbrk arena to a high-water mark.
 ## Transport
 
 - **Native:** [libdatachannel](https://github.com/paullouisageneau/libdatachannel)
-  (MPL-2.0, C API `rtc/rtc.h`), vendored under `port/third_party/` and
-  built by the port's CMake. It brings its own ICE (libjuice), SCTP
-  (usrsctp) and DTLS (OpenSSL or mbedTLS).
+  (MPL-2.0, C API `rtc/rtc.h`): the system's, or fetched at a tag and
+  built by the port's CMake (`PORT_NETPLAY=FETCH`); nothing of it is in
+  the repository. It brings its own ICE (libjuice), SCTP (usrsctp) and
+  DTLS (OpenSSL or mbedTLS), and the websocket client the signaling uses.
 - **Browser:** the same C API over the browser's WebRTC
   ([datachannel-wasm](https://github.com/paullouisageneau/datachannel-wasm)
   is the reference for the binding), so `port/net/` has one code path.

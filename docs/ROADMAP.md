@@ -464,9 +464,13 @@ after the port runs battle mode correctly.
 - [x] NETPLAY.md phase 2, the loopback harness: two and four games in
   one process over a simulated lossy link, hashes compared every frame,
   a rollback smoke test; `test.py netplay`.
-- [ ] Phase 3, delay-based lockstep over WebRTC (the session,
-  port/net/session.c, is written; the transport, the paced loop and the
-  handshake aren't).
+- [x] Phase 3 natively, delay-based lockstep over WebRTC: `--netplay`
+  (libdatachannel's data channels, matchbox's signaling, the version,
+  ROM and save handshake, the session's frames paced in real time on the
+  virtual clock, in a window too); `test.py netplay` plays two and four
+  processes against the loopback harness's hashes.
+- [ ] Phase 3 on the page (the browser's WebRTC behind port/net/rtc.h),
+  and in the packages (CI's builds have no libdatachannel yet).
 - [ ] Phase 4, rollback; phase 5, the lobby; snapshots on WebAssembly,
   Windows and macOS.
 

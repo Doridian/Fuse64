@@ -469,8 +469,16 @@ after the port runs battle mode correctly.
   ROM and save handshake, the session's frames paced in real time on the
   virtual clock, in a window too); `test.py netplay` plays two and four
   processes against the loopback harness's hashes.
-- [ ] Phase 3 on the page (the browser's WebRTC behind port/net/rtc.h),
-  and in the packages (CI's builds have no libdatachannel yet).
+- [x] Phase 3 on the page: libdatachannel's C API over the browser's
+  WebRTC and WebSocket (port/net/web), so rtc.c is the page's transport
+  too, the match's waits the page's turns; an Online match form (room,
+  server, players). A page and native peers in one match
+  (port/tools/web_netplay.mjs, headless Chromium): every peer's hash the
+  loopback harness's.
+- [x] Phase 3 in the packages: CI's Linux, Windows and macOS builds fetch
+  libdatachannel and link it with OpenSSL statically
+  (`PORT_NETPLAY=FETCH`), the page has the browser's; CI's Linux
+  AppImage, built in its container here, played a native peer.
 - [ ] Phase 4, rollback; phase 5, the lobby; snapshots on WebAssembly,
   Windows and macOS.
 

@@ -20,8 +20,8 @@ terms they are here. No package carries any of the ROM's data
 | mupen64plus-rsp-cxd4 (Iconoclast): the RSP's vector arithmetic | followed in `port/host/rsp.c` | CC0 1.0 (public domain dedication); see below |
 | SDL2 | the native build links it (statically on Windows; inside the AppImage); the WebAssembly build uses Emscripten's SDL2 port | zlib; see below |
 | libepoxy | the native build's OpenGL loader (as SDL2) | MIT; see below |
-| libdatachannel (Paul-Louis Ageneau), with libjuice, usrsctp and plog | the native build's netplay transport (`port/net/rtc.c`), linked when CMake finds it or `PORT_NETPLAY=FETCH` fetches and builds it; nothing of it in the repository | MPL-2.0 (libdatachannel, libjuice), BSD-3-Clause (usrsctp), MIT (plog); see below |
-| OpenSSL | libdatachannel's DTLS (as libdatachannel) | Apache-2.0 |
+| libdatachannel (Paul-Louis Ageneau), with libjuice, usrsctp and plog | the native build's netplay transport (`port/net/rtc.c`), linked when CMake finds it or `PORT_NETPLAY=FETCH` fetches and builds it (the released packages: statically); nothing of its code in the repository. The page's binding (`port/net/web`) implements the part of its C API that rtc.c uses over the browser's WebRTC, with its names and meanings, written here (datachannel-wasm, the same author's, MPL-2.0, was the reference; none of its code) | MPL-2.0 (libdatachannel, libjuice), BSD-3-Clause (usrsctp), MIT (plog); see below |
+| OpenSSL | libdatachannel's DTLS (as libdatachannel; the released packages link it statically) | Apache-2.0 |
 | matchbox (Johan Helsing): its signaling protocol | spoken by `port/net/rtc.c` and `port/tools/signal_server.py`, written here from the protocol (no code of matchbox's) | matchbox is MIT or Apache-2.0 |
 | MinGW-w64 runtime, winpthreads | the Windows build links them statically (the release's licenses archive has their texts) | ZPL 2.1 and public domain (runtime), MIT (winpthreads) |
 | compiler-rt | the Windows and WebAssembly builds' compiler runtime | Apache-2.0 with LLVM exception |
@@ -274,7 +274,11 @@ URLs above (the tag a fetched build uses is `PORT_LIBDATACHANNEL_TAG` in
 (c) the usrsctp authors, the University of Delaware and others: its
 LICENSE.md) and its logging [plog](https://github.com/SergiusTheBest/plog)
 (MIT, Copyright (c) 2016 Sergey Podobry): their texts are in their
-repositories and go with a package that carries them.
+repositories and go with a package that carries them: a fetched build
+copies libdatachannel's, libjuice's, usrsctp's and plog's into
+`BUILD/licenses`, and CI's packages carry those and OpenSSL's (the
+AppImage in `usr/share/doc/fuse64`, the app in
+`Contents/Resources/licenses`, Windows' in the licenses archive).
 
 ## musl libc
 

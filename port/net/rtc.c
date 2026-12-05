@@ -11,6 +11,10 @@
  * peer told of a new one makes the offer (so two never offer to each
  * other), and the offerer holds its candidates until the answer has come.
  * The answerer's data channel is the offerer's (in-band, "fuse64").
+ *
+ * On the page the same code runs over the browser's WebRTC and WebSocket
+ * (port/net/web: libdatachannel's C API bound to them); there the
+ * callbacks come from nt_poll itself (rtc_web_pump), not other threads.
  */
 #ifdef PORT_HAVE_RTC
 
@@ -437,6 +441,10 @@ void nt_close(NetTransport *t) {
 }
 
 int nt_poll(NetTransport *t, NtEvent *ev) {
+#ifdef __EMSCRIPTEN__
+    /* (the browser's events since the last poll: their callbacks queue) */
+    rtc_web_pump();
+#endif
     memset(ev, 0, sizeof *ev);
     ev->link = -1;
     free(t->last);

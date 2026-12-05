@@ -6,7 +6,8 @@
 BUILD is a Linux build directory with SDL (x86-64 or aarch64, not a cross
 build).  As DozerEncore's package: linuxdeploy puts the executable, SDL2
 and libepoxy (and what they link) in an AppDir, with the desktop entry and
-the icon (port/res) and the licenses (LICENSE, NOTICES.md); libGL and the
+the icon (port/res) and the licenses (LICENSE, NOTICES.md, BUILD/licenses:
+the fetched libdatachannel's and its parts'); libGL and the
 system's base libraries stay the host's (linuxdeploy's exclude list).
 Where the system's SDL2 is sdl2-compat (which loads SDL3 at run time),
 SDL3 goes in too.  The AppImage carries none of the ROM's bytes: the
@@ -72,14 +73,17 @@ def needed(path):
     return libs
 
 
-def rom_free(path, version):
+def rom_free(path, version, build):
     if not ROM:
         # (without the ROM nothing can be compared: the build from the
         # snapshot compiled the game's C without its data, as cdata.json says)
         print("appimage: no ROM here, so no rom_free_check.py on %s" % path)
         return
+    # (--objects, as the build's own check: a run that isn't in the build's
+    # objects is a library's, the same by chance: static OpenSSL's hex
+    # digits are libultra's _Litob's, PORT_NETPLAY=FETCH)
     r = subprocess.run([sys.executable, os.path.join(HERE, "rom_free_check.py"), path, "--max", "0", "-q",
-                        "--version", version, "--rom", ROM],
+                        "--version", version, "--rom", ROM, "--objects", os.path.join(build, "CMakeFiles")],
                        capture_output=True, text=True)
     print("appimage: " + (r.stdout.splitlines() or [""])[0])
     if r.returncode:
@@ -129,7 +133,7 @@ def main():
     libs = needed(exe)
     if not any(k.startswith("libSDL2") for k in libs):
         sys.exit("appimage: %s has no SDL2 (a headless build)" % exe)
-    rom_free(exe, version)
+    rom_free(exe, version, build)
 
     out = os.path.abspath(a.out or os.path.join(build, "fuse64-%s-%s.AppImage" % (version, arch)))
     work = os.path.join(build, "appimage")
@@ -139,6 +143,11 @@ def main():
     os.makedirs(doc)
     for f in ("LICENSE", "NOTICES.md"):
         shutil.copy(os.path.join(ROOT, f), doc)
+    # (and those of what the build fetched and linked in: libdatachannel's,
+    # PORT_NETPLAY=FETCH; CI adds OpenSSL's there)
+    lic = os.path.join(build, "licenses")
+    for f in sorted(os.listdir(lic)) if os.path.isdir(lic) else []:
+        shutil.copy(os.path.join(lic, f), doc)
     cmd = [linuxdeploy(a.linuxdeploy, arch), "--appdir", appdir, "-e", exe,
            "-d", os.path.join(PORT, "res/fuse64.desktop"), "-i", os.path.join(PORT, "res/fuse64.png"),
            "--output", "appimage"]
@@ -160,7 +169,7 @@ def main():
     if r.returncode or not os.path.exists(out):
         sys.exit("appimage: linuxdeploy failed (%s):\n%s" % (os.path.join(work, "linuxdeploy.log"),
                                                              (r.stdout + r.stderr)[-3000:]))
-    rom_free(os.path.join(appdir, "usr/bin/fuse64"), version)
+    rom_free(os.path.join(appdir, "usr/bin/fuse64"), version, build)
 
     # what went in, and that it starts
     lib = os.path.join(appdir, "usr/lib")

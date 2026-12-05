@@ -49,6 +49,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+void host_page_wait(double ms);
+#endif
 
 #include "../net/session.h"
 #include "../net/sha1.h"
@@ -178,6 +182,14 @@ static double now_ms(void) {
 }
 
 static void sleep_ms(double ms) {
+#if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
+    /* (the page: the browser's turn, its events, the picture shown) */
+    host_page_wait(ms);
+    return;
+#elif defined(__EMSCRIPTEN__)
+    emscripten_sleep(ms < 1 ? 0 : (unsigned)ms);
+    return;
+#endif
     if (ms <= 0)
         return;
 #ifdef _WIN32

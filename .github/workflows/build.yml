@@ -2,7 +2,9 @@ name: Build
 
 # The port, Fuse64, for Linux (x86-64, arm64: AppImages), Windows (x86-64),
 # macOS (arm64: an app in a dmg) and the WebAssembly page, on every push and
-# pull request.  Everything is built from the repository alone
+# pull request.  Each carries the netplay transport (docs/PORT.md,
+# "Netplay"): libdatachannel fetched and built in with OpenSSL linked
+# statically (PORT_NETPLAY=FETCH) natively, the browser's WebRTC on the page.  Everything is built from the repository alone
 # (port/snapshot/us, docs/PORT.md "The snapshot"): no ROM is needed, and
 # none of its bytes is in any artifact (the game's C is compiled without
 # its data, below); the player gives the port their own ROM at run time.  A push to
@@ -51,7 +53,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config libsdl2-dev libepoxy-dev file
+          sudo apt-get install -y cmake ninja-build pkg-config libsdl2-dev libepoxy-dev libssl-dev git file
           # 22.04's own clang (14) is too old; apt.llvm.org's, with lld
           curl -sSLfo llvm.sh https://apt.llvm.org/llvm.sh
           sudo bash llvm.sh $LLVM_VERSION
@@ -62,8 +64,13 @@ jobs:
           release=
           case "$GITHUB_REF" in refs/tags/v*) release=$GITHUB_REF_NAME ;; esac
           cmake -S port -B build/port -G Ninja -DPORT_SNAPSHOT=ON "-DPORT_RELEASE=$release" \
-              -DCMAKE_C_COMPILER=clang -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld
+              -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld \
+              -DPORT_NETPLAY=FETCH -DOPENSSL_USE_STATIC_LIBS=TRUE
+          # (the netplay transport is in)
+          grep -q PORT_HAVE_RTC build/port/compile_commands.json
           cmake --build build/port
+          # OpenSSL's license, for the AppImage (appimage.py takes BUILD/licenses)
+          cp /usr/share/doc/libssl-dev/copyright build/port/licenses/OpenSSL-copyright
 
       - name: Package (AppImage)
         timeout-minutes: 15
@@ -95,6 +102,8 @@ jobs:
             mingw-w64-clang-x86_64-python
             mingw-w64-clang-x86_64-SDL2
             mingw-w64-clang-x86_64-libepoxy
+            mingw-w64-clang-x86_64-openssl
+            git
             zip
 
       - name: Build
@@ -103,8 +112,12 @@ jobs:
           case "$GITHUB_REF" in refs/tags/v*) release=$GITHUB_REF_NAME ;; esac
           # PORT_STATIC (the default here): SDL2 and libepoxy linked in
           # MSYS2's python, not the runner's own (which CMake would find first)
+          # the netplay transport: libdatachannel fetched and built in, OpenSSL static
           cmake -S port -B build/port -G Ninja -DPORT_SNAPSHOT=ON "-DPORT_RELEASE=$release" \
-              -DCMAKE_C_COMPILER=clang "-DPython3_EXECUTABLE=$(cygpath -m "$(command -v python3)")"
+              -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+              "-DPython3_EXECUTABLE=$(cygpath -m "$(command -v python3)")" \
+              -DPORT_NETPLAY=FETCH -DOPENSSL_USE_STATIC_LIBS=TRUE
+          grep -q PORT_HAVE_RTC build/port/compile_commands.json
           cmake --build build/port
 
       - name: Package
@@ -120,9 +133,11 @@ jobs:
           d=fuse64-licenses
           mkdir -p $d
           cp LICENSE NOTICES.md $d/
-          for p in SDL2 libepoxy libwinpthread winpthreads; do
+          for p in SDL2 libepoxy libwinpthread winpthreads openssl; do
               cp -r /clang64/share/licenses/$p $d/$p 2>/dev/null || true
           done
+          # libdatachannel's and its parts' (the fetched build's)
+          cp build/port/licenses/* $d/
           zip -r $d.zip $d
 
       - uses: actions/upload-artifact@v7
@@ -146,7 +161,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install tools
-        run: brew install libepoxy pkgconf ninja dylibbundler lld
+        run: brew install libepoxy pkgconf ninja dylibbundler lld openssl@3
 
       # SDL2 itself, linked in: Homebrew's sdl2 is sdl2-compat, which loads
       # SDL3 at run time (a library dylibbundler can't see)
@@ -169,11 +184,15 @@ jobs:
           release=
           case "$GITHUB_REF" in refs/tags/v*) release=$GITHUB_REF_NAME ;; esac
           # (macOS 11 and later, as SDL2's build and the Info.plist)
+          # (the netplay transport: libdatachannel fetched and built in,
+          # Homebrew's OpenSSL linked statically)
           cmake -S port -B build/port -G Ninja -DPORT_SNAPSHOT=ON "-DPORT_RELEASE=$release" -DPORT_STATIC=ON \
-              -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-          # a window and the OpenGL renderer, not a headless build
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+              -DPORT_NETPLAY=FETCH "-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" -DOPENSSL_USE_STATIC_LIBS=TRUE
+          # a window, the OpenGL renderer and the netplay transport, not a headless build
           grep -q PORT_HAVE_SDL build/port/compile_commands.json
           grep -q PORT_HAVE_GL build/port/compile_commands.json
+          grep -q PORT_HAVE_RTC build/port/compile_commands.json
           cmake --build build/port
 
       - name: Package (app in a dmg)
@@ -199,6 +218,8 @@ jobs:
           cp LICENSE NOTICES.md "$c/Resources/licenses/"
           cp SDL2-*/LICENSE.txt "$c/Resources/licenses/SDL2-LICENSE.txt"
           cp "$(brew --prefix libepoxy)/COPYING" "$c/Resources/licenses/libepoxy-COPYING" 2>/dev/null || true
+          cp "$(brew --prefix openssl@3)/LICENSE.txt" "$c/Resources/licenses/OpenSSL-LICENSE.txt" 2>/dev/null || true
+          cp build/port/licenses/* "$c/Resources/licenses/"
           # libepoxy from Homebrew, in the bundle
           dylibbundler -od -b -x "$c/MacOS/fuse64" -d "$c/Frameworks" -p @executable_path/../Frameworks/ < /dev/null
           otool -L "$c/MacOS/fuse64"
@@ -234,6 +255,8 @@ jobs:
           case "$GITHUB_REF" in refs/tags/v*) release=$GITHUB_REF_NAME ;; esac
           emcmake cmake -S port -B build/web -G Ninja -DPORT_SNAPSHOT=ON "-DPORT_RELEASE=$release" \
               -DPORT_WASM_TARGET=web
+          # (the netplay transport: the browser's WebRTC, port/net/web)
+          grep -q PORT_HAVE_RTC build/web/compile_commands.json
           cmake --build build/web
 
       - name: Assemble the site

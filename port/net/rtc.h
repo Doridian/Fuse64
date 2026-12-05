@@ -3,7 +3,8 @@
  * channels to every other peer of a room, found and connected through a
  * signaling server that speaks matchbox's protocol (matchbox_server, or
  * port/tools/signal_server.py).  Natively it is libdatachannel's C API
- * (its websocket client for the signaling too).
+ * (its websocket client for the signaling too); on the page, the same
+ * C API over the browser's RTCPeerConnection and WebSocket (port/net/web).
  *
  * The room's peers are links, numbered from 0 in the order they appear.
  * Each link's one data channel is unordered and unreliable (no

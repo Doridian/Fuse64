@@ -2,9 +2,9 @@
 
 What the archives hold, how the game finds it, and what is known about each
 format. This started as phase 5's inventory; the pictures ("Pictures as
-PNGs"), the models ("Models as yaml") and the stage maps ("Stage maps as
-yaml") are converted to editable files and rebuilt, the rest is still
-research. Offsets and addresses are US's
+PNGs"), the models ("Models as yaml"), the stage maps ("Stage maps as
+yaml") and the stored tables ("Stored tables as yaml") are converted to
+editable files and rebuilt, the rest is still research. Offsets and addresses are US's
 (`NBME`) unless said otherwise; the EU and JP differences are in "US and
 EU" and "US and JP" below.
 
@@ -43,7 +43,7 @@ Counts by class, bank 0x18 (`tools/inventory.py us`):
 | `sound_seq` | 1 | 1.04 MB | 1.04 MB | entry 32, `"S2"`: 47 MIDI-like sequences and an ALBankFile |
 | `sound_wave` | 1 | 1.08 MB | 1.08 MB | entry 33, `"T2"`: a table of 762 8-byte records, then waves |
 | `audio_data` | 2 | 86 KB | 86 KB | entries 71, 72: 32-byte blocks (not understood) |
-| `table` | 3 | 3.8 KB | 3.8 KB | entries 220, 221, 267, stored, read in place (not decoded) |
+| `table` | 3 | 3.8 KB | 3.8 KB | entries 220, 221, 267, stored, read by main_code with the open-file API ("The stored tables") |
 | `model_nodl` | 2 | | | entries 79, 472: a "64" container without a display list |
 
 866 entries are Hudson-LZSS (`docs/COMPRESSION.md`); the 7 stored ones are
@@ -94,7 +94,7 @@ ROM address from each open file (offset 4) and hands it to the audio
 code (`func_802690DC` for 32, `func_80267730` for 33), which reads the
 ROM itself. Entries `0xDC` and `0xDD` (220, 221) and `0x10B` (267) are
 opened and read with `func_80226604` / `func_8022616C` directly
-(`93850.s`, `9CAB0.s`, `A2840.s`). Entries 71 and 72 are not LZSS either,
+(`949A0.c`, `9CAB0.c`, `A2840.c`; "The stored tables"). Entries 71 and 72 are not LZSS either,
 so they are read the same way; nothing with an immediate id was found.
 
 Callers with an immediate id (found by scanning the asm for calls of the
@@ -338,18 +338,60 @@ passes `0x234`, 564, which is a model.
 
 ### The stored tables (220, 221, 267)
 
-Entry 220 (2882 bytes) is a **directory and its data**: 64 records of 7
-bytes, `{u8 group (1-10), u8 kind (1 or 3), u8 number, u16 offset, u16
-length}`, where each offset is the previous offset plus the previous length
-(0, 0x1E, 0x51, 0x72, ...; the last ends at 2433), then 2434 bytes
-those offsets point into (the records' lengths are 18 to 54). 221 (820
-bytes) is 41 records of 20 bytes of small parameters
-(`18 00 00 00 00 00 00 00 00 46 00 8C 01 00 30 01 04 05 3C 07`; the last
-two are almost empty). 267 (92 bytes) is a table of small signed values
-(`0A 03 72 FF F7 00 37 00 5A A0 08 2D ...`), not decoded. All three are
-read in place with the open-file API (above), so they are configuration
-tables (character or enemy parameters, perhaps), not data that goes
-through the cache.
+Three small entries that main_code reads with the open-file API (above),
+not through the cache, so they are stored. They are the same bytes in us,
+eu and jp. The formats come from their readers; the field names below are
+the struct members the code copies them to (`tools/assetlib/bm64table.py`
+has the details, "Stored tables as yaml" the editable form).
+
+**Entry 220** (2882 bytes), read whole into a `malloc`'d copy by
+`func_8027A640` (`src/949A0.c`), is a **directory and its records**: 64
+directory entries of 7 bytes, `{u8 key[3], u16 offset, u16 length}`, ended
+by a byte `0x80`, then the records' data, each at `offset` from just after
+the `0x80` (each follows the one before; nothing reads `length`). The key
+is compared with the low halves of `func_8023A840()`'s `unk4`, `unk8` and
+`unkC`, each plus one (the keys run `1-10`, `1` or `3`, `1-10`); the first
+match is the record used, and with none every row below stays 0. A record
+is:
+
+- items `{u8 c, u8 x, u8 y, u8 z}` up to a byte `0xF8` or `0x88`, and after
+  an `0xF8` a second list up to the `0x88`: `func_8027D398`
+  (`src/97610.c`) takes the first when `func_8023A840()->unk10` (the
+  "mode") is 0, the second otherwise, and an object whose `unk1C` is
+  `(x, y, z)` calls `func_8027B828(c, x, y, z)`, which is
+  `func_8027AA74(c, ...)` at that cell;
+- `0x88`, then rows `{u8 row, u8 three[3], u8 three[3]}` up to a byte
+  `0xF0`: `func_8027A640` copies the second three into `D_802AFE88[row]`
+  in mode 0, the first in mode 1, and sets row 9 of each column whose sum
+  is at most 100 to 100 minus the sum. An object in neither list calls
+  `func_8027B8D4(x, y, z, column)` (column 0, 1, 2 by its `unk1A &
+  0x60`), which draws `func_80234248(100)` against the column's running
+  sum and calls `func_8027AA74(row, ...)` for the row it lands in (rows 6
+  and 9, and none, make nothing).
+
+So the lists place specific things (`c`) at given cells and the rows are
+percentages of each `func_8027AA74` kind for the rest, per key and mode.
+
+**Entry 221** (820 bytes) is 41 records of 20 bytes, read by
+`func_80285A8C` (`src/9CAB0.c`, and inlined in `src/A1EA0.c`) one at a
+time: record `i` for the slot whose `D_800BA8E8[...].unk0` is `i`
+(it seeks to `20 * i`; there is no count), into the slot's
+`UnkStruct_80288040`: `u8 unk1F, unk3E, unk3C, unk3D, unk50.b[0], unk1E;
+u32 unk24; s16 v` (`unk2C = 2 * v * 0.01`)`; u8 unk1D, unk44, unk6C,
+unk6D, unk70, unk74, unk7C, unk7E` (`unk70` and `unk74` become floats).
+When `func_8023A840()->unk10` is 0 the code then halves `unk2C`, doubles
+`unk3E` and takes one off `unk6D` if it is 2 or more. The last two records
+are almost all zero.
+
+**Entry 267** (92 bytes) is read whole into a 200-byte stack buffer by
+`func_802883B0` (`src/A2840.c`): a u8 count (10, `D_802A1B70`; at most 16,
+`D_800BC9F0`'s size), then 9-byte records `{u8 unk0, u8 unk1, s16 x, y,
+z, u8 unk2}`, and a zero to make the size even. `func_80288C40` uses a
+record for an object whose `D_800BA8E8[...].unk2` is `unk0 + 0xDE` and
+whose counter (`unk4C`) is `unk1`: `(x, y, z)` is an offset from the
+object, turned by its direction (`unk50.b[1]`, eight steps of 45
+degrees), passed to `func_8028E8A4`; when the counter reaches `unk2` it
+returns 0.
 
 ## Sound (entries 32 and 33, 2.1 MB)
 
@@ -494,7 +536,12 @@ found yet: us's font pictures (304, 305) are the same in jp.
    which ids the overlays that don't call `0x0D00` with a constant load
    (and whether 311, 320, ..., 599 are used),
    and what `func_802511EC` and `func_80286CA8` make.
-5. **The stored tables** 220, 221, 267 and the audio blocks 71, 72.
+5. **The stored tables** 220, 221, 267 are answered ("The stored tables"
+   above, "Stored tables as yaml" below). Left: what `func_8023A840()`'s
+   `unk4`, `unk8`, `unkC` and `unk10` (220's key and mode) and
+   `func_8027AA74`'s kinds are, which slot reads which 221 record, and
+   what 221's and 267's fields do past the struct members they land in.
+   The audio blocks 71, 72 are still open.
 6. **Sound.** How S2's ALBankFile, S2's 0x98B8-0xE0D28 region and T2
    relate; T2's second header; the encoding of the samples (VADPCM, as
    libultra's would be, or something else); why the sequence blocks are
@@ -744,6 +791,77 @@ the text. The port reads the maps from the ROM through the game's own
 loader (`func_8026FC08` through the asset cache), so a ROM with the
 rebuilt bank is all it needs to show an edited map.
 
+## Stored tables as yaml (phase 5, done)
+
+`make extract` turns the three stored tables of bank 0x18 (220, 221, 267)
+into a yaml each, and `make` packs them back into the same bytes, stored
+as before: `tools/assetlib/bm64table.py` is the converter (its docstring
+has the formats, "The stored tables" above the code that reads them),
+`tools/assets.py` calls it for those three entry numbers, and
+`tools/test_assets.py` tests it (each table rebuilds byte for byte in us,
+eu and jp, an edit of a 221 field changes those two bytes only; synthetic
+tables of each kind round trip, a field edit changes that field, an item
+more moves the 220 records after it, and what the readers can't take is
+refused).
+
+```
+assets/bank18/220.tbl.yaml     each the table (archive.yaml lists it in place of NNN.raw)
+assets/bank18/221.tbl.yaml
+assets/bank18/267.tbl.yaml
+```
+
+A file's `reader:` names the function whose format it is. The keys are the
+struct members the code copies each value to (`unk50_b0` for
+`unk50.b[0]`); nothing is named beyond what the code shows.
+
+```
+reader: func_8027A640  # see tools/assetlib/bm64table.py
+records:  # in directory order; the first whose key matches is used
+- key: [1, 1, 2]
+  mode0: [[9, 2, 5, 1], [3, 3, 4, 0x13], [3, 0x2D, 2, 0x16]]
+  mode1: [[3, 3, 4, 0x13], [9, 2, 5, 1]]
+  rows:
+  - {row: 0, mode1: [0, 0, 0], mode0: [0, 0, 50]}
+  - {row: 1, mode1: [80, 0, 0], mode0: [90, 0, 50]}
+  ...
+```
+
+- **220**: a record per key; `mode0` and `mode1` are the two lists of `[c,
+  x, y, z]` (a record without the `0xF8` has no `mode1`), `rows` the
+  percentage rows, each with its mode 1 and mode 0 columns. The directory's
+  offsets and lengths are regenerated, so a list or row more or less just
+  moves the records after it. `pack` refuses what the readers would
+  misread: a list byte `0x88` (or `0xF8` in `mode0`, which the mode-1 scan
+  looks for byte by byte), a row outside 0-9, a key starting `0x80`.
+- **221**: a line per record, `{unk1F: 24, ..., unk24: 0x00000046, unk2C:
+  140, ...}  # i`, `unk2C` the s16 as stored (the struct gets 2% of it).
+  Records can be added at the end (the code has no count).
+- **267**: a line per record, `{unk0, unk1, pos: [x, y, z], unk2}`; the
+  count is written from the list (at most 16), and the file must stay
+  within the reader's 200-byte buffer.
+- Every table is padded to an even size with a zero (267 has one, 220 and
+  221 are even); other trailing bytes would be a `tail:` in hex (none).
+
+An edit seen in play: every 220 record emptied (no lists, no rows, so row 9
+is 100 in every column and `func_8027B8D4` makes nothing), bank 0x18
+rebuilt with `assets.build_bank` and written over a copy of the us ROM
+(everything after 220 moves; a control copy with the bank rebuilt
+unchanged runs identically to the original). The port (the node build,
+`PORT_WARP=151 PORT_DIGEST=... --headless --deterministic --input
+tools/inputs/battle.us.txt --frames 3000`, screenshots every 500
+retraces): the digest is the same as the original's until frame 1608,
+when the random generator's draw count first differs; at retrace 2000 the
+edited round is already over (the results screen) where the original's is
+still on, with 1:50 left.
+
+### Reuse by the PC port (stored tables)
+
+`parse(bytes, reader)` gives `{reader, records, tail}` and `pack()` is its
+inverse; `to_yaml`/`from_yaml` are the text; `ENTRIES` maps the entry
+numbers to their readers. The port reads the tables from the ROM through
+the game's own open-file API, so a ROM with the rebuilt bank is all it
+needs.
+
 ## The pack
 
 A resource pack is the asset archive as these editable files, zipped, made
@@ -802,8 +920,8 @@ what an editor makes of it.
 
 ## Not yet
 
-The stored tables and the sound entries are still
-`NNN.bin`/`NNN.raw`. What they need:
+The sound entries (32, 33) and the audio blocks (71, 72) are still
+`NNN.raw`. What they need:
 
 - The ROM link places the bank by its contents' sizes: `rom.py` already packs
   archives from `assets/bankNN/` and refuses a bank that outgrows its

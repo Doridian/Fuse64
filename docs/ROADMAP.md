@@ -253,7 +253,7 @@ evidence for the flags):
 330), burned down as they are understood (the passes of 2026-11-28/29
 found few per object, and paused).
 
-## Phase 5 — assets
+## Phase 5 — assets (done)
 
 Inventory the asset banks (models, textures, palettes, animations, the
 sound banks and sequences), extract them to editable formats, and rebuild
@@ -318,8 +318,14 @@ uncompressed compact sequence; the loops as SGI's loop metas) and T2's
 voice scripts a text of `func_80267A18`'s instructions with labels; both
 rebuild byte for byte in us, eu and jp, a transposed sequence is heard
 in the port; docs/ASSETS.md, "Sequences as MIDI" and "The voice scripts
-as text". Next: the meaning of the cells' untested bits and of the
-tables' keys.
+as text". Every bit of a stage map cell and the
+stored tables' keys are understood from the code that reads them (the
+other modules' cell readers, the rooms' setup in 54E40, the items of
+93850/949A0 and the enemies of 9CAB0/A2840): the yaml's legend says what
+each cell value does, and the tables' comments what their keys and
+fields are (docs/ASSETS.md, "Stage maps", "The stored tables"). Every asset of the ROM is
+now an editable file that rebuilds byte for byte; what is left is
+meaning the code alone doesn't give (docs/ASSETS.md, "Open questions").
 
 ## Phase 6 — PC port
 

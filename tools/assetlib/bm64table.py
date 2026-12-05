@@ -12,16 +12,25 @@ and its selected record by func_8027D398 (src/97610.c):
   a directory of 7-byte records, ended by a byte 0x80:
         u8 key[3]     compared with the low halves of func_8023A840()'s
                       unk4, unk8 and unkC, each plus one; the first
-                      record that matches is the one used
+                      record that matches is the one used.  54E40's
+                      func_8023D0F8 sets them from the room (D_802AC5D4):
+                      in the story the world (0-5), its stage (0-3; the
+                      rooms D_802A04C8[world]) and the room in the stage
+                      (0 in stages 1 and 3, one room each), in battle 9,
+                      0 and the battle stage (rooms 0x90-0x99).  So the
+                      keys are [world, stage, room] from 1: the story's
+                      multi-room stages 1 and 3, and [10, 1, 1-10]
+                      battle's ten stages
         u16 offset    of the record's data, from just after the 0x80
         u16 length    of the record's data (no code reads it)
   then the records' data, each:
         items {u8 c, u8 x, u8 y, u8 z} up to a byte 0xF8 or 0x88: `mode0`
         and, after a 0xF8, more items up to the 0x88: `mode1`
               func_8027D398 takes mode0 when func_8023A840()->unk10 (the
-              "mode" here) is 0, mode1 otherwise; an object whose unk1C
-              is (x, y, z) calls func_8027B828(c, x, y, z), which is
-              func_8027AA74(c, ...) at that cell.  It looks for
+              "mode" here: the save's setting, func_8028A060(3), 0 in
+              battle) is 0, mode1 otherwise.  When a block is destroyed
+              (97610), the one whose cell (x, layer, z) is the item's
+              makes item c there (func_8027B828 -> func_8027AA74(c)).  It looks for
               the 0xF8 and 0x88 byte by byte, and func_8027A640 for the
               0x88, so no byte of the lists can be 0x88 (nor 0xF8 in mode0)
         0x88
@@ -35,8 +44,25 @@ and its selected record by func_8027D398 (src/97610.c):
               0x60), which picks a row with that column's values as
               percentages (func_80234248(100) against their running sum)
               and calls func_8027AA74(row, ...) at the cell, except for
-              rows 6 and 9, which make nothing
+              rows 6 and 9, which make nothing; the column is the block's
+              class (a stage map cell's 0x60 bits: 0x20, 0x40, 0x60)
         0xF0
+
+  An item kind (func_8027AA74, what a player who takes it gets, 93850's
+  func_802797BC): 0 the bomb's range +1 (D_800AEDF0[i].unk20, up to 4, 7
+  with flags 1 or 4), 1 a bomb more (unk1C, up to 8), 2 and 3 the
+  player's flags 1 and 2, 4 func_8024512C(i, 2), 5 one of six effects
+  for 1200 frames (func_80279628), 6 one of seven (func_80279560), 7 and
+  8 one and five of func_8023A840()->unk1C, which at 50 adds one to
+  unk18 (the count 54E40 starts at 3 and takes one off when the player
+  is lost); 9-80 the ones kept in the save, made once
+  (func_802791C4 gives the save flag; one taken is never made again):
+  9-44 the story's stage flags 0-2 (flag 0x2C + 20 world + 5 stage + i;
+  6 a world, 3 per stage 0 and 2), 45-56 flag 3 of the same stages
+  (9CAB0 drops them at the 30th, 60th and 90th enemy beaten, D_802A1AF0),
+  57-62, 63-68, 69-74 and 75-80 the flags 2-7, 13-18, 24-29 and 35-40.
+  The models are entries 18-24, 30, 31 for kinds 0-8, and 25-29 for the
+  five groups from 9 (func_8027A4E8).
 
   The yaml writes the records in directory order with their data; the
   offsets and lengths are regenerated (each record's data follows the
@@ -44,8 +70,12 @@ and its selected record by func_8027D398 (src/97610.c):
   empty list after it has `mode1: []`.
 
 Entry 221, read by func_80285A8C (src/9CAB0.c, and the same code inlined in
-src/A1EA0.c): 20-byte records, record i for the slot whose
-D_800BA8E8[...].unk0 is i (func_80225CCC seeks to 20 * i), no count:
+src/A1EA0.c): 20-byte records, an enemy's parameters, record i for the
+enemy made from D_800BA8E8[n] whose unk0 is i (func_80225CCC seeks to
+20 * i), no count.  A room's overlay fills D_800BA8E8's six entries
+(ZeroJump 0x2A00, func_80287008(n, record, model)); a stage map cell's
+0x380 start (2-7) makes enemy n = start - 2 there (func_80286CA8).  The
+model is an entry id, mostly record + 0xDE (222-262), not always:
 
    0 u8  unk1F       1 u8 unk3E        2 u8 unk3C      3 u8 unk3D
    4 u8  unk50.b[0]  5 u8 unk1E        6 u32 unk24     10 s16 unk2C (the
@@ -54,19 +84,58 @@ D_800BA8E8[...].unk0 is i (func_80225CCC seeks to 20 * i), no count:
   17 u8  unk74 (to a float)           18 u8 unk7C     19 u8 unk7E
 
   When func_8023A840()->unk10 is 0 the code then halves unk2C, doubles
-  unk3E and takes one off unk6D if it is 2 or more.
+  unk3E and takes one off unk6D if it is 2 or more.  What 9CAB0 and A2840
+  do with them:
+    unk1F  its movement (func_80283D9C: below 20, 20-39, 40 and up are
+           three kinds; 40 doesn't move while its state is 0; A2840 keeps
+           it aside and sets 0 for its actions)
+    unk3E  frames between the actions unk3D (func_8028456C: with unk40
+           counting up)
+    unk3C, unk3D  indexes into A2840's action tables (D_802A1B8C,
+           D_802A1BB0, D_802A1BD4; D_802A1B74), unk3D 0 for none
+    unk50.b[0]  the kind of moving object it throws (A8DE0's
+           func_8028E8A4)
+    unk24  where it can go (func_8028556C, a mask of cell shapes:
+           1 nothing (0), 2 floor (1), 4 the floors 2, 9, 0xA, 0xB, 8 the
+           slopes, 0x10 blocks (0x60), 0x20 solid (0xF); 0x40 tests the
+           shape against 0x1C00, which never matches); 0x2000 cells are
+           never allowed
+    unk2C  its speed (2 * v / 100 a frame, func_80291944)
+    unk1D  0-5: func_802836F0's mode unk1D % 3, and 0-2 vs 3-5 for
+           func_80283F28
+    unk44  0-8: its model's size (func_80230CB4: 0x60 for 0-3, then 0x50,
+           0x40, 0x30, 0x20, 0xC0) and its collision flags
+           (func_802824B4)
+    unk6C  flags: the low 4 bits pick what func_80284CAC does when it
+           touches an object whose flags have 0x2000 and 0x400 (0: returns
+           4; 1: func_8028304C(.., 0)); 0x10 lets func_8028304C act;
+           0x20 makes it call the trigger handlers and stop on shape 9
+           (func_8028456C)
+    unk6D  its hit points: func_80284CAC takes one off a hit (two or
+           three for the hits with flags 0x2000, 0x4000) and returns 2
+           at 0
+    unk70, unk74  its model's radius and height, in tens (unk34, unk38)
+    unk7C, unk7E  the chance in percent that it leaves an item, and the
+           item's kind (func_8027AA74), when beaten
 
 Entry 267, read by func_802883B0 (src/A2840.c) whole into a 200-byte
 buffer on the stack, so the entry can't be longer than that:
 
   u8 count            D_802A1B70; at most 16 (D_800BC9F0)
   count records of 9 bytes, to D_800BC9F0[i]:
-        u8 unk0       func_80288C40 uses the record when an object's
-                      D_800BA8E8[...].unk2 is unk0 + 0xDE ...
-        u8 unk1       ... and its counter (unk4C) is unk1
-        s16 x, y, z   pos: an offset from the object, turned by its
-                      direction (unk50.b[1]), passed to func_8028E8A4
-        u8 unk2       when the counter reaches it, func_80288C40 returns 0
+        u8 unk0       a model: func_80288C40 uses the first record whose
+                      unk0 + 0xDE is the enemy's model entry
+                      (D_800BA8E8[...].unk2) ...
+        u8 unk1       ... and throws when its counter (unk4C, a frame
+                      of the attack) is unk1
+        s16 x, y, z   pos: where the thrown object (221's unk50.b[0],
+                      A8DE0's func_8028E8A4) starts, an offset from the
+                      enemy turned by its direction (unk50.b[1], eight
+                      steps of 45 degrees)
+        u8 unk2       the attack's length: when the counter reaches it,
+                      func_80288C40 returns 0 (done)
+  An enemy whose model has no record throws from its own position on
+  the attack's first frame and ends it with func_80288C08.
 
 Every table is padded to an even size with a zero (267 has one); other
 bytes after the data are kept as `tail` (none in the ROM).
@@ -177,9 +246,15 @@ def _yaml220(t):
     def items(l):
         return "[" + ", ".join("[" + ", ".join(f"0x{b:02X}" if b > 9 else str(b) for b in it) + "]"
                                for it in l) + "]"
-    out = ["records:  # in directory order; the first whose key matches is used\n"]
+    out = ["records:  # in directory order; the first whose key matches is used\n",
+           "# key: [world, stage, room] from 1 (func_8023A840()'s unk4, unk8, unkC\n",
+           "# plus one), 10 for battle; mode0/mode1: [item, x, layer, z]; rows: an\n",
+           "# item kind's percentage per block class (0x20, 0x40, 0x60)\n"]
     for r in t["records"]:
-        out.append(f"- key: [{r['key'][0]}, {r['key'][1]}, {r['key'][2]}]\n")
+        k = r["key"]
+        where = (f"battle stage {k[2]}" if k[0] == 10 and k[1] == 1
+                 else f"world {k[0]}, stage {k[1]}, room {k[2]}")
+        out.append(f"- key: [{k[0]}, {k[1]}, {k[2]}]  # {where}\n")
         out.append(f"  mode0: {items(r['mode0'])}\n")
         if "mode1" in r:
             out.append(f"  mode1: {items(r['mode1'])}\n")
@@ -212,7 +287,7 @@ def _pack221(t):
 
 
 def _yaml221(t):
-    out = ["records:  # record i for D_800BA8E8[...].unk0 == i\n"]
+    out = ["records:  # an enemy's; record i for D_800BA8E8[...].unk0 == i\n"]
     for i, r in enumerate(t["records"]):
         f = ", ".join(f"{k}: 0x{r[k]:08X}" if k == "unk24" else f"{k}: {r[k]}" for k, _ in REC221)
         out.append(f"- {{{f}}}  # {i}\n")
@@ -249,7 +324,8 @@ def _pack267(t):
 
 
 def _yaml267(t):
-    out = [f"records:  # at most {MAX267}; pos: x, y, z\n"]
+    out = [f"records:  # at most {MAX267}; unk0: model - 0xDE, unk1: the frame it throws at,\n",
+           "# pos: from where (x, y, z), unk2: the attack's length in frames\n"]
     for r in t["records"]:
         out.append(f"- {{unk0: {r['unk0']}, unk1: {r['unk1']}, pos: {list(r['pos'])}, "
                    f"unk2: {r['unk2']}}}\n")

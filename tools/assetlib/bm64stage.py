@@ -26,19 +26,44 @@ The blocks of a layer are in row order (bx = i % w, bz = i / w) in every
 map but 599, whose layers 1 and 2 start one block in (bx from 1); cells no
 block covers keep 0x2010, which the loader fills each layer with first.
 
-A cell is a u16 of attributes; what the code tests (src/87D80.c):
-  0x000F  0 nothing (func_8026E938 and func_8026E3AC go down a layer),
-          3-6 a slope (func_8026E278; func_8026E6E4 turns 3/4/5/6 into
-          180/0/270/90 degrees), 0xF solid (func_8026E608's test 1, and
-          what a cell below the map reads as), 7, 8, 0xC, 0xD (its test
-          0x20)
-  0x0060  an object placed at load (func_8026F8B0 -> func_8026F068 with
-          0x20 or 0x40), and set/cleared while playing (func_8026EEF0)
-  0x0380  one of seven things made at load (func_8026F5E8: 0x80 is
-          func_802511EC(0); 0x100-0x200 func_80286CA8(0-2) or
-          func_802511EC(1-3); 0x280-0x380 func_80286CA8(3-5))
-  0x2000, 0x8000  func_8026E608's tests 8 and 0x10
-  0x0010, 0x0400, 0x0800, 0x1000, 0x4000  not tested in 87D80
+A cell is a u16 of attributes.  What the code does with each part (87D80
+loads the map; the others read cells through func_8026D7D8, ZeroJump
+0x0D0B; docs/ASSETS.md, "Stage maps", has the readers):
+  0x000F  the shape: 0 nothing (func_8026E938 and func_8026E3AC go down a
+          layer), 1 floor, 3-6 a slope (func_8026E278; func_8026E6E4
+          turns 3/4/5/6 into 180/0/270/90 degrees), 7, 8, 0xC, 0xD a wall
+          on two sides (AA580's func_80290498: +x/+z, +x/-z, -x/+z,
+          -x/-z), 0xF solid (and what a cell below the map reads as);
+          2, 0xA, 0xB floors that queue a player event (5E3F0:
+          func_80243824(0x50, 0x52, 0x53)); 9 a floor that takes a
+          player's life (func_80248148(id, 4)), sets off a bomb
+          (8A7A0's func_80275948), and ends the step of an enemy whose
+          flags (221's unk6C) have 0x20 (9CAB0's func_8028456C returns 5)
+  0x0010  no random block: func_8026F8B0 at load and 97610's refill put
+          class 0x20 blocks (func_8027DF9C() of them) only where the
+          cells they take have none of 0x70
+  0x0060  a block of class 0x20, 0x40 or 0x60 (the room's D_802B0190[0-2]
+          gives each class its size, func_8027DF40: 1 cell, 2 high, 2 x 2
+          or 2 x 2 x 2): func_8026F5E8 makes it at load and sets the bits
+          in the cells it takes; set and cleared while playing
+          (func_8026EEF0); the class is the column of entry 220's rows
+          the item it leaves comes from (97610's func_8027D398)
+  0x0380  a start, made at load (func_8026F5E8): 1 player 1's
+          (func_802511EC(0)); 2-4 players 2-4's in battle (and when
+          func_8023A840()->unk0 & 6), else enemy entries 0-2; 5-7 enemy
+          entries 3-5 (func_80286CA8(n): D_800BA8E8[n], set by the room's
+          overlay with ZeroJump 0x2A00); 0D_02 reads it for its own objects
+  0x1C00  a trigger, 1-7: a player (5E3F0, and 54E40's func_8023FAA0), a
+          bomb (8A7A0) or an enemy (9CAB0, flags 0x20) on the cell calls
+          the room's handler n (func_8027F858; the overlay registers it
+          with ZeroJump 0x0E02)
+  0x2000  enemies can't enter (9CAB0's func_8028556C)
+  0x4000  no bombs: 8A7A0's func_80273A5C refuses the cell, to a bomb
+          placed there (func_80273AD4) and to the two cells in front that
+          func_80274994 tests; a player on it doesn't call func_80274994
+          (5E3F0)
+  0x8000  players can't enter (5E3F0's func_80245150, a living player's
+          wall test; 6BBE0's func_80251AC8)
 
 The yaml writes each layer as a grid of one character per cell, a row per
 z and a column per x, with a `legend` from characters to cell values.
@@ -133,16 +158,31 @@ def legend(m):
     return leg
 
 
+SHAPES = {0: "nothing", 1: "floor", 2: "floor, event 0x50", 3: "slope 180",
+          4: "slope 0", 5: "slope 270", 6: "slope 90", 7: "wall +x+z",
+          8: "wall +x-z", 9: "deadly floor", 0xA: "floor, event 0x52",
+          0xB: "floor, event 0x53", 0xC: "wall -x+z", 0xD: "wall -x-z",
+          0xF: "solid"}
+
+
 def describe(v):
-    """What the code does with a cell value, for the legend's comments."""
-    parts = [f"low {v & 0xF:X}"]
+    """What the code does with a cell value, for the legend's comments
+    (the module's docstring has the details)."""
+    parts = [f"low {v & 0xF:X} {SHAPES.get(v & 0xF, '?')}"]
+    if not v & 0x10:
+        parts.append("random block ok")
     if v & 0x60:
-        parts.append(f"0x60: {v & 0x60:#x}")
-    if v & 0x380:
-        parts.append(f"0x380: {(v >> 7) & 7}")
-    rest = v & ~0x3EF
-    if rest:
-        parts.append(f"+0x{rest:04X}")
+        parts.append(f"block 0x{v & 0x60:02X}")
+    n = (v >> 7) & 7
+    if n == 1:
+        parts.append("start: player 1")
+    elif n:
+        parts.append(f"start: {'player ' + str(n) + ' or ' if n <= 4 else ''}enemy {n - 2}")
+    if v & 0x1C00:
+        parts.append(f"trigger {(v >> 10) & 7}")
+    for bit, what in ((0x2000, "no enemies"), (0x4000, "no bombs"), (0x8000, "no players")):
+        if v & bit:
+            parts.append(what)
     return ", ".join(parts)
 
 

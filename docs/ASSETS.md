@@ -344,37 +344,54 @@ That is the whole file: 307 and 309 have a 4x4 and a 5x4 layer, 313 three
 2x2 ones, 599 the offset layers, and every other record is the 3123
 bytes of a 6x4 layer (`3 + 24 x 130`).
 
-What the code tests in a cell (`87D80.c`):
+What the code does with a cell. 87D80 loads and queries the map; the
+other modules read cells through `func_8026D7D8` (`0x0D0B` from the
+overlays), and the readers below are all of them (`tools/assetlib/bm64stage.py`
+has the same list, and the yaml's legend says it for each value):
 
 | bits | what |
 | --- | --- |
-| `0x000F` | 0: nothing here (`func_8026E938` and `func_8026E3AC` look a layer down); 3-6: a slope (`func_8026E278`; `func_8026E6E4` turns 3, 4, 5, 6 into 180, 0, 270, 90 degrees and `func_8026DFB8` interpolates the height); 0xF: solid (`func_8026E608`'s test 1, and what a cell below the map reads as); 7, 8, 0xC, 0xD: `func_8026E608`'s test 0x20 |
-| `0x0060` | an object placed at load: `func_8026F5E8` calls `func_8026F068` with `0x20` or `0x40` (its kind, `func_8027DF40`, says whether it takes 1, 2 or 8 cells), which makes it (`func_8027E8EC`) and sets the bits in the cells it takes; `func_8026F8B0` then puts `func_8027DF9C()` more of kind `0x20` at random free cells. Set and cleared while playing (`func_8026EEF0`) |
-| `0x0380` | one of seven things made at load (`func_8026F5E8`): `0x80` `func_802511EC(0)`; `0x100`-`0x200` `func_80286CA8(0-2)` or, in some modes, `func_802511EC(1-3)`; `0x280`-`0x380` `func_80286CA8(3-5)`. Each of the ten battle maps has 0x80, 0x100, 0x180 and 0x200 once (544: inside its four corners) |
-| `0x2000`, `0x8000` | `func_8026E608`'s tests 8 and 0x10 |
-| `0x0010`, `0x0400`, `0x0800`, `0x1000`, `0x4000` | not tested in 87D80 (`0x0010` is in 94% of the cells, and 6% are `0x0000`) |
+| `0x000F` | the shape. 0: nothing here (`func_8026E938` and `func_8026E3AC` look a layer down); 1: floor; 3-6: a slope (`func_8026E278`; `func_8026E6E4` turns 3, 4, 5, 6 into 180, 0, 270, 90 degrees and `func_8026DFB8` interpolates the height); 7, 8, 0xC, 0xD: a wall on two sides, +x/+z, +x/-z, -x/+z, -x/-z (AA580's `func_80290498`, the movement); 0xF: solid (and what a cell below the map reads as). 2, 0xA, 0xB: a floor that queues an event for a player on it, 0x50, 0x52, 0x53 (5E3F0, `func_80243824`, once per visit); 9: a floor that costs a player a life (`func_80248148(id, 4)`), sets off a bomb (8A7A0's `func_80275948`) and stops an enemy whose flags have 0x20 (9CAB0's `func_8028456C`) |
+| `0x0010` | no random block: `func_8026F8B0` at load (`func_8027DF9C()` blocks of class 0x20) and 97610's refill put them only where the cells they take have none of `0x70`. In 94% of the cells; most of the rest are the floors random blocks may cover |
+| `0x0060` | a block of class 0x20, 0x40 or 0x60 (`func_8027DF40`: the room's `D_802B0190[0-2]` makes each class 1 cell, 2 high, 2 x 2 or 2 x 2 x 2): `func_8026F5E8` makes it at load (`func_8026F068`, `func_8027E8EC`) and sets the bits in the cells it takes; set and cleared while playing (`func_8026EEF0`). When it is destroyed, its class is the column of entry 220's rows its item comes from (97610's `func_8027D398`). Players can't enter it (`func_80245150`, unless their flag 0x80 is set), nor enemies without 0x10 in 221's `unk24` |
+| `0x0380` | a start, made at load (`func_8026F5E8`): 1 is player 1's (`func_802511EC(0)`, which places a player at the cell); 2-4 are players 2-4's in battle (`D_802AC5D0 & 4`, and when `func_8023A840()->unk0 & 6`), else enemies 0-2; 5-7 enemies 3-5 (story only). Enemy n is `func_80286CA8(n)`: the enemy the room's overlay set up as `D_800BA8E8[n]` (ZeroJump `0x2A00`, `func_80287008(n, record, model)`: 221's record and the model's entry). Each of the ten battle maps has 1-4 once (544: inside its four corners). 0D_02 reads the field for objects of its own |
+| `0x1C00` | a trigger, 1-7: a player (5E3F0; 54E40's `func_8023FAA0`), a bomb (8A7A0) or an enemy (9CAB0, with flags 0x20) on the cell calls the room's handler n (`func_8027F858`), which the room's overlay registers with ZeroJump `0x0E02` (0C_01 and 0C_02: 1 and 5; 0C_05: 1 and 2). 23 maps have them: 309, 374, 543, 545, 546, 567-576, 588, 589, 592, 594, 635, 661, 701, 735 |
+| `0x2000` | enemies can't enter (9CAB0's `func_8028556C`, whatever their `unk24`). 79 maps |
+| `0x4000` | no bombs: 8A7A0's `func_80273A5C` refuses the cell, to a bomb placed there (`func_80273AD4`) and to the two cells in front that `func_80274994` tests, and a player on it doesn't call `func_80274994` (5E3F0). In 307, 309, 313, 320, 323 and 599 |
+| `0x8000` | players can't enter: 5E3F0's `func_80245150` (a living player's wall test, with 0xF and 0x60) and 6BBE0's `func_80251AC8`. 48 maps |
+
+`func_8026E608`, whose tests 8 and 0x10 are 0x2000 and 0x8000, is only
+called with 0x11 (`func_80245150`). Other readers test only the shape:
+4ED50 (a solid cell or `0x2010` above), 48600 (the height above a
+column), 6BBE0's walker (`func_80251AC8`: 0xF, 0x60, 0x8000, and the
+values 0x10 and `0x2010`), the overlays 0E_01-0E_03 (0xF), 13_02 (1, and
+any shape) and 10_06 (sets 0x40 in four cells).
 
 130 different values occur in us. Which map each room loads (the
-immediate ids of the overlays' `0x0D00` calls; Blue Resort's overlays
-0D_xx and a few others take the id from elsewhere, and `0x0E00`
-loads the side maps):
+immediate ids of the overlays' `0x0D00` calls; Blue Resort's rooms and
+10_08 load with `0x0D0C`, `func_8026FC08`, and place the objects
+themselves; `0x0E00` loads the side maps):
 
 | maps | loaded by |
 | --- | --- |
 | 307, 309, 862, 313 | the logos and the opening (09_01-09_04; 862 again in 0A_01) |
 | 321, 825, 739 | the menus (0A_02: 321 and 825; 0A_03, 0A_04: 825; 0A_05: 739) |
 | 588-597 | Green Garden (0C_01-0C_10) |
+| 320-325 | Blue Resort (0D_01-0D_06, `0x0D0C`) |
 | 400-408, 421-425, 427 | Red Mountain (0E_01-0E_15) |
-| 567-570, 572, 573, 576 | White Glacier (0F_01-0F_10 but 0F_05, 0F_08, 0F_09; 577 in 12_06) |
-| 481-486, 499, 502-505, 507 | Black Fortress (10_01-10_13 but 10_08) |
+| 567-570, 572-576 | White Glacier (0F_01-0F_10; 573 in 0F_05 and 0F_07; 577 in 12_06) |
+| 481-486, 499, 500, 502-505, 507 | Black Fortress (10_01-10_13; 500 in 10_08, `0x0D0C`) |
 | 735-740 | Rainbow Palace (12_01-12_05) |
 | 661, 374, 466, 635, 701, 743 | the last bosses (13_01, 13_02, 14_01, 14_02, 15_01, 15_02) |
-| 537-546 | the ten battle stages (17_01-17_10 but 17_09) |
-| 340-345, 487, 488, 501 | side maps (`0x0E00`: 0D_01, 0D_03, 0D_04, 10_06, 10_08) |
+| 537-546 | the ten battle stages (17_01-17_10) |
+| 340-347, 487, 488, 501 | side maps (`0x0E00`: 0D_01, 0D_03-0D_06, 10_06, 10_08) |
 
-No constant reaches 311, 320, 322-325, 346, 347, 368, 500, 571, 574, 575
-or 599 (some will be the overlays' computed ids). The ending (16_01)
-passes `0x234`, 564, which is a model.
+(0F_05, 0F_08, 0F_09 and 17_09 make the call in their `statics.h`.) No
+constant in main_code or any overlay reaches 311, 368, 571 or 599, so
+those four are unused: 571 has 568's and 572's triggers, 599 is the map
+with offset layers. 0x170 (368) and 0x23B (571) do occur, as a camera
+move and a sound. The ending (16_01) passes `0x234`, 564, which is a
+model.
 
 ### The stored tables (220, 221, 267)
 
@@ -390,16 +407,26 @@ directory entries of 7 bytes, `{u8 key[3], u16 offset, u16 length}`, ended
 by a byte `0x80`, then the records' data, each at `offset` from just after
 the `0x80` (each follows the one before; nothing reads `length`). The key
 is compared with the low halves of `func_8023A840()`'s `unk4`, `unk8` and
-`unkC`, each plus one (the keys run `1-10`, `1` or `3`, `1-10`); the first
-match is the record used, and with none every row below stays 0. A record
-is:
+`unkC`, each plus one; the first match is the record used, and with none
+every row below stays 0. 54E40's `func_8023D0F8` sets the three from the
+room (`D_802AC5D4`): in the story `unk4` is the world (0-5) and `unk8`
+the stage in it (0-3), from the room ranges `D_802A04C8[world]`; stages 0
+and 2 have several rooms and `unkC` is the room in the stage, stages 1
+and 3 one (`unkC` 0). In battle (rooms 0x90-0x99) they are 9, 0 and the
+battle stage. So a key is `[world, stage, room]` from 1, and the table
+has the story's stages 1 and 3 (Green Garden's five and four rooms are
+`[1, 1, 1-5]` and `[1, 3, 1-4]`; Blue Resort's room 0x3B, entered during
+its stage 3, counts as that stage's third room, `[2, 3, 3]`; White Glacier's stage 1 has six rooms but
+four records) and `[10, 1, 1-10]`, battle's ten stages. A record is:
 
 - items `{u8 c, u8 x, u8 y, u8 z}` up to a byte `0xF8` or `0x88`, and after
   an `0xF8` a second list up to the `0x88`: `func_8027D398`
   (`src/97610.c`) takes the first when `func_8023A840()->unk10` (the
   "mode") is 0, the second otherwise, and an object whose `unk1C` is
   `(x, y, z)` calls `func_8027B828(c, x, y, z)`, which is
-  `func_8027AA74(c, ...)` at that cell;
+  `func_8027AA74(c, ...)` at that cell. The objects are the blocks
+  (a map cell's `0x60`), and this runs when one is destroyed (97610), so
+  a list item puts item `c` in the block at `(x, layer, z)`;
 - `0x88`, then rows `{u8 row, u8 three[3], u8 three[3]}` up to a byte
   `0xF0`: `func_8027A640` copies the second three into `D_802AFE88[row]`
   in mode 0, the first in mode 1, and sets row 9 of each column whose sum
@@ -407,31 +434,86 @@ is:
   `func_8027B8D4(x, y, z, column)` (column 0, 1, 2 by its `unk1A &
   0x60`), which draws `func_80234248(100)` against the column's running
   sum and calls `func_8027AA74(row, ...)` for the row it lands in (rows 6
-  and 9, and none, make nothing).
+  and 9, and none, make nothing). The column is the block's class (its
+  cells' `0x60`: 0x20, 0x40, 0x60).
 
-So the lists place specific things (`c`) at given cells and the rows are
-percentages of each `func_8027AA74` kind for the rest, per key and mode.
+So the lists put given items in given blocks and the rows are each item
+kind's percentage in the other blocks, per block class, room and mode.
+The mode, `func_8023A840()->unk10`, is a setting kept in the save
+(`func_8028A060(3)`, the top bit of a byte AD5B0 reads), 0 in battle;
+with 0 the rows' second three and the first list are used, the
+enemies are slower (221 below) and the stages' times are
+`D_802A0958`'s, not `D_802A09B8`'s.
 
-**Entry 221** (820 bytes) is 41 records of 20 bytes, read by
-`func_80285A8C` (`src/9CAB0.c`, and inlined in `src/A1EA0.c`) one at a
-time: record `i` for the slot whose `D_800BA8E8[...].unk0` is `i`
-(it seeks to `20 * i`; there is no count), into the slot's
+The item kinds (`func_8027AA74`; what a player who takes one gets is
+93850's `func_802797BC`):
+
+| kind | model entry | a player who takes it |
+| --- | --- | --- |
+| 0 | 18 | the bomb's range one more (`D_800AEDF0[i].unk20`, up to 4, or 7 with the flags 1 or 4) |
+| 1 | 19 | a bomb more (`unk1C`, up to 8) |
+| 2, 3 | 20, 21 | the player's flag 1, 2 (`unk18`) |
+| 4 | 22 | `func_8024512C(i, 2)` (with `D_802AC5D0 & 8`, players 2-4 get `unk14` one more instead) |
+| 5 | 23 | one of six effects, for 1200 frames (`func_80279628`) |
+| 6 | 24 | one of seven `func_80246F00` calls (`func_80279560`); in battle, the first block destroyed while `func_8027D398`'s test of `func_8023A834()`'s time holds leaves one instead |
+| 7, 8 | 30, 31 | one, five more in `func_8023A840()->unk1C`; at 50, `unk18` one more (the count 54E40 starts at 3 and takes one off when the player is lost) |
+| 9-44 | 25 | the story's stage flags: flag `0x2C + 20 world + 5 stage + i`, three per stage 0 and 2 (i 0-2) |
+| 45-56 | 25 | flag i = 3 of the same stages; 9CAB0 drops the room's one (`D_802A1AF0[world][stage]`) at the 30th, 60th and 90th enemy beaten (at the 99th kinds 4, 8, 8) |
+| 57-62, 63-68, 69-74, 75-80 | 26, 27, 28, 29 | flags 2-7, 13-18, 24-29, 35-40 |
+
+Kinds 9-80 are made only while their flag is clear (`func_802791C4`,
+`func_8028A36C`), so each is taken once. Flag `0x2C + 20 world + 5
+stage + 4` is set when the stage's time beats its target (54E40).
+
+**Entry 221** (820 bytes) is 41 records of 20 bytes, the enemies'
+parameters, read by `func_80285A8C` (`src/9CAB0.c`, and inlined in
+`src/A1EA0.c`) one at a time: record `i` for the enemy made from
+`D_800BA8E8[n]` whose `unk0` is `i` (it seeks to `20 * i`; there is no
+count). A room's overlay sets up its enemies, up to six, with ZeroJump
+`0x2A00` (`func_80287008(n, record, model)`), mostly from a table of
+`{n, record, model}` in its data; the model is an entry id, usually
+record + 0xDE (222-262, the 41 models after the tables), but not
+always: record 5 has model 847 (0x34F) in Green Garden, records 0x22,
+0x23, 0x25 and 0x26 have 0xE0, 0xE2, 0xDE and 0xF5, and Black
+Fortress's 10_06 gives record 0xC model 0xE0 as well as 0xEA. The
+enemies are placed by the map's `0x380` starts (5-7 and, outside battle,
+2-4: enemy n = start - 2) or by the overlay (`0x2A01`, `func_80286CA8`;
+`0x2A02`, `func_802867E4`). The record goes into the enemy's
 `UnkStruct_80288040`: `u8 unk1F, unk3E, unk3C, unk3D, unk50.b[0], unk1E;
 u32 unk24; s16 v` (`unk2C = 2 * v * 0.01`)`; u8 unk1D, unk44, unk6C,
 unk6D, unk70, unk74, unk7C, unk7E` (`unk70` and `unk74` become floats).
 When `func_8023A840()->unk10` is 0 the code then halves `unk2C`, doubles
 `unk3E` and takes one off `unk6D` if it is 2 or more. The last two records
-are almost all zero.
+are almost all zero. What 9CAB0 and A2840 do with the fields:
+
+| field | what |
+| --- | --- |
+| `unk1F` | its movement: `func_80283D9C` makes below 20, 20-39 and 40 up three kinds; 40 doesn't move in state 0; A2840 keeps it aside during an action |
+| `unk3E` | frames between its actions (`func_8028456C` counts `unk40` up to it) |
+| `unk3C`, `unk3D` | indexes into A2840's action tables (`D_802A1B74[unk3D]`, `D_802A1B8C`, `D_802A1BB0`, `D_802A1BD4[unk3C]`); `unk3D` 0 is none |
+| `unk50.b[0]` | the kind of moving object it throws (A8DE0's `func_8028E8A4`, `D_802A1D30[kind]`) |
+| `unk1E` | kept aside and set to 10 by A2840's actions; tested by `func_80284B20` and `func_80283DF0` |
+| `unk24` | the cells it may enter (`func_8028556C`): bit 1 shape 0, 2 shape 1, 4 shapes 2, 9, 0xA, 0xB, 8 the slopes, 0x10 blocks (`0x60`), 0x20 solid; 0x40 compares the shape with 0x1C00 and never matches; `0x2000` cells never. Most records have 0x46, 0x47 or 0x4F |
+| `unk2C` | its speed, `2 * v / 100` a frame (`func_80291944`) |
+| `unk1D` | 0-5: `func_802836F0` takes `unk1D % 3`, `func_80283F28` tells 0-2 from 3-5 |
+| `unk44` | 0-8: its model's size for `func_80230CB4` (0x60 for 0-3, then 0x50, 0x40, 0x30, 0x20, 0xC0) and its collision flags (`func_802824B4`) |
+| `unk6C` | flags: the low 4 bits pick what `func_80284CAC` does on touching an object flagged 0x2000 and 0x400 (0: it returns 4; 1: `func_8028304C(.., 0)`); 0x10 lets `func_8028304C` act; 0x20 makes the trigger cells call their handler and shape 9 stop it |
+| `unk6D` | its hit points: `func_80284CAC` takes one off a hit (more for hits flagged 0x2000, 0x4000) and returns 2 at 0 |
+| `unk70`, `unk74` | its model's radius and height, in tens (the object's `unk34`, `unk38`) |
+| `unk7C`, `unk7E` | the chance in percent that it leaves an item when beaten, and the item's kind (`func_8027AA74`; mostly 60 and 7) |
 
 **Entry 267** (92 bytes) is read whole into a 200-byte stack buffer by
 `func_802883B0` (`src/A2840.c`): a u8 count (10, `D_802A1B70`; at most 16,
 `D_800BC9F0`'s size), then 9-byte records `{u8 unk0, u8 unk1, s16 x, y,
-z, u8 unk2}`, and a zero to make the size even. `func_80288C40` uses a
-record for an object whose `D_800BA8E8[...].unk2` is `unk0 + 0xDE` and
-whose counter (`unk4C`) is `unk1`: `(x, y, z)` is an offset from the
-object, turned by its direction (`unk50.b[1]`, eight steps of 45
-degrees), passed to `func_8028E8A4`; when the counter reaches `unk2` it
-returns 0.
+z, u8 unk2}`, and a zero to make the size even: where an enemy's thrown
+object starts. `func_80288C40` (an action, counting its frames in
+`unk4C`) takes the first record whose `unk0 + 0xDE` is the enemy's model
+entry (`D_800BA8E8[...].unk2`; so `unk0` is a model, not a 221 record).
+At frame `unk1` it throws (221's `unk50.b[0]`, A8DE0's `func_8028E8A4`)
+from `(x, y, z)`, an offset from the enemy turned by its direction
+(`unk50.b[1]`, eight steps of 45 degrees); at frame `unk2` the action
+ends (it returns 0). An enemy whose model has no record throws from its
+own position on frame 0 and ends with `func_80288C08`.
 
 ## Sound (entries 32 and 33, 2.1 MB)
 
@@ -652,18 +734,23 @@ kana us has too but doesn't draw.
    by a character, a stage, a menu. `docs/inventory.us.csv` gives each
    entry's class, so a table of ids shows what it points at.
 4. **Stage maps** are answered ("Stage maps" above, "Stage maps as yaml"
-   below). Left: what bits 0x10, 0x400, 0x800, 0x1000 and 0x4000 of a
-   cell do (other modules read cells through `0x0D0B`, `func_8026D7D8`),
-   which ids the overlays that don't call `0x0D00` with a constant load
-   (and whether 311, 320, ..., 599 are used),
-   and what `func_802511EC` and `func_80286CA8` make.
+   below), every bit of a cell included: 0x10 keeps random blocks out,
+   0x1C00 is a trigger number (the room's handlers), 0x2000, 0x4000 and
+   0x8000 keep out enemies, bombs and players, the `0x380` starts place
+   the players (`func_802511EC`) and the room's enemies (`func_80286CA8`).
+   311, 368, 571 and 599 are loaded by nothing. Left: what each room's
+   trigger handlers and its event ids 0x50, 0x52, 0x53 do (overlay code),
+   and the gameplay names of the block classes.
 5. **The stored tables** 220, 221, 267 are answered ("The stored tables"
-   above, "Stored tables as yaml" below). Left: what `func_8023A840()`'s
-   `unk4`, `unk8`, `unkC` and `unk10` (220's key and mode) and
-   `func_8027AA74`'s kinds are, which slot reads which 221 record, and
-   what 221's and 267's fields do past the struct members they land in.
-   Entries 71 and 72 are the fonts ("The text fonts"), as PNG sheets
-   ("Fonts as PNG sheets").
+   above, "Stored tables as yaml" below): 220's key is world, stage and
+   room, its mode the save's setting `func_8028A060(3)`; the item kinds;
+   221 is an enemy's parameters, picked by the room's overlay
+   (`0x2A00`); 267 where an enemy's thrown objects start, per model.
+   Left: what A2840's action tables do per `unk3C`/`unk3D`, 221's
+   `unk1D`, `unk1E` and `unk44` past the code they select, the six and
+   seven effects of item kinds 5 and 6, and the moving objects' kinds
+   (`unk50.b[0]`). Entries 71 and 72 are the fonts ("The text fonts"),
+   as PNG sheets ("Fonts as PNG sheets").
 6. **Sound** is answered ("Sound" above, "Sound as yaml, WAVs and
    sequences" below): S2 is Hudson's `SeqFile` of compact sequences
    with a per-sequence bank, then the ALBankFile and its `.tbl`; T2 a
@@ -867,18 +954,20 @@ assets/bank18/NNN.map.yaml     the map (archive.yaml lists it in place of NNN.bi
 
 Each layer is a **grid of one character per cell**, a row per z and a
 column per x, with a `legend` from characters to cell values (hex, with a
-comment saying which of the tested bits are set: "Stage maps" above).
+comment saying what the code does with the value: "Stage maps" above).
 544, the eighth battle stage, starts:
 
 ```
 origin: [0, 0, 0]  # x, layer, z (cells)
 depth: 0x86  # low 7 bits: floor at -100 * that; bit 7: at 20000 instead
 legend:  # character: cell value
-  '.': 0x0010  # low 0, +0x0010
-  '-': 0x0011  # low 1, +0x0010
-  '#': 0x001F  # low F, +0x0010
-  'b': 0x0001  # low 1
-  'c': 0x0091  # low 1, 0x380: 1, +0x0010
+  '.': 0x0010  # low 0 nothing
+  '-': 0x0011  # low 1 floor
+  '#': 0x001F  # low F solid
+  'a': 0xA010  # low 0 nothing, no enemies, no players
+  'b': 0x0001  # low 1 floor, random block ok
+  'c': 0x0091  # low 1 floor, start: player 1
+  'd': 0x0111  # low 1 floor, start: player 2 or enemy 0
   ...
 layers:
 - unit: 1  # height in 100s
@@ -951,12 +1040,16 @@ assets/bank18/267.tbl.yaml
 
 A file's `reader:` names the function whose format it is. The keys are the
 struct members the code copies each value to (`unk50_b0` for
-`unk50.b[0]`); nothing is named beyond what the code shows.
+`unk50.b[0]`); what the code does with them is in the comments, the
+converter's docstring and "The stored tables" above.
 
 ```
 reader: func_8027A640  # see tools/assetlib/bm64table.py
 records:  # in directory order; the first whose key matches is used
-- key: [1, 1, 2]
+# key: [world, stage, room] from 1 (func_8023A840()'s unk4, unk8, unkC
+# plus one), 10 for battle; mode0/mode1: [item, x, layer, z]; rows: an
+# item kind's percentage per block class (0x20, 0x40, 0x60)
+- key: [1, 1, 2]  # world 1, stage 1, room 2
   mode0: [[9, 2, 5, 1], [3, 3, 4, 0x13], [3, 0x2D, 2, 0x16]]
   mode1: [[3, 3, 4, 0x13], [9, 2, 5, 1]]
   rows:

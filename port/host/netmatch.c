@@ -65,6 +65,8 @@
  *   lag=MS        hold the session's packets MS ms before sending them (a check: latency)
  *   hashes=FILE   each confirmed frame's hash at its boundary (`retrace hash`, as --state-hash)
  *   log=N         libdatachannel's log level (0 none ... 6 verbose; default 2, errors)
+ *   screen=0|1    a window's lobby screen (netscreen.c; default 1: with a window)
+ *   overlay=0|1   the match's overlay in a window: rollbacks, latency (default 0; F3 too)
  *
  * A player who leaves (phase 5): each peer that sees it go (its channel
  * closed, or another peer's word) stops taking its pads and tells the
@@ -151,6 +153,7 @@ static void parse(const char *spec) {
     opt.want = NM_ANY;
     opt.ready = 1;
     opt.leave_cpu = 1;
+    opt.screen = 1;
     snprintf(buf, sizeof buf, "%s", spec);
     for (p = buf; p && *p; p = next) {
         char *v;
@@ -224,6 +227,10 @@ static void parse(const char *spec) {
             opt.leave_cpu = v[0] == 'c';
         else if (!strcmp(p, "die"))
             opt.die = atoi(v);
+        else if (!strcmp(p, "screen"))
+            opt.screen = atoi(v);
+        else if (!strcmp(p, "overlay"))
+            opt.overlay = atoi(v);
         else
             host_fatal("--netplay: no key %s", p);
     }
@@ -555,6 +562,41 @@ static double steer(NetSession *ns, int local, double period) {
     return period / 8;
 }
 
+/* the match's overlay (overlay=1, F3; a window's): 4 times a second.  The
+   round trip is each peer's two frame advantages added (each has the
+   one-way latency in it, and the clocks' difference cancels: session.h),
+   so in frames: a 60th of a second's steps */
+static int gone(int p);
+static void overlay_tick(NetSession *ns, Rollback *rb, int local, uint32_t frame, unsigned long stalls) {
+    static double last;
+    char l[4][96];
+    const char *lp[4] = { l[0], l[1], l[2], l[3] };
+    const RbStats *st = rb_stats(rb);
+    double now = now_ms();
+    size_t n = 0;
+    if (!host_video_overlay_on || now - last < 250)
+        return;
+    last = now;
+    snprintf(l[0], sizeof l[0], "netplay: player %d of %d, frame %u", local + 1, opt.players, frame);
+    snprintf(l[1], sizeof l[1], "delay %d, rollback %d: %lu rollbacks, %lu%% predicted", opt.delay, opt.rollback,
+             st->rollbacks, st->frames ? st->predicted * 100 / st->frames : 0);
+    l[2][0] = 0;
+    for (int p = 0; p < opt.players && n < sizeof l[2] - 24; p++) {
+        int lo, re;
+        if (p == local)
+            continue;
+        if (gone(p))
+            n += (size_t)snprintf(l[2] + n, sizeof l[2] - n, "%sP%d CPU", n ? "  " : "", p + 1);
+        else if (ns_advantage(ns, p, &lo, &re))
+            n += (size_t)snprintf(l[2] + n, sizeof l[2] - n, "%sP%d ~%d ms %+d", n ? "  " : "", p + 1,
+                                  (int)((lo + re > 0 ? lo + re : 0) * 1000.0 / PORT_RETRACE_HZ + 0.5), (lo - re) / 2);
+        else
+            n += (size_t)snprintf(l[2] + n, sizeof l[2] - n, "%sP%d ?", n ? "  " : "", p + 1);
+    }
+    snprintf(l[3], sizeof l[3], "%lu waits for a pad (F3 hides this)", stalls);
+    nm_overlay(lp, 4);
+}
+
 static void rb_report(const Rollback *rb, int local, double secs) {
     const RbStats *st = rb_stats(rb);
     if (!opt.rollback)
@@ -818,6 +860,7 @@ int host_netmatch_run(void) {
     }
     if (opt.watch)
         return nm_watch_run();
+    host_video_overlay_on = opt.overlay && host_video_window();
     /* (rollback=auto: 8 frames where this build can take snapshots: Linux's
        ucontext builds and WebAssembly, the page too, whose 8-frame rollback
        takes 5-8 ms at worst in Chromium: docs/NETPLAY.md, "Rollback") */
@@ -1184,6 +1227,8 @@ int host_netmatch_run(void) {
             t_frames += now_ms() - t0;
             frame = rb_frame(rb);
             last = now_ms();
+            if (opt.draw)
+                overlay_tick(ns, rb, local, frame, stalls);
             due += period;
             if (opt.pace && now > due + 4 * period)
                 due = now;      /* (fell behind: no more catching up) */

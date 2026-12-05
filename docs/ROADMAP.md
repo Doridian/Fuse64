@@ -555,6 +555,15 @@ after the port runs battle mode correctly.
   (the references' hashes), the loopback and rollback runs on i386 and
   aarch64 (qemu); Windows x64 and macOS arm64 only by CI's
   `--ctx-check` (the switch and a restore of its stacks, no ROM).
+- [x] The lobby screen in native windows (port/host/netscreen.c): the
+  page's panel drawn by the port instead of the game's picture before the
+  boot (the room's code large, the roster, Play as, Ready, the host's
+  Start, the status and refusals), keyboard and game controllers, a font
+  of our own, every renderer (SDL's renderer for soft and hle-sw, the
+  window's context for gl and gl-fast, scaled and widescreen); the
+  match's overlay (`overlay=1`, F3: latency, rollbacks). `test.py
+  netplay`'s "lobby screen": a host in SDL's dummy window chooses player
+  2, ready and the start by scripted keys and buttons.
 
 ## Out of scope, for now
 

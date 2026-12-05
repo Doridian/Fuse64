@@ -346,6 +346,14 @@ framebuffers come out the same after a rollback too).
 | lobby late | two players paced (600 frames, 10 s); a spectator 4 s in catches up from the first frame (244 frames undrawn), its hashes the players'; a player 5 s in is refused (exit 3) |
 | lobby cpu | three players and a spectator, unpaced lockstep; player 3 killed at frame 1500 (`die=`): the CPU's from frame 1502, the other players' and the spectator's hashes the same, "the CPU's now" on each |
 | lobby cpu rollback | the same with delay 0, rollback 8, 20 ms of latency: the frames played ahead from F played again; F 1492-1493 |
+| lobby screen | a host in a window (SDL's dummy driver, soft) driven through the lobby screen by `PORT_LOBBY_KEYS` (a controller's d-pad right and the right key to "2", Enter; the d-pad down and A for Ready; down and Enter for Start) and a headless player: the host is player 2, 300 frames with the same hashes, 12 pictures of the screen written (`PORT_LOBBY_SHOT`); skipped without a window |
+
+By hand, the same with SDL's `offscreen` driver (EGL: nothing shown):
+gl-fast at 3x widescreen (a 1280x720 window, the screen pillarboxed),
+the exact gl, and soft, each with the host's hashes the headless
+peer's; `overlay=1` drawn over the title screen by soft and gl-fast
+(`PORT_WINDOW_SHOT`); a guest whose host left (`wait=4`) kept the
+refusal on the screen until `PORT_LOBBY_HOLD`.
 
 On this machine (2026-12-04, us, x86-64, through 127.0.0.1): a match
 connects in 0.1 s; unpaced, 2000 frames take 0.4 s with two players
@@ -455,7 +463,26 @@ that many.
   ends it for everyone (exit 3).
 - **Natively** the lobby is the log (a line each time the roster
   changes) and the command line; on a terminal it takes words too
-  (`ready`, `wait`, `slot N`, `slot any`, `watch`, `start`). **On the
+  (`ready`, `wait`, `slot N`, `slot any`, `watch`, `start`). **In a
+  window** the lobby screen (port/host/netscreen.c; `screen=0`: none) is
+  drawn instead of the game's picture until the start: the room's code
+  large (C, or a controller's Back, copies it), the server, the roster
+  (each one's player, name, host and "you", readiness; players in their
+  slots' order, then spectators and those waiting), the choices (Play as
+  any, 1-4 or Watch; Ready; the host's Start, dim until every player is
+  ready; Copy the room's code; Leave) and a status line (joins, leaves,
+  "not yet: a player isn't ready", refusals with their reason, the host
+  gone: a refusal stays shown 10 s or until a key). Arrows, the d-pad or
+  the left stick move, Enter, Space, X or A choose; R or Y toggle ready,
+  S or Start start (Start, not the host: ready), 1-4, 0 and W choose a
+  slot, any and watching, Escape leaves. Its choices go through the
+  same `fuse64_lobby` as the page's and the terminal's words, which keep
+  working beside it; headless runs have no screen. It is a picture of
+  the port's own (640x480, a 5x7 font drawn for Fuse64: none of the
+  game's pictures), shown by video.c at 4:3 whatever the renderer: SDL's
+  renderer (soft, hle-sw, gl read back) or the window's OpenGL context
+  (gl, gl-fast: gfx_gl.c's `gfx_gl_picture`, a blit of a texture of its
+  own), scaled to the window, pillarboxed when it is wider. **On the
   page**, the Online match form (room code, New room, the server, a name;
   Host, Join, Watch) and then the lobby under the picture: who is in,
   each one's player and readiness, "Play as" (any, 1-4, a spectator),
@@ -655,8 +682,9 @@ KiB, only drawn), the sbrk arena to a high-water mark.
   leaving leaves the menus between rounds to controller 1, which is
   blank then (the CPU plays its rounds; who presses through the result
   screen isn't handled); a spectator can't watch from the middle without
-  the replay (no snapshot), nor be drawn while it catches up; native
-  windows have no lobby screen (the log and the terminal); no chat.
+  the replay (no snapshot), nor be drawn while it catches up; the lobby
+  screen has no name entry (`name=`) and no server or room form (the
+  command line's); no chat.
 - **Phase 4's rough edges**: the Windows x64 and macOS packages'
   rollback is run by nobody yet (CI's `--ctx-check` runs their switch);
   the prediction is the last pad repeated (a stick's direction held, a

@@ -76,7 +76,11 @@ match 4 s in, which catches up from the first frame (its hashes the
 players'), and a player coming after the start, who is refused; a player
 killed at frame 1500, handed to the CPU at a frame the others agree on
 (the other players' and a spectator's hashes the same, "the CPU's now"
-logged), in lockstep and with rollback.
+logged), in lockstep and with rollback.  Last the lobby screen
+(port/host/netscreen.c): a host in a window of SDL's dummy driver
+(nothing shown) chooses player 2, ready and the start with scripted keys
+and a game controller's buttons, a headless player joins; the host must
+be player 2, both hashes the same (skipped where there is no window).
 
 A cross build (port/tools/cross-*.cmake) runs under the emulator its
 CMake cache names, or --qemu's; the WebAssembly build under node.
@@ -588,6 +592,59 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
         lobby("lobby cpu rollback", [(0, "host=1,start=3,delay=0," + rb, "play"),
                                      (0.3, "watch=1,pace=0,frames=2000", "watch"), (0.3, rb, "play"),
                                      (0.3, rb + ",die=1500", "die")], cpu=True)
+
+        def screen():
+            """the lobby screen (port/host/netscreen.c): a host in a window (SDL's dummy driver,
+            nothing shown) driven by scripted keys and a game controller's buttons: play as 2,
+            ready, start; a headless player joins; the host must be player 2, both hashes the
+            same, and the screen's pictures written"""
+            import time
+            name = "lobby screen"
+            save = [os.path.join(tmp, "save-screen-%d" % k) for k in range(2)]
+            hashes = [os.path.join(tmp, "screen-%d.txt" % k) for k in range(2)]
+            shots = os.path.join(tmp, "screen-shot")
+            for d in save:
+                os.makedirs(d, exist_ok=True)
+            sp = "room=SCRN2,server=ws://127.0.0.1:%d,ice=none,wait=30,pace=0,frames=300,seed=2" % port
+            wenv = dict(env, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
+                        PORT_LOBBY_KEYS="@2 pad-right right ok pad-down pad-a down ok", PORT_LOBBY_SHOT=shots)
+            host = subprocess.Popen(exe_of(build, qemu) + ["--renderer", "soft", "--save-dir", save[0], "--netplay",
+                                    sp + ",host=1,ready=0,name=Host,hashes=" + hashes[0], rom],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=wenv,
+                                    stdin=subprocess.DEVNULL)
+            time.sleep(0.5)
+            peer = subprocess.Popen(exe_of(build, qemu) + ["--headless", "--save-dir", save[1], "--input", script,
+                                    "--netplay", sp + ",hashes=" + hashes[1], rom], stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE, text=True, env=env, stdin=subprocess.DEVNULL)
+            errs, codes = [], []
+            for p in (host, peer):
+                try:
+                    _, e = p.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    _, e = p.communicate()
+                    e += "\n(timed out)"
+                errs.append(e)
+                codes.append(p.returncode)
+            if "the lobby screen (" not in errs[0]:
+                out.append((name, True, "skipped: no window here (%s)" % next(
+                    (l for l in errs[0].splitlines() if l.startswith("SDL")), "a build without SDL")))
+                return
+            n = len([l for l in errs[0].splitlines() if l.startswith("netplay: the lobby screen: ")])
+            got = [open(h).read() if os.path.exists(h) else "" for h in hashes]
+            if codes != [0, 0]:
+                out.append((name, False, "exits %s: %s" % (codes, "\n".join(e[-600:] for e in errs))))
+            elif "the match is starting: player 2 of 2" not in errs[0]:
+                out.append((name, False, "the host isn't player 2: " + errs[0][-600:]))
+            elif not got[0] or got[0] != got[1]:
+                out.append((name, False, "the hashes differ"))
+            elif n < 5:
+                out.append((name, False, "%d pictures of the screen" % n))
+            else:
+                out.append((name, True, "the keys and buttons chose player 2, ready and the start; %d frames, "
+                            "the hashes the same; %d pictures of the screen" % (got[0].count("\n"), n)))
+
+        screen()
     finally:
         srv.kill()
         srv.wait()

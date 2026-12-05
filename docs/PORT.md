@@ -295,11 +295,38 @@ fuse64 --netplay room=CODE,server=ws://HOST:3536,watch=1 baserom.us.z64  # a spe
 
 The log shows the roster as it changes; on a terminal the lobby takes
 `ready`, `wait`, `slot N`, `slot any`, `watch` and `start` (the host's,
-once every player is ready). The keys: `host=1` (host a room with a code
+once every player is ready). In a window the lobby screen
+(port/host/netscreen.c; docs/NETPLAY.md, "The lobby") is drawn instead
+of the game's picture until the start, the page's panel natively: the
+room's code (C copies it to the clipboard), the roster, Play as, Ready,
+the host's Start, Leave, the status and refusals; arrows, the d-pad or
+the stick move, Enter or A choose, R/Y ready, S/Start start, Escape
+leaves. It is a picture of the port's own with a 5x7 font of our own
+(nothing of the ROM's: `rom_free_check.py` stays at 0), shown with every
+renderer the window can have (soft and hle-sw through SDL's renderer,
+gl and gl-fast through the window's context, scaled and widescreen:
+pillarboxed at 4:3). In the match `overlay=1` (or F3) shows a box at
+the picture's top left: the player, the frame, the input delay and
+rollback window, the rollbacks and how many frames were predicted, each
+other player's round trip (its two frame advantages added: in 60ths of
+a second, so about 17 ms more than the network's on one machine) and
+frame advantage, and the waits for a pad; off by default. The keys: `host=1` (host a room with a code
 of one's own; `room=new` implies it), `start=N` (the host starts once N
 players are in and ready), `slot=K|any|watch`, `ready=0` (not ready until
 `ready` is typed), `name=`, `late=watch|refuse` (a peer coming after the
-start watches or is refused, exit 3; refused by default), `leave=cpu|end`.
+start watches or is refused, exit 3; refused by default), `leave=cpu|end`,
+`screen=0` (no lobby screen in a window), `overlay=1`.
+For the tests, `PORT_LOBBY_KEYS="TOKEN ..."` pushes window events into
+the lobby screen (keys `up`, `down`, `left`, `right`, `ok`, `ready`,
+`start`, `copy`, `any`, `watch`, `1`-`4`, `esc`; a controller's `pad-a`,
+`pad-y`, `pad-start`, `pad-back`, `pad-up`... ; `@N` waits for N in the
+roster, `+MS` for MS ms), `PORT_LOBBY_SHOT=PREFIX` writes the window as
+presented each time the screen changes (`PREFIX_NN.bmp`),
+`PORT_LOBBY_HOLD=MS` shortens a refusal's 10 s, and
+`PORT_WINDOW_SHOT=N:FILE` writes the window at retrace N (the game's
+picture with the overlay). With SDL's `dummy` video driver (soft) or
+`offscreen` (EGL: gl and gl-fast too) nothing is shown; `test.py
+netplay`'s "lobby screen" runs a host so.
 With `players=N` there is no lobby: each player runs
 
 ```

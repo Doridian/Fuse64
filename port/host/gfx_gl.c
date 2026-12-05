@@ -3198,6 +3198,92 @@ static void present_hi(GLuint hi, int dw, int dh) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 }
 
+/* the port's own pictures in the window (netscreen.c: the lobby screen,
+   the match's overlay; video.c): px (XRGB, w by h) to the drawable's
+   (dw by dh) x, y (from the top left), ow by oh, nearest; clear: the
+   drawable black first.  A texture of their own, blitted: nothing the
+   renderer keeps is changed (the texture unit's binding put back, the
+   scissor test off for the blit as it was) */
+static GLuint pic_tex, pic_fbo;
+static int pic_tw, pic_th;
+
+void gfx_gl_picture(const uint32_t *px, int w, int h, int x, int y, int ow, int oh, int dw, int dh, int clear) {
+    GLint at, tb;
+    GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
+    glActiveTexture(GL_TEXTURE7);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tb);
+    if (!pic_tex || w > pic_tw || h > pic_th) {
+        if (pic_tex) {
+            glDeleteFramebuffers(1, &pic_fbo);
+            glDeleteTextures(1, &pic_tex);
+        }
+        pic_tw = w > pic_tw ? w : pic_tw;
+        pic_th = h > pic_th ? h : pic_th;
+        glGenTextures(1, &pic_tex);
+        glBindTexture(GL_TEXTURE_2D, pic_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, pic_tw, pic_th, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        glGenFramebuffers(1, &pic_fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, pic_fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pic_tex, 0);
+    }
+    glBindTexture(GL_TEXTURE_2D, pic_tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+#ifdef PORT_GLES
+    {
+        uint32_t *sw = malloc((size_t)w * h * 4);
+        if (!sw)
+            host_fatal("gl: out of memory");
+        for (int i = 0; i < w * h; i++)
+            sw[i] = (px[i] & 0xFF00FF00u) | (px[i] >> 16 & 0xFF) | (px[i] & 0xFF) << 16;
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, sw);
+        free(sw);
+    }
+#else
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+#endif
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tb);
+    glActiveTexture((GLenum)at);
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glViewport(0, 0, dw, dh);
+    if (clear) {
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, pic_fbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    /* (row 0 of px at the top: the texture's row 0 is the drawable's y + oh) */
+    glBlitFramebuffer(0, 0, w, h, x, dh - y, x + ow, dh - y - oh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (sc)
+        glEnable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
+/* the window's drawable as it is now (before the swap), XRGB from the top */
+void gfx_gl_window_read(uint32_t *out, int dw, int dh) {
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+#ifndef PORT_GLES
+    glReadBuffer(GL_BACK);
+#endif
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    for (int y = 0; y < dh; y++) {
+#ifdef PORT_GLES
+        uint32_t *o = out + (size_t)(dh - 1 - y) * dw;
+        glReadPixels(0, y, dw, 1, GL_RGBA, GL_UNSIGNED_BYTE, o);
+        for (int i = 0; i < dw; i++)
+            o[i] = (o[i] & 0xFF00FF00u) | (o[i] >> 16 & 0xFF) | (o[i] & 0xFF) << 16;
+#else
+        glReadPixels(0, y, dw, 1, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, out + (size_t)(dh - 1 - y) * dw);
+#endif
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
 const GfxBackend gfx_gl = { "gl", gl_init, gl_reset, gl_tri, gl_fill_rect, gl_tex_rect, gl_task_end,
                             gl_texture_source, gl_sync, gl_retrace };
 

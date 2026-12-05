@@ -178,6 +178,11 @@ int gfx_gl_vi_current(void);
 void gfx_gl_vi_read(uint32_t *out, int *w, int *h);
 void gfx_gl_vi_upload(const uint32_t *px, int w, int h);
 void gfx_gl_vi_present(int dw, int dh);
+/* the port's own pictures (netscreen.c's, through video.c): px (XRGB, w
+   by h) to the drawable's x, y (from the top left) at ow by oh (clear: the
+   drawable black first); the drawable read back (XRGB, from the top) */
+void gfx_gl_picture(const uint32_t *px, int w, int h, int x, int y, int ow, int oh, int dw, int dh, int clear);
+void gfx_gl_window_read(uint32_t *out, int dw, int dh);
 /* interpolation's in-between images (docs/PORT.md, "Interpolation"):
    whether the renderer can make them (gl-fast scaled, or the exact gl);
    an in-between pass of the frame recorded as rec begun (what is drawn

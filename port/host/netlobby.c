@@ -347,6 +347,8 @@ static void terminal(void) {}
 
 /* ---- the lobby ---------------------------------------------------------------------------- */
 
+static int take_refused;
+
 /* the started roster: this peer's part in it (opt's players, player, delay,
    watch): 0, or 3 (refused) */
 static int take(const NmRoster *r, const char *self) {
@@ -371,6 +373,7 @@ static int take(const NmRoster *r, const char *self) {
     }
     host_log("netplay: the match has begun (%d players) without a slot for this peer: refused (watch=1 or late=watch "
              "to watch it)\n", opt.players);
+    take_refused = 1;
     return 3;
 }
 
@@ -380,6 +383,7 @@ int nm_lobby(void) {
     NmRoster cur, shown;
     char self[NM_ID + 1] = "", host_id[NM_ID + 1] = "";
     int host_link = -1, status = -1, changed = 1;
+    NmLobbyView view;
     double start = now_ms(), last_join = 0, last_roster = 0;
     uint8_t buf[NM_ROSTER_MAX];
 
@@ -398,6 +402,10 @@ int nm_lobby(void) {
     nm_t = t;
     host_log("netplay: the lobby of room %s (%s), %s\n", opt.room, opt.url,
              opt.host ? "its host" : opt.watch ? "to watch" : "to play");
+    memset(&view, 0, sizeof view);
+    view.roster = &cur;
+    view.self = self;
+    nm_screen_begin();
 
     while (status < 0) {
         NtEvent ev;
@@ -409,6 +417,8 @@ int nm_lobby(void) {
             case NT_EV_ID:
                 snprintf(self, sizeof self, "%s", nt_self_id(t));
                 host_log("netplay: in the room as %s\n", self);
+                nm_screen_status(0, me.host ? "hosting the room: waiting for players" : "in the room: waiting for "
+                                 "the host");
                 changed = 1;
                 break;
             case NT_EV_OPEN:
@@ -426,6 +436,7 @@ int nm_lobby(void) {
                         break;
                     if (j.host && me.host && strcmp(lid, self) < 0) {
                         host_log("netplay: two hosts in the room: %s's lobby is the one\n", lid);
+                        nm_screen_status(0, "two hosts in the room: the other one's lobby is the one");
                         me.host = opt.host = 0;
                         nbook = 0;
                         changed = 1;
@@ -447,6 +458,7 @@ int nm_lobby(void) {
                         snprintf(k->e.id, sizeof k->e.id, "%s", lid);
                         k->link = ev.link;
                         host_log("netplay: %s joins the lobby\n", lid);
+                        nm_screen_status(0, "%.8s joins the lobby", lid);
                     }
                     if (k->want != (j.want < NS_MAXP || j.want == NM_WATCH ? j.want : NM_ANY) ||
                         k->e.ready != j.ready || strncmp(k->e.name, j.name, NM_NAME))
@@ -473,29 +485,35 @@ int nm_lobby(void) {
                     }
                     if (host_id[0] && strcmp(lid, host_id) > 0)
                         break;
-                    if (strcmp(lid, host_id))
+                    if (strcmp(lid, host_id)) {
                         host_log("netplay: the lobby's host is %s\n", lid);
+                        nm_screen_status(0, "in the lobby: the host starts the match");
+                    }
                     snprintf(host_id, sizeof host_id, "%s", lid);
                     host_link = ev.link;
                     cur = r;
                 } else if (b[3] == 2) {
                     host_log("netplay: %s refused this peer: %.*s\n", lid, (int)ev.size - 4, (const char *)b + 4);
+                    nm_screen_status(2, "refused: %.*s", (int)ev.size - 4, (const char *)b + 4);
                     status = 3;
                 }
                 break;
             case NT_EV_CLOSED:
                 if (me.host && book_find(lid)) {
                     host_log("netplay: %s left the lobby\n", lid);
+                    nm_screen_status(0, "%.8s left the lobby", lid);
                     book_remove(lid);
                     changed = 1;
                 }
                 if (ev.link == host_link) {
                     host_log("netplay: the lobby's host left: no match\n");
+                    nm_screen_status(2, "the lobby's host left: no match");
                     status = 3;
                 }
                 break;
             case NT_EV_ERROR:
                 host_log("netplay: the signaling server (%s): %.*s\n", opt.url, (int)ev.size, ev.data);
+                nm_screen_status(2, "the signaling server: %.*s", (int)ev.size, ev.data);
                 status = 3;
                 break;
             }
@@ -505,6 +523,21 @@ int nm_lobby(void) {
         now = now_ms();
         /* ---- this peer's word: the terminal's, the page's ---- */
         terminal();
+        {
+            int players = 0, ready = 1;
+            for (int i = 0; i < cur.n; i++)
+                if (cur.e[i].slot < NS_MAXP)
+                    players++, ready &= cur.e[i].ready;
+            view.joined = self[0] && (me.host || host_id[0]) && cur.n > 0;
+            view.host = me.host;
+            view.can_start = me.host && players && ready;
+            view.want = me.want;
+            view.ready = me.ready;
+            if (nm_screen_tick(&view)) {
+                status = 3;
+                break;
+            }
+        }
         if (ctl_want != -2) {
             me.want = ctl_want;
             opt.watch = ctl_want == NM_WATCH;
@@ -560,6 +593,7 @@ int nm_lobby(void) {
             }
             if (ctl_start && !(players && ready)) {
                 host_log("netplay: not yet: %s\n", players ? "a player isn't ready" : "no players");
+                nm_screen_status(2, "not yet: %s", players ? "a player isn't ready" : "no players");
                 ctl_start = 0;
             }
             if ((ctl_start || (opt.start && players >= opt.start)) && players && ready) {
@@ -593,6 +627,7 @@ int nm_lobby(void) {
         changed = 0;
         if (opt.wait && now - start > opt.wait * 1000.0) {
             host_log("netplay: no match after %d s\n", opt.wait);
+            nm_screen_status(2, "no match after %d s", opt.wait);
             status = 3;
             break;
         }
@@ -603,6 +638,9 @@ int nm_lobby(void) {
         }
         nm_sleep_ms(5);
     }
+    if (take_refused)
+        nm_screen_status(2, "the match began without a slot for this peer: refused");
+    nm_screen_end(status, &view);
     if (status) {
         nt_close(t);
         nm_t = NULL;

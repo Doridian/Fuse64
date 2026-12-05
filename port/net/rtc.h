@@ -47,5 +47,10 @@ int nt_send(NetTransport *t, int link, const void *data, size_t size);
 /* the server's id of this peer, of link ("" until known) */
 const char *nt_self_id(const NetTransport *t);
 const char *nt_link_id(const NetTransport *t, int link);
+/* link's state: 0 connecting (or no such link), 1 open, 2 closed; the
+   link of a peer by its id (-1: none) */
+int nt_link_state(const NetTransport *t, int link);
+int nt_link_find(const NetTransport *t, const char *id);
+#define nt_link_open(t, link) (nt_link_state(t, link) == 1)
 
 #endif

@@ -93,4 +93,17 @@ unsigned long ns_compared(const NetSession *s);
 uint32_t ns_have(const NetSession *s, int player);
 uint32_t ns_acked(const NetSession *s, int peer);
 
+/* A player who left (phase 5, netmatch.c's hand-over to the CPU): the
+   peers agree on a frame F at or past every one's pads of it; each fills
+   in the pads it lacks below F (ns_fill: from the peers that have them),
+   then ns_drop: from F on the player's pads are blank and known, nothing
+   more of its is taken, and it is no longer waited for.  ns_have_direct
+   is the pads come from it (or filled), not the drop's; ns_pad_known one
+   of them still in the ring. */
+uint32_t ns_have_direct(const NetSession *s, int player);
+int ns_pad_known(const NetSession *s, int player, uint32_t frame, NsPad *out);
+int ns_fill(NetSession *s, int player, uint32_t first, uint32_t count, const NsPad *pads);
+int ns_drop(NetSession *s, int player, uint32_t frame);     /* 0, or -1: its pads below frame aren't all here */
+int ns_dropped(const NetSession *s, int player);
+
 #endif

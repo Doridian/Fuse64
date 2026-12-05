@@ -569,4 +569,19 @@ const char *nt_link_id(const NetTransport *t, int link) {
     return link >= 0 && link < t->nlinks ? t->link[link].id : "";
 }
 
+int nt_link_state(const NetTransport *t, int link) {
+    if (link < 0 || link >= t->nlinks)
+        return 0;
+    return t->link[link].closed ? 2 : t->link[link].open ? 1 : 0;
+}
+
+int nt_link_find(const NetTransport *t, const char *id) {
+    int found = -1;
+    /* (the newest: a peer's id is the server's, once) */
+    for (int i = 0; i < t->nlinks; i++)
+        if (!strcmp(t->link[i].id, id))
+            found = i;
+    return found;
+}
+
 #endif

@@ -51,6 +51,11 @@ const RbStats *rb_stats(const Rollback *r);
 /* (the loopback harness's own check) frame played with player 1's A
    button and stick changed, every time it is played */
 void rb_fault(Rollback *r, uint32_t frame);
+/* the frames from frame on played again at the next rb_sync (if they were
+   played): the game plays them otherwise than it did (a player handed to
+   the CPU from there, netmatch.c), whatever their pads; frame must have
+   been played with a prediction (so saved before) and within the window */
+void rb_rewind(Rollback *r, uint32_t frame);
 
 /* 1 if it played frames again (the console's state is this session's
    present), 0 if not, -1 if the run ended */

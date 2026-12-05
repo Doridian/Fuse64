@@ -21,12 +21,27 @@
  * goes to the peers, and a difference ends the match (exit 1).
  *
  * SPEC is key=value pairs separated by commas:
- *   room=NAME     the room (a matchbox room: the path; or the whole url, ws://...)
+ *   room=NAME     the room (a matchbox room: the path; or the whole url, ws://...);
+ *                 room=new: a new room, its code made up (5 letters and digits) and logged
  *   server=URL    the signaling server (default ws://127.0.0.1:3536)
- *   players=N     the players, one a peer (default 2)
+ *   players=N     the players, one a peer (1 to 4); without it, the lobby (netlobby.c)
+ *                 decides them: the host starts the match with the peers in the room
  *   player=K|auto this peer's player, 1 to N, or auto (default): by the
- *                 server's ids, sorted
- *   delay=N       the input delay in frames (default 3)
+ *                 server's ids, sorted (with players=)
+ *   delay=N       the input delay in frames (default 3; in the lobby, the host's)
+ *   host=1        the lobby's host (room=new implies it): it gives the slots and starts
+ *   slot=K|any    the player this peer would be in the lobby (default any: the first free)
+ *   watch=1       a spectator: the match's confirmed frames from a player, from the start
+ *                 (netwatch.c); in the lobby, or with players=N
+ *   ready=0|1     ready in the lobby (default 1; the page's form starts with 0)
+ *   start=N       the host starts once N players are in the lobby and ready (default: by
+ *                 hand: the page's Start, or "start" on the terminal)
+ *   name=NAME     this peer's name in the lobby (16 characters)
+ *   late=watch|refuse  a peer that comes after the start, or has no slot then, watches
+ *                 it (late=watch) or is refused (the default, exit 3)
+ *   leave=cpu|end a player who leaves (its connection closes) is handed to the game's
+ *                 CPU at a frame every peer agrees on (cpu, the default), or ends it
+ *   die=F         (a check) leave at frame F at once, without a word, as a killed process
  *   rollback=W|auto  play up to W frames ahead of the pads with predicted ones,
  *                 and again when they differ (default auto: 8 where this build can
  *                 take snapshots, else 0: delay-based lockstep)
@@ -50,6 +65,17 @@
  *   lag=MS        hold the session's packets MS ms before sending them (a check: latency)
  *   hashes=FILE   each confirmed frame's hash at its boundary (`retrace hash`, as --state-hash)
  *   log=N         libdatachannel's log level (0 none ... 6 verbose; default 2, errors)
+ *
+ * A player who leaves (phase 5): each peer that sees it go (its channel
+ * closed, or another peer's word) stops taking its pads and tells the
+ * other players how far it has them (the last 128 with it); the
+ * lowest-numbered player still in, once every one has told, takes the
+ * furthest, F, and tells them all (until each acknowledges): the pads
+ * below F every peer now has, those from F on are blank, and from frame
+ * F the game's CPU plays that player (port/src/netcpu.c, nm_cpu_from).
+ * No peer played past its own pads of it, so none played past F; with
+ * rollback a peer played ahead with predicted pads, and plays again from
+ * F (rb_rewind).  Spectators get the frames and F with them.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,6 +83,8 @@
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -66,6 +94,7 @@ void host_page_wait(double ms);
 #include "../net/session.h"
 #include "../net/sha1.h"
 #include "host.h"
+#include "netmatch.h"
 #include "rollback.h"
 #ifdef PORT_HAVE_RTC
 #include "../net/rtc.h"
@@ -77,22 +106,37 @@ extern int8_t host_live_x[4], host_live_y[4];
 
 int host_netplay_active;
 
-#define MAX_ICE 8
+NmOpt nm_opt;
+#define opt nm_opt
+NmRoster nm_roster;
+unsigned nm_cpu_from[NS_MAXP] = { ~0u, ~0u, ~0u, ~0u };
+static int init_status;         /* the lobby's, before the boot: the run's then */
 
-static struct {
-    char url[512];
-    int players, player, delay, nice, save_own, live, frames, wait, pace, draw, loss, log;
-    unsigned seed, from;
-    const char *ice[MAX_ICE];
-    char hashes[512];
-    int rollback, steer;        /* rollback.c's window (-1: auto), frame advantage balancing */
-    int lag;                    /* ms the session's packets are held before they are sent (a check) */
-} opt;
+/* a room's code (room=new): 5 of 32 letters and digits, none to mistake for another */
+static void new_code(char *out) {
+    static const char a[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    unsigned char r[5] = { 0 };
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (!f || fread(r, 1, sizeof r, f) != sizeof r) {
+        unsigned x = (unsigned)time(NULL) * 2654435761u ^ (unsigned)clock();
+        for (int i = 0; i < 5; i++) {
+            x = x * 1664525u + 1013904223u;
+            r[i] = (unsigned char)(x >> 24);
+        }
+    }
+    if (f)
+        fclose(f);
+    for (int i = 0; i < 5; i++)
+        out[i] = a[r[i] % 32];
+    out[5] = 0;
+}
 
 static void parse(const char *spec) {
     static char buf[2048];
-    char room[256] = "", server[256] = "ws://127.0.0.1:3536", *p, *next;
-    int ice_set = 0;
+    char server[256] = "ws://127.0.0.1:3536", *p, *next;
+    int ice_set = 0, players_set = 0;
+    char *room = opt.room;
+    room[0] = 0;
     opt.players = 2;
     opt.player = 0;
     opt.delay = 3;
@@ -104,6 +148,9 @@ static void parse(const char *spec) {
     opt.log = 2;
     opt.rollback = -1;
     opt.steer = 1;
+    opt.want = NM_ANY;
+    opt.ready = 1;
+    opt.leave_cpu = 1;
     snprintf(buf, sizeof buf, "%s", spec);
     for (p = buf; p && *p; p = next) {
         char *v;
@@ -115,11 +162,11 @@ static void parse(const char *spec) {
             host_fatal("--netplay: %s: key=value", p);
         *v++ = 0;
         if (!strcmp(p, "room"))
-            snprintf(room, sizeof room, "%s", v);
+            snprintf(room, sizeof opt.room, "%s", v);
         else if (!strcmp(p, "server"))
             snprintf(server, sizeof server, "%s", v);
         else if (!strcmp(p, "players"))
-            opt.players = atoi(v);
+            opt.players = atoi(v), players_set = 1;
         else if (!strcmp(p, "player"))
             opt.player = !strcmp(v, "auto") ? 0 : atoi(v);
         else if (!strcmp(p, "delay"))
@@ -131,8 +178,8 @@ static void parse(const char *spec) {
         else if (!strcmp(p, "ice")) {
             ice_set = 1;
             if (strcmp(v, "none")) {
-                if (opt.nice == MAX_ICE)
-                    host_fatal("--netplay: %d ice servers at most", MAX_ICE);
+                if (opt.nice == NM_MAX_ICE)
+                    host_fatal("--netplay: %d ice servers at most", NM_MAX_ICE);
                 opt.ice[opt.nice++] = v;
             }
         } else if (!strcmp(p, "save") && (!strcmp(v, "blank") || !strcmp(v, "own")))
@@ -159,50 +206,96 @@ static void parse(const char *spec) {
             snprintf(opt.hashes, sizeof opt.hashes, "%s", v);
         else if (!strcmp(p, "log"))
             opt.log = atoi(v);
+        else if (!strcmp(p, "host"))
+            opt.host = atoi(v);
+        else if (!strcmp(p, "slot"))
+            opt.want = !strcmp(v, "any") ? NM_ANY : !strcmp(v, "watch") ? NM_WATCH : atoi(v) - 1;
+        else if (!strcmp(p, "watch"))
+            opt.watch = atoi(v);
+        else if (!strcmp(p, "ready"))
+            opt.ready = atoi(v);
+        else if (!strcmp(p, "start"))
+            opt.start = atoi(v);
+        else if (!strcmp(p, "name"))
+            snprintf(opt.name, sizeof opt.name, "%s", v);
+        else if (!strcmp(p, "late") && (!strcmp(v, "watch") || !strcmp(v, "refuse")))
+            opt.late_watch = v[0] == 'w';
+        else if (!strcmp(p, "leave") && (!strcmp(v, "cpu") || !strcmp(v, "end")))
+            opt.leave_cpu = v[0] == 'c';
+        else if (!strcmp(p, "die"))
+            opt.die = atoi(v);
         else
             host_fatal("--netplay: no key %s", p);
     }
     if (!ice_set)
         opt.ice[opt.nice++] = "stun:stun.l.google.com:19302";
     if (!room[0])
-        host_fatal("--netplay: room=NAME (the room every peer of the match joins)");
+        host_fatal("--netplay: room=NAME (the room every peer of the match joins), or room=new");
+    if (!strcmp(room, "new")) {
+        new_code(room);
+        opt.host = 1;
+        host_log("netplay: a new room, its code %s (the others join with room=%s)\n", room, room);
+    }
+    if (opt.want == NM_WATCH)
+        opt.watch = 1;
+    if (opt.watch)
+        opt.want = NM_WATCH, opt.live = 0;
+    opt.lobby = !players_set;
     if (strstr(room, "://"))
         snprintf(opt.url, sizeof opt.url, "%s", room);
     else
         snprintf(opt.url, sizeof opt.url, "%s%s%s", server, server[strlen(server) - 1] == '/' ? "" : "/", room);
-    if (opt.players < 2 || opt.players > NS_MAXP || opt.player < 0 || opt.player > opt.players || opt.delay < 0 ||
-        opt.delay > 30 || opt.frames < 0 || opt.loss < 0 || opt.loss > 90 || opt.lag < 0 || opt.lag > 2000 || opt.rollback < -1 || opt.rollback > RB_MAX_WINDOW)
-        host_fatal("--netplay: %s: out of range (players 2 to 4, player 1 to players or auto, delay 0 to 30, "
-                   "rollback 0 to %d)", spec, RB_MAX_WINDOW);
+    if (opt.players < 1 || opt.players > NS_MAXP || opt.player < 0 || opt.player > opt.players || opt.delay < 0 ||
+        opt.delay > 30 || opt.frames < 0 || opt.loss < 0 || opt.loss > 90 || opt.lag < 0 || opt.lag > 2000 ||
+        opt.rollback < -1 || opt.rollback > RB_MAX_WINDOW || (opt.want != NM_ANY && opt.want != NM_WATCH &&
+        (opt.want < 0 || opt.want >= NS_MAXP)) || opt.start < 0 || opt.start > NS_MAXP || opt.die < 0)
+        host_fatal("--netplay: %s: out of range (players 1 to 4, player 1 to players or auto, delay 0 to 30, "
+                   "rollback 0 to %d, slot 1 to 4, any or watch, start 0 to 4)", spec, RB_MAX_WINDOW);
+    if (!opt.lobby && !opt.watch && opt.players < 2)
+        host_fatal("--netplay: players=%d: 2 to 4 (the lobby, without players=, takes one and spectators)",
+                   opt.players);
 }
 
-/* before the boot: the controllers plugged in, the save */
+/* before the boot: the lobby, the controllers plugged in, the save */
 void host_netmatch_init(const char *spec) {
 #ifndef PORT_HAVE_RTC
     host_fatal("--netplay: this build has no WebRTC transport (libdatachannel: docs/PORT.md, \"Netplay\")");
 #endif
     parse(spec);
     host_netplay_active = 1;
+    for (int i = 0; i < NS_MAXP; i++)
+        nm_cpu_from[i] = ~0u;
+    if (opt.lobby)
+        init_status = nm_lobby();
     if (host_players < opt.players)
         host_players = opt.players;
     host_eeprom_blank = !opt.save_own;
 }
 
-#ifndef PORT_HAVE_RTC
+/* a player handed to the CPU (port/src/netcpu.c): from its retrace on
+   (host_frame counts the retrace before the frame's game code runs) */
+int host_netplay_cpu(int player) {
+    return player >= 0 && player < NS_MAXP && nm_cpu_from[player] != ~0u && host_vi_count >= nm_cpu_from[player];
+}
 
-int host_netmatch_run(void) { return 3; }
-
-#else
+void host_netplay_cpu_done(int player) {
+    static unsigned logged[NS_MAXP];
+    /* (once, not again when a rollback plays the frame again) */
+    if (logged[player] == nm_cpu_from[player] + 1)
+        return;
+    logged[player] = nm_cpu_from[player] + 1;
+    host_log("netplay: player %d is the CPU's now (retrace %u)\n", player + 1, host_vi_count);
+}
 
 /* ---- time ----------------------------------------------------------------------------- */
 
-static double now_ms(void) {
+double nm_now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }
 
-static void sleep_ms(double ms) {
+void nm_sleep_ms(double ms) {
 #if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
     /* (the page: the browser's turn, its events, the picture shown) */
     host_page_wait(ms);
@@ -220,6 +313,41 @@ static void sleep_ms(double ms) {
     nanosleep(&ts, NULL);
 #endif
 }
+
+#define now_ms nm_now_ms
+#define sleep_ms nm_sleep_ms
+#define put32 nm_put32
+#define get32 nm_get32
+
+/* ---- compatibility --------------------------------------------------------------------- */
+
+void nm_compat_self(NmCompat *c) {
+    memset(c, 0, sizeof *c);
+    memcpy(c->game, host_rom() + 0x3B, 4);
+    c->hz = PORT_RETRACE_HZ;
+    net_sha1(host_rom(), host_rom_size(), c->rom);
+    c->blank = !opt.save_own;
+}
+
+const char *nm_compat_mismatch(const NmCompat *a, const NmCompat *b) {
+    if (memcmp(a->game, b->game, 4))
+        return "another game or version (the ROM's game code differs: us, eu and jp don't play alike)";
+    if (a->hz != b->hz)
+        return "another retrace rate";
+    if (memcmp(a->rom, b->rom, 20))
+        return "another ROM (its SHA-1 differs)";
+    if (a->blank != b->blank)
+        return "one peer plays from its own save, the other from a blank one (save=)";
+    return "";
+}
+
+#ifndef PORT_HAVE_RTC
+
+int host_netmatch_run(void) { return 3; }
+
+#else
+
+NetTransport *nm_t;
 
 /* ---- the hello --------------------------------------------------------------------------- */
 
@@ -240,17 +368,6 @@ typedef struct {
     uint8_t rom[20], save[20];
     char id[41];
 } Hello;
-
-static void put32(uint8_t *p, uint32_t v) {
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
-    p[2] = (uint8_t)(v >> 16);
-    p[3] = (uint8_t)(v >> 24);
-}
-
-static uint32_t get32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
 
 static size_t hello_pack(const Hello *h, uint8_t *b) {
     memset(b, 0, HELLO_SIZE);
@@ -317,6 +434,8 @@ typedef struct {
     int open, hello, refused, slot, live;   /* live: the session heard from it */
     Hello h;
     double hello_sent, sent;
+    int watcher;                /* a spectator's: it pulls the confirmed frames */
+    uint32_t watch_need;        /* ... and has them below this */
 } Link;
 
 static uint32_t lcg = 1;
@@ -361,17 +480,38 @@ static void send_session(NetTransport *t, int link, const uint8_t *b, size_t n, 
 
 static int cmp_str(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
 
-/* ---- rollback (rollback.c) and the clocks ------------------------------------------------ */
+/* ---- the confirmed frames, for the spectators ------------------------------------------- */
 
 static FILE *hout;
 static unsigned hout_base;
+static struct {
+    NsPad (*pads)[4];
+    uint64_t *hash;
+    uint32_t n, cap;
+} clog;
 
-/* a frame confirmed: its hash to hashes=FILE */
+/* a frame confirmed: its hash to hashes=FILE, its pads and hash kept */
 static void confirmed(void *ctx, uint32_t frame, uint64_t h, const NsPad pads[4]) {
     (void)ctx;
-    (void)pads;
     if (hout)
         fprintf(hout, "%u %016llx\n", hout_base + 1 + frame, (unsigned long long)h);
+    if (frame != clog.n)
+        return;
+    if (clog.n == clog.cap) {
+        uint32_t cap = clog.cap ? clog.cap * 2 : 4096;
+        NsPad(*p)[4] = realloc(clog.pads, cap * sizeof *p);
+        uint64_t *hh;
+        if (!p)
+            host_fatal("netplay: out of memory");
+        clog.pads = p;
+        hh = realloc(clog.hash, cap * sizeof *hh);
+        if (!hh)
+            host_fatal("netplay: out of memory");
+        clog.hash = hh;
+        clog.cap = cap;
+    }
+    memcpy(clog.pads[clog.n], pads, sizeof clog.pads[0]);
+    clog.hash[clog.n++] = h;
 }
 
 /* a desync seen by the session: logged, status 1 */
@@ -404,7 +544,7 @@ static double steer(NetSession *ns, int local, double period) {
     /* (each peer's averaged over about 32 frames: one packet's advantage
        is off by a frame or two with the latency's jitter and the loss) */
     for (p = 0; p < opt.players; p++)
-        if (p != local && ns_advantage(ns, p, &l, &r)) {
+        if (p != local && !ns_dropped(ns, p) && ns_advantage(ns, p, &l, &r)) {
             adv_avg[p] += ((l - r) / 2.0 - adv_avg[p]) / 32;
             if (adv_avg[p] > ahead)
                 ahead = adv_avg[p];
@@ -427,6 +567,233 @@ static void rb_report(const Rollback *rb, int local, double secs) {
              st->saves, st->saves ? st->save_ms / st->saves : 0, st->waits, steered);
 }
 
+/* ---- a player who leaves: handed to the CPU (the comment at the top) ----------------------- */
+
+/*   0  'F' 'D' 1 kind        0: a report (how far the sender has the player's pads),
+                              1: the decision (the frame F), 2: its acknowledgement
+     4  u8 player, sender's player, u16 count
+     8  u32 have | F
+     12 u32 first             count of the player's pads from first (the last below have | F) */
+#define LEAVE_PADS 128
+#define LEAVE_MAX (16 + LEAVE_PADS * 4)
+
+typedef struct {
+    int state;                  /* 0 in, 1 gone (the reports), 2 decided: the CPU's from F */
+    uint32_t have, F;           /* this peer's pads of it when it went; the decision */
+    int64_t report[NS_MAXP];    /* each player's report (-1: none yet) */
+    int acked[NS_MAXP];
+    double sent, since;
+} Leave;
+
+static Leave lv[NS_MAXP];
+static int gone(int p) { return lv[p].state != 0; }
+
+typedef struct {
+    NetTransport *t;
+    NetSession *ns;
+    Rollback *rb;
+    Link *link;
+    int *slot_link;
+    int local, *status, *quit;
+    unsigned base;
+} Match;
+
+static void leave_send(Match *m, int p, int kind, int to) {
+    uint8_t b[LEAVE_MAX];
+    uint32_t upto = kind == 0 ? lv[p].have : lv[p].F, first = upto > LEAVE_PADS ? upto - LEAVE_PADS : 0, n = 0;
+    if (to < 0 || m->slot_link[to] < 0 || !m->link[m->slot_link[to]].open)
+        return;
+    memset(b, 0, 16);
+    b[0] = 'F', b[1] = 'D', b[2] = 1, b[3] = (uint8_t)kind;
+    b[4] = (uint8_t)p;
+    b[5] = (uint8_t)m->local;
+    put32(b + 8, upto);
+    for (uint32_t f = first; f < upto; f++) {
+        NsPad d;
+        if (!ns_pad_known(m->ns, p, f, &d)) {
+            first = f + 1, n = 0;   /* (only the run up to upto) */
+            continue;
+        }
+        nm_put_pad(b + 16 + n * 4, d);
+        n++;
+    }
+    b[6] = (uint8_t)n;
+    b[7] = (uint8_t)(n >> 8);
+    put32(b + 12, first);
+    nt_send(m->t, m->slot_link[to], b, 16 + n * 4);
+}
+
+static void leave_ack(Match *m, int p, int to) {
+    uint8_t a[16] = { 'F', 'D', 1, 2, (uint8_t)p, (uint8_t)m->local };
+    put32(a + 8, lv[p].F);
+    if (m->slot_link[to] >= 0)
+        nt_send(m->t, m->slot_link[to], a, 16);
+}
+
+static void dropped_out(Match *m, const char *why) {
+    host_log("netplay: the other players took this one for gone (%s): out of the match\n", why);
+    if (!*m->status)
+        *m->status = 2;
+    *m->quit = 1;
+}
+
+static void leave_begin(Match *m, int p, const char *why) {
+    if (p == m->local) {
+        dropped_out(m, why);
+        return;
+    }
+    if (gone(p))
+        return;
+    host_log("netplay: player %d left the match at frame %u (%s)%s\n", p + 1, rb_frame(m->rb), why,
+             opt.leave_cpu ? ": the CPU plays it from a frame the players agree on" : "");
+    if (!opt.leave_cpu) {
+        if (!*m->status)
+            *m->status = 2;
+        *m->quit = 1;
+        return;
+    }
+    lv[p].state = 1;
+    lv[p].have = ns_have_direct(m->ns, p);
+    lv[p].since = now_ms();
+    for (int q = 0; q < NS_MAXP; q++)
+        lv[p].report[q] = -1, lv[p].acked[q] = 0;
+    lv[p].report[m->local] = lv[p].have;
+    lv[p].sent = 0;
+}
+
+static void leave_apply(Match *m, int p, uint32_t F) {
+    if (ns_drop(m->ns, p, F)) {
+        host_log("netplay: player %d's pads below frame %u aren't all here: can't hand it to the CPU\n", p + 1, F);
+        if (!*m->status)
+            *m->status = 2;
+        *m->quit = 1;
+        return;
+    }
+    lv[p].state = 2;
+    lv[p].F = F;
+    lv[p].acked[m->local] = 1;
+    lv[p].sent = 0;
+    nm_cpu_from[p] = m->base + 1 + F;
+    rb_rewind(m->rb, F);
+    host_log("netplay: player %d: the CPU's from frame %u (retrace %u)\n", p + 1, F, m->base + 1 + F);
+}
+
+/* the lowest-numbered player still in: it decides */
+static int decider(Match *m) {
+    for (int q = 0; q < opt.players; q++)
+        if (!gone(q))
+            return q;
+    return m->local;
+}
+
+static void leave_tick(Match *m, double now) {
+    for (int p = 0; p < opt.players && !*m->quit; p++) {
+        if (lv[p].state == 1 && decider(m) == m->local) {
+            int all = 1;
+            uint32_t F = 0;
+            for (int q = 0; q < opt.players; q++)
+                if (!gone(q)) {
+                    if (lv[p].report[q] < 0)
+                        all = 0;
+                    else if ((uint32_t)lv[p].report[q] > F)
+                        F = (uint32_t)lv[p].report[q];
+                }
+            if (all && (ns_have_direct(m->ns, p) >= F || now - lv[p].since > 5000))
+                leave_apply(m, p, F);   /* (pads missing after 5 s: fails, the match ends) */
+        }
+        if (lv[p].state && now - lv[p].sent >= 100) {
+            lv[p].sent = now;
+            for (int q = 0; q < opt.players; q++)
+                if (q != m->local && !gone(q) && !(lv[p].state == 2 && lv[p].acked[q]))
+                    leave_send(m, p, lv[p].state == 1 ? 0 : 1, q);
+        }
+    }
+}
+
+static void leave_message(Match *m, int from, const uint8_t *b, size_t n) {
+    int kind = b[3], p, cnt;
+    uint32_t v, first;
+    NsPad pads[LEAVE_PADS];
+    if (n < 16 || from < 0 || from >= opt.players || gone(from))
+        return;
+    p = b[4];
+    cnt = b[6] | b[7] << 8;
+    v = get32(b + 8);
+    first = get32(b + 12);
+    if (p >= opt.players || cnt > LEAVE_PADS || n != 16 + (size_t)cnt * 4 || kind > 2)
+        return;
+    if (kind == 2) {
+        lv[p].acked[from] = 1;
+        return;
+    }
+    if (p == m->local) {
+        dropped_out(m, "the other players' word");
+        return;
+    }
+    for (int i = 0; i < cnt; i++)
+        pads[i] = nm_get_pad(b + 16 + i * 4);
+    if (lv[p].state == 0)
+        leave_begin(m, p, kind ? "the others' decision" : "another player saw it go");
+    if (*m->quit)
+        return;
+    if (lv[p].state == 2) {
+        if (kind == 1)
+            leave_ack(m, p, from);
+        else
+            leave_send(m, p, 1, from);   /* (it hasn't the decision yet) */
+        return;
+    }
+    ns_fill(m->ns, p, first, (uint32_t)cnt, pads);
+    if (kind == 0)
+        lv[p].report[from] = v;
+    else if (ns_have_direct(m->ns, p) >= v) {
+        leave_apply(m, p, v);
+        leave_ack(m, p, from);
+    }
+}
+
+/* ---- the spectators' feed ----------------------------------------------------------------- */
+
+/*   0  'F' 'W' 1 kind        0: a spectator's pull, 1: the frames
+   pull:    4 u32 need (it has the frames below), 8 u32 base (its first frame's retrace, less 1)
+   frames:  4 u32 first, 8 u16 count, 10 u8 the players handed to the CPU, 11 u8 players,
+            12 u32 the frames confirmed (the sender's), then 8 bytes each player handed to the
+            CPU (u8 player, 3 0, u32 F), then count frames of 4 pads and the hash (u64) */
+#define FEED_FRAMES 64
+#define FEED_CHUNKS 6
+
+static void feed(Match *m, int link, uint32_t need) {
+    for (int k = 0; k < FEED_CHUNKS; k++) {
+        uint8_t b[16 + NS_MAXP * 8 + FEED_FRAMES * 24], *q;
+        uint32_t first = need + (uint32_t)k * FEED_FRAMES, n, ntk = 0;
+        if (first > clog.n || (k && first == clog.n))
+            break;
+        n = clog.n - first < FEED_FRAMES ? clog.n - first : FEED_FRAMES;
+        b[0] = 'F', b[1] = 'W', b[2] = 1, b[3] = 1;
+        put32(b + 4, first);
+        b[8] = (uint8_t)n, b[9] = 0;
+        b[11] = (uint8_t)opt.players;
+        put32(b + 12, clog.n);
+        q = b + 16;
+        for (int p = 0; p < opt.players; p++)
+            if (lv[p].state == 2) {
+                memset(q, 0, 8);
+                q[0] = (uint8_t)p;
+                put32(q + 4, lv[p].F);
+                q += 8, ntk++;
+            }
+        b[10] = (uint8_t)ntk;
+        for (uint32_t i = 0; i < n; i++) {
+            for (int p = 0; p < 4; p++)
+                nm_put_pad(q + p * 4, clog.pads[first + i][p]);
+            put32(q + 16, (uint32_t)clog.hash[first + i]);
+            put32(q + 20, (uint32_t)(clog.hash[first + i] >> 32));
+            q += 24;
+        }
+        nt_send(m->t, link, b, (size_t)(q - b));
+    }
+}
+
 int host_netmatch_run(void) {
     NetTransport *t;
     Link link[NT_MAX_LINKS];
@@ -442,7 +809,15 @@ int host_netmatch_run(void) {
     Rollback *rb = NULL;
     char hex[41];
     int draw_was = host_gfx_no_draw;
+    Match m;
 
+    if (init_status) {
+        nt_close(nm_t);
+        nm_t = NULL;
+        return init_status;
+    }
+    if (opt.watch)
+        return nm_watch_run();
     /* (rollback=auto: 8 frames where this build can take snapshots: Linux's
        ucontext builds and WebAssembly, the page too, whose 8-frame rollback
        takes 5-8 ms at worst in Chromium: docs/NETPLAY.md, "Rollback") */
@@ -455,6 +830,7 @@ int host_netmatch_run(void) {
     hout_base = base;
     steered = 0;
     memset(adv_avg, 0, sizeof adv_avg);
+    memset(lv, 0, sizeof lv);
 
     memset(link, 0, sizeof link);
     for (i = 0; i < NT_MAX_LINKS; i++)
@@ -474,19 +850,26 @@ int host_netmatch_run(void) {
     if (opt.hashes[0] && !(hout = fopen(opt.hashes, "w")))
         host_fatal("--netplay: hashes=%s: can't write it", opt.hashes);
     net_sha1_hex(me.rom, hex);
-    host_log("netplay: %s, ROM %s, %d players, delay %d, %s save; joining %s\n", me.game, hex, opt.players,
-             opt.delay, opt.save_own ? "own" : "a blank", opt.url);
-    t = nt_open(opt.url, opt.ice, opt.nice, opt.log);
+    host_log("netplay: %s, ROM %s, %d players, delay %d, %s save; %s %s\n", me.game, hex, opt.players, opt.delay,
+             opt.save_own ? "own" : "a blank", nm_t ? "in" : "joining", opt.url);
+    t = nm_t ? nm_t : nt_open(opt.url, opt.ice, opt.nice, opt.log);
     if (!t)
         host_fatal("--netplay: can't open the transport");
+    nm_t = t;
+    snprintf(me.id, sizeof me.id, "%s", nt_self_id(t));
+    /* (the lobby's links: open already) */
+    for (i = 0; i < NT_MAX_LINKS; i++)
+        link[i].open = nt_link_open(t, i);
     host_gfx_no_draw = !opt.draw;
+    m.t = t, m.ns = NULL, m.rb = NULL, m.link = link, m.slot_link = slot_link, m.local = -1;
+    m.status = &status, m.quit = &quit, m.base = base;
 
     while (!quit) {
         NtEvent ev;
         double now;
         int fed = 0;
         /* ---- the network's events ---- */
-        while (nt_poll(t, &ev) != NT_EV_NONE) {
+        while (!quit && nt_poll(t, &ev) != NT_EV_NONE) {
             Link *l = ev.link >= 0 && ev.link < NT_MAX_LINKS ? &link[ev.link] : NULL;
             switch (ev.type) {
             case NT_EV_ID:
@@ -540,13 +923,42 @@ int host_netmatch_run(void) {
                     break;
                 }
                 if (b[0] == 'F' && b[1] == 'N') {
-                    if (!ns || l->slot < 0)
+                    if (!ns || l->slot < 0 || gone(l->slot))
                         break;
                     recvd++;
                     if (ns_receive(ns, l->slot, b, ev.size) != 0)
                         host_log("netplay: a bad packet from player %d\n", l->slot + 1);
                     else
                         l->live = 1;
+                    break;
+                }
+                if (b[0] == 'F' && b[1] == 'D' && b[2] == 1) {
+                    if (ns && l->slot >= 0)
+                        leave_message(&m, l->slot, b, ev.size);
+                    break;
+                }
+                if (b[0] == 'F' && b[1] == 'W' && b[2] == 1 && b[3] == 0 && ev.size >= 12) {
+                    /* (a spectator's pull: the frames from its need) */
+                    if (get32(b + 8) != base) {
+                        static const char why[] = "another boot (the first frame's retrace differs)";
+                        uint8_t r[4 + sizeof why] = { 'F', 'B', 1, 2 };
+                        memcpy(r + 4, why, sizeof why - 1);
+                        nt_send(t, ev.link, r, 4 + sizeof why - 1);
+                        break;
+                    }
+                    if (!l->watcher)
+                        host_log("netplay: %s watches\n", nt_link_id(t, ev.link));
+                    l->watcher = 1;
+                    l->watch_need = get32(b + 4);
+                    if (ns)
+                        feed(&m, ev.link, l->watch_need);
+                    break;
+                }
+                if (b[0] == 'F' && b[1] == 'B' && b[2] == 1) {
+                    /* (the lobby's word from a peer that came late: the match's roster) */
+                    if (nm_roster.started)
+                        nm_lobby_late(ev.link, b, ev.size);
+                    break;
                 }
                 break;
             }
@@ -557,9 +969,7 @@ int host_netmatch_run(void) {
                 if (ns && l->slot >= 0) {
                     if (opt.frames && ns_have(ns, l->slot) >= (uint32_t)opt.frames)
                         break;      /* (it had played to the end) */
-                    host_log("netplay: player %d left the match at frame %u\n", l->slot + 1, frame);
-                    status = status ? status : 2;
-                    quit = 1;
+                    leave_begin(&m, l->slot, "its connection closed");
                 } else if (l->hello)
                     host_log("netplay: %s left before the match\n", nt_link_id(t, ev.link)), l->hello = 0;
                 break;
@@ -582,16 +992,26 @@ int host_netmatch_run(void) {
         if (me.id[0])
             for (i = 0; i < NT_MAX_LINKS; i++) {
                 uint8_t b[HELLO_SIZE];
-                if (!link[i].open || link[i].refused || link[i].live || now - link[i].hello_sent < 100)
+                if (!link[i].open || link[i].refused || link[i].live || link[i].watcher ||
+                    now - link[i].hello_sent < 100)
                     continue;
+                if (opt.lobby && nm_roster_slot(nt_link_id(t, i)) < 0)
+                    continue;   /* (the lobby's spectators and late peers: no hello) */
                 nt_send(t, i, b, hello_pack(&me, b));
                 link[i].hello_sent = now;
             }
-        /* ---- the start: every other player's hello ---- */
+        /* ---- the start: every other player's hello (in the lobby's match,
+           the roster's players; one gone already is handed to the CPU) ---- */
         if (!ns) {
-            int n = 0;
+            int n = 0, missing[NS_MAXP] = { 0 };
             for (i = 0; i < NT_MAX_LINKS; i++)
                 n += link[i].hello && link[i].open;
+            if (opt.lobby)
+                for (int p = 0; p < opt.players; p++)
+                    if (p != opt.player - 1 && nm_roster_gone(p)) {
+                        missing[p] = 1;
+                        n++;
+                    }
             if (n >= opt.players - 1) {
                 const char *ids[NS_MAXP];
                 int k = 0;
@@ -613,7 +1033,8 @@ int host_netmatch_run(void) {
                     local = me.slot;
                     for (i = 0, k = 0; i < NT_MAX_LINKS && k < opt.players - 1; i++)
                         if (link[i].hello && link[i].open) {
-                            if (link[i].h.slot >= opt.players || slot_link[link[i].h.slot] >= 0) {
+                            if (link[i].h.slot >= opt.players || slot_link[link[i].h.slot] >= 0 ||
+                                missing[link[i].h.slot]) {
                                 host_log("netplay: two peers are player %d\n", link[i].h.slot + 1);
                                 status = 3;
                                 quit = 1;
@@ -635,8 +1056,26 @@ int host_netmatch_run(void) {
                 rb = ns ? rb_new(ns, opt.rollback, confirmed, NULL) : NULL;
                 if (!rb)
                     host_fatal("--netplay: out of memory");
+                m.ns = ns, m.rb = rb, m.local = local;
+                if (!opt.lobby) {
+                    /* (the roster a late peer is told) */
+                    memset(&nm_roster, 0, sizeof nm_roster);
+                    nm_roster.started = 1;
+                    nm_roster.players = opt.players;
+                    nm_roster.delay = opt.delay;
+                    for (int p = 0; p < opt.players; p++) {
+                        NmEntry *e = &nm_roster.e[nm_roster.n++];
+                        snprintf(e->id, sizeof e->id, "%s", p == local ? me.id : slot_link[p] >= 0 ?
+                                 link[slot_link[p]].h.id : "");
+                        e->slot = p;
+                        e->ready = 1;
+                    }
+                }
                 host_log("netplay: the match begins: player %d of %d (%.1f s to connect)\n", local + 1, opt.players,
                          (now - start) / 1000);
+                for (int p = 0; p < opt.players; p++)
+                    if (missing[p])
+                        leave_begin(&m, p, "it left before the match began");
                 due = now;
             } else {
                 if (opt.wait && now - start > opt.wait * 1000.0) {
@@ -657,6 +1096,10 @@ int host_netmatch_run(void) {
                 continue;
             }
         }
+        /* ---- the players who left: the reports, the decision ---- */
+        leave_tick(&m, now);
+        if (quit)
+            break;
         /* ---- this player's pads, up to the input delay ahead ---- */
         while (ns_next_local(ns) <= frame + (uint32_t)opt.delay &&
                (!opt.frames || ns_next_local(ns) < (uint32_t)opt.frames)) {
@@ -675,7 +1118,7 @@ int host_netmatch_run(void) {
         for (int p = 0; p < opt.players; p++) {
             uint8_t b[NS_PACKET_MAX];
             Link *l;
-            if (p == local || slot_link[p] < 0)
+            if (p == local || slot_link[p] < 0 || gone(p))
                 continue;
             l = &link[slot_link[p]];
             if (!l->open || (!fed && now - l->sent < 16))
@@ -699,16 +1142,26 @@ int host_netmatch_run(void) {
         if (match_desync(ns, base, &status))
             break;
         /* ---- the end: once every frame is confirmed and every player has
-           all of this one's inputs ---- */
+           all of this one's inputs, and every spectator the frames ---- */
         if (opt.frames && frame >= (uint32_t)opt.frames) {
             int all = rb_confirmed(rb) >= (uint32_t)opt.frames;
             if (!linger)
                 linger = now;
             for (int p = 0; p < opt.players; p++)
-                if (p != local && slot_link[p] >= 0 && link[slot_link[p]].open &&
+                if (p != local && !gone(p) && slot_link[p] >= 0 && link[slot_link[p]].open &&
                     ns_acked(ns, p) < ns_next_local(ns))
                     all = 0;
-            if (all || now - linger > 5000)
+            for (i = 0; i < NT_MAX_LINKS; i++)
+                if (link[i].watcher && link[i].open && link[i].watch_need < (uint32_t)opt.frames)
+                    all = 0;
+            for (int p = 0; p < opt.players; p++) {
+                if (lv[p].state == 1)
+                    all = 0;    /* (a decision to make, or to hear) */
+                for (int q = 0; q < opt.players; q++)
+                    if (lv[p].state == 2 && !gone(q) && !lv[p].acked[q])
+                        all = 0;    /* (... or to tell) */
+            }
+            if (all || now - linger > 10000)
                 break;
             sleep_ms(2);
             continue;
@@ -735,6 +1188,12 @@ int host_netmatch_run(void) {
             if (opt.pace && now > due + 4 * period)
                 due = now;      /* (fell behind: no more catching up) */
             due += steer(ns, local, period);
+            if (opt.die && frame >= (uint32_t)opt.die) {
+                /* (a check: gone at once, the others hand this player to the CPU) */
+                host_log("netplay: die=%d: leaving at frame %u without a word\n", opt.die, frame);
+                fflush(NULL);
+                _exit(9);
+            }
             continue;
         }
         /* ---- waiting: for the time, or a late pad ---- */
@@ -767,7 +1226,11 @@ int host_netmatch_run(void) {
         fclose(hout);
     hout = NULL;
     nt_close(t);
+    nm_t = NULL;
     ns_free(ns);
+    free(clog.pads);
+    free(clog.hash);
+    memset(&clog, 0, sizeof clog);
     return status;
 }
 

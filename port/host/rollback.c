@@ -51,6 +51,7 @@ struct Rollback {
     uint32_t verified[NS_MAXP];         /* each player's pads checked below this */
     uint32_t wait_frame;
     uint32_t fault;                     /* rb_fault's frame (~0: none) */
+    uint32_t rewind;                    /* rb_rewind's frame (~0: none) */
     HostSnapshot **ring;                /* the state before frame f, in f % nring */
     uint32_t *ring_frame;
     NsPad used[RB_RING][4];             /* the pads frame f was (last) played with */
@@ -88,6 +89,7 @@ Rollback *rb_new(NetSession *ns, int window, RbConfirmed done, void *ctx) {
     r->ctx = ctx;
     r->wait_frame = ~0u;
     r->fault = ~0u;
+    r->rewind = ~0u;
     if (window > 0) {
         host_scrub_stacks = 1;
         r->nring = window + 1;
@@ -116,6 +118,10 @@ uint32_t rb_frame(const Rollback *r) { return r->frame; }
 uint32_t rb_confirmed(const Rollback *r) { return r->confirmed; }
 const RbStats *rb_stats(const Rollback *r) { return &r->st; }
 void rb_fault(Rollback *r, uint32_t frame) { r->fault = frame; }
+void rb_rewind(Rollback *r, uint32_t frame) {
+    if (frame < r->rewind)
+        r->rewind = frame;
+}
 
 /* frame f, the console at the boundary before it: 1, or 0 if the run ended */
 static int play(Rollback *r, uint32_t f) {
@@ -207,6 +213,11 @@ int rb_sync(Rollback *r) {
         if (upto > r->verified[p])
             r->verified[p] = upto;
     }
+    /* (rb_rewind: a frame from which the game plays otherwise, a player
+       handed to the CPU, not a pad) */
+    if (r->rewind < target)
+        target = r->rewind;
+    r->rewind = ~0u;
     if (target < r->frame) {
         /* (played with a prediction, so saved before it; within the window,
            so its slot is still its own) */

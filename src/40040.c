@@ -112,6 +112,10 @@ void func_80225840(PORT_RET(s32, void *) arg0) {
     func_8023A3E0();
     func_80265C04();
     while (1) {
+#ifdef TARGET_PC
+        /* a netplay match's players handed to the CPU (port/src/netcpu.c) */
+        port_netplay_frame();
+#endif
         func_8023A104();
         gfx = func_80227464();
         func_80238100();

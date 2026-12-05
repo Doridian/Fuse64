@@ -42,6 +42,9 @@ void port_clear_work_area(void);
 /* 40040.c's seed for the random generator: PORT_SEED's, or the clock's
    (port/src/digest.c) */
 unsigned int port_seed(unsigned int clock);
+/* 40040.c's main loop, at the top of each frame: a netplay match's
+   players handed to the CPU (port/src/netcpu.c) */
+void port_netplay_frame(void);
 
 /* where pointers are 8 bytes (docs/PORT.md, "Where pointers are 8 bytes") */
 #if __SIZEOF_POINTER__ == 8

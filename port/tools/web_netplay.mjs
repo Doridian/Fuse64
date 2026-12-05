@@ -28,11 +28,22 @@
 //   --ui              the pages join through the page's own form (Online match:
 //                     room, server, players), so with the live pads and
 //                     drawing: the hashes are compared between the peers only
+//   --lobby           the lobby (docs/NETPLAY.md, "The lobby"): the first page makes
+//                     a room (New room) and hosts it through its form, the other
+//                     pages join it there, the natives with room=CODE (no players=);
+//                     every page ticks Ready, and the host's Start starts the match
+//                     once every player is in; the pages' made-up pads and hashes
+//                     through the address's ?np= keys, so compared as without it
+//   --watchers N      (--lobby) native spectators too (watch=1): their hashes the same
+//   --page-watchers N (--lobby) pages that join through the form's Watch: their hashes the same
+//   --die F           (--lobby) the last native player leaves at frame F at once (die=F):
+//                     the CPU plays it then; the others' hashes the same (not --ref's)
 //   --draw 0|1        the pages draw (default 0; --ui: 1)
 //   --gpu             Chromium's WebGL on the GPU (Vulkan), so the pages draw with gl-fast
 //                     (default: SwiftShader's, so soft)
 //   --timeout S       give up after S seconds (default 300)
-//   --out PREFIX      PREFIX.page<k>.log gets each page's console (default web_netplay)
+//   --out PREFIX      PREFIX.page<k>.log gets each page's console (default web_netplay);
+//                     --lobby: PREFIX.lobby.png the host page before its Start
 //
 // Environment: PLAYWRIGHT_CORE (a node_modules directory holding
 // playwright-core, if node can't find it), CHROMIUM (default the one on
@@ -48,11 +59,11 @@ import { fileURLToPath } from 'url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
 const opt = { pages: 1, natives: 1, frames: 2000, delay: 3, loss: 10, pace: 0, seed: 1, timeout: 300, out: 'web_netplay',
-  draw: null };
+  draw: null, watchers: 0 };
 const pos = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
-  if (['--ref', '--ui', '--page-first', '--gpu', '--natives-first'].includes(a)) opt[a.slice(2)] = true;
+  if (['--ref', '--ui', '--page-first', '--gpu', '--natives-first', '--lobby'].includes(a)) opt[a.slice(2)] = true;
   else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i];
   else pos.push(a);
 }
@@ -63,6 +74,7 @@ if (pos.length < 3) {
 const [webDir, natDir, rom] = pos.map((p) => path.resolve(p));
 const nPages = +opt.pages, nNat = +opt.natives, players = nPages + nNat;
 if (players < 2 || players > 4) { console.error('players (pages + natives): 2 to 4'); process.exit(2); }
+if (opt.lobby && opt['natives-first']) { console.error('--lobby: the page makes the room, so it is first'); process.exit(2); }
 const draw = opt.draw !== null ? +opt.draw : opt.ui ? 1 : 0;
 const require = createRequire(process.env.PLAYWRIGHT_CORE ? path.resolve(process.env.PLAYWRIGHT_CORE) + '/' : import.meta.url);
 const pw = require('playwright-core');
@@ -99,7 +111,7 @@ const sigPort = await new Promise((ok, no) => {
   sig.once('exit', () => no(new Error('the signaling server stopped')));
 });
 const server = `ws://127.0.0.1:${sigPort}`;
-const room = 'webnet' + process.pid;
+let room = 'webnet' + process.pid;   // (--lobby: the code the first page's New room makes)
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
@@ -122,12 +134,16 @@ const common = `players=${players},delay=${opt.delay},loss=${opt.loss},pace=${op
 // they make the offers to the pages, else the pages to them) ----
 const nats = [];
 function startNatives() {
-  for (let k = 0; k < nNat; k++) {
+  for (let k = 0; k < nNat + (opt.lobby ? +opt.watchers : 0); k++) {
     const save = path.join(tmp, 'save' + k);
     fs.mkdirSync(save);
     const hashes = path.join(tmp, `nat${k}.txt`);
-    // (--ui: the pages' players are auto, so the natives' are too, and their pads are made up)
-    const spec = opt.ui ? `room=${room},server=${server},players=${players},ice=none,wait=120,frames=${opt.frames},pads=gen,hashes=${hashes}`
+    // (--ui: the pages' players are auto, so the natives' are too, and their pads are made up;
+    // --lobby: the lobby gives the players, the host page the delay)
+    const spec = opt.lobby ? `room=${room},server=${server},ice=none,wait=120,frames=${opt.frames},pads=gen,pace=${opt.pace},` +
+        `seed=${opt.seed},loss=${opt.loss},hashes=${hashes},name=native ${k + 1}` + (k >= nNat ? ',watch=1' : '') +
+        (opt.die && k === nNat - 1 ? `,die=${opt.die}` : '')
+      : opt.ui ? `room=${room},server=${server},players=${players},ice=none,wait=120,frames=${opt.frames},pads=gen,hashes=${hashes}`
       : `room=${room},server=${server},player=${slot('native', k)},hashes=${hashes},${common}`;
     const n = { k, hashes, err: '', proc: spawn('nice', ['-n', '10', exe, '--headless', '--save-dir', save, '--input', script, '--netplay', spec, rom],
       { stdio: ['ignore', 'ignore', 'pipe'] }) };
@@ -144,7 +160,7 @@ const browser = await pw.chromium.launch({ executablePath: chromium, headless: t
     : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     .concat(['--mute-audio', '--autoplay-policy=no-user-gesture-required']) });
 const pages = [];
-for (let k = 0; k < nPages; k++) {
+for (let k = 0; k < nPages + (opt.lobby ? +(opt['page-watchers'] || 0) : 0); k++) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 760 } });
   const page = await ctx.newPage();
   const p = { page, k, player: slot('page', k), log: fs.createWriteStream(`${opt.out}.page${k}.log`), end: null, lines: [] };
@@ -158,12 +174,27 @@ for (let k = 0; k < nPages; k++) {
     if (/^(fuse64|netplay):/.test(s) && !/^netplay: (waiting|connected)/.test(s)) console.log(`[${secs()}] page ${k + 1}: ${s}`);
   });
   page.on('pageerror', (e) => { p.log.write('pageerror: ' + e.message + '\n'); console.log(`page ${k + 1}: ${e.message}`); });
-  const args = opt.ui ? '' :
+  const args = opt.lobby ? '--input /in.txt' : opt.ui ? '' :
     `--input /in.txt --netplay room=${room},server=${server},player=${p.player},draw=${draw},hashes=/hashes.txt,${common}`;
-  await page.goto(`http://127.0.0.1:${httpPort}/fuse64.html?rom=/rom.z64` + (args ? '&args=' + encodeURIComponent(args) : ''));
+  const np = opt.lobby ? `delay=${opt.delay},loss=${opt.loss},pace=${opt.pace},frames=${opt.frames},seed=${opt.seed},` +
+    `ice=none,wait=120,pads=gen,draw=${draw},hashes=/hashes.txt` : '';
+  await page.goto(`http://127.0.0.1:${httpPort}/fuse64.html?rom=/rom.z64` + (args ? '&args=' + encodeURIComponent(args) : '') +
+    (np ? '&np=' + encodeURIComponent(np) : ''));
   await page.waitForSelector('#play:not([hidden])', { timeout: 60000 });
   await page.evaluate((t) => FS.writeFile('/in.txt', t), fs.readFileSync(script, 'utf8'));
-  if (opt.ui) {
+  if (opt.lobby) {
+    await page.click('#online summary');
+    if (k === 0) {
+      await page.click('#np-new');
+      room = await page.inputValue('#np-room');
+      console.log(`[${secs()}] page 1 made room ${room}`);
+    } else await page.fill('#np-room', room);
+    await page.fill('#np-server', server);
+    await page.fill('#np-name', `page ${k + 1}`);
+    await page.click(k === 0 ? '#np-host' : k >= nPages ? '#np-watch' : '#np-join');
+    await page.waitForSelector('#np-table tr', { timeout: 60000 });
+    if (k < nPages) await page.check('#np-ready');
+  } else if (opt.ui) {
     await page.click('#online summary');
     await page.fill('#np-room', room);
     await page.fill('#np-server', server);
@@ -172,7 +203,23 @@ for (let k = 0; k < nPages; k++) {
   } else await page.click('#play');
   pages.push(p);
 }
-if (!opt['natives-first']) startNatives();
+if (opt.lobby) {
+  // (the natives join the room the page made; the host page starts once every player is in, ready)
+  startNatives();
+  const host = pages[0].page;
+  const deadline0 = Date.now() + 60000;
+  while (Date.now() < deadline0) {
+    const n = await host.evaluate(() => [...document.querySelectorAll('#np-table tr')]
+      .filter((tr) => /^Player/.test(tr.firstChild.textContent) && /^ready/.test(tr.lastChild.textContent)).length);
+    if (n >= players && await host.isEnabled('#np-start')) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  console.log(`[${secs()}] the lobby: ` + await host.evaluate(() => [...document.querySelectorAll('#np-table tr')]
+    .map((tr) => [...tr.children].map((td) => td.textContent).join(' ')).join(' | ')));
+  await host.screenshot({ path: `${opt.out}.lobby.png` });
+  await host.click('#np-start');
+}
+if (!opt['natives-first'] && !opt.lobby) startNatives();
 
 // ---- the end: every peer's, or the time out ----
 const deadline = Date.now() + opt.timeout * 1000;
@@ -191,10 +238,20 @@ for (const p of pages) {
 
 // ---- the hashes ----
 const got = [];
-for (const n of nats) got.push([`native ${n.k + 1}`, fs.existsSync(n.hashes) ? lines(fs.readFileSync(n.hashes, 'utf8')) : []]);
-if (!opt.ui)
+for (const n of nats.filter((n) => !(opt.die && n.k === nNat - 1))) got.push([`native ${n.k + 1}`, fs.existsSync(n.hashes) ? lines(fs.readFileSync(n.hashes, 'utf8')) : []]);
+if (!opt.ui || opt.lobby)
   for (const p of pages)
     got.push([`page ${p.k + 1}`, lines(await p.page.evaluate(() => { try { return FS.readFile('/hashes.txt', { encoding: 'utf8' }); } catch (e) { return ''; } }))]);
+if (opt.die && ref) { console.log('--die: the hashes compared between the peers, not with --ref'); ref = null; }
+if (opt.die) {
+  const took = nats.filter((n) => n.k !== nNat - 1).map((n) => [`native ${n.k + 1}`, n.err])
+    .concat(pages.map((p) => [`page ${p.k + 1}`, p.lines.join('\n')]));
+  for (const [who, text] of took) {
+    const l = text.split('\n').find((x) => /the CPU's from frame/.test(x));
+    if (!/is the CPU's now/.test(text)) fail(`${who}: the player who left wasn't handed to the CPU`);
+    else console.log(`${who}: ${l}`);
+  }
+}
 const want = ref || got[0][1];
 for (const [who, h] of got) {
   const n = opt.ui ? Math.min(h.length, want.length) : Math.max(h.length, want.length);
@@ -202,7 +259,7 @@ for (const [who, h] of got) {
   if (bad !== undefined || !h.length) fail(`${who}: line ${bad} differs (${h[bad]}, wanted ${want[bad]}; ${h.length} lines, ${want.length} wanted)`);
   else console.log(`${who}: ${h.length} hashes, every one ${ref ? "the loopback harness's" : 'the same as ' + got[0][0] + "'s"}`);
 }
-if (!opt.ui && (nats.some((n) => n.code !== 0) || pages.some((p) => !/^netplay: ok/.test(p.end || '')))) fail('a peer did not end with "ok"');
+if (!opt.ui && (nats.some((n) => n.code !== (opt.die && n.k === nNat - 1 ? 9 : 0)) || pages.some((p) => !/^netplay: ok/.test(p.end || '')))) fail('a peer did not end with "ok"');
 console.log(`${failed ? 'FAIL' : 'ok'}: ${players} players (${nPages} page${nPages > 1 ? 's' : ''}, ${nNat} native), ${opt.frames} frames, ${took.toFixed(1)} s`);
 await browser.close();
 srv.close();

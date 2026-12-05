@@ -68,7 +68,15 @@ real time; rollback over WebRTC, two peers unpaced with 20 ms of latency
 and the four players paced in real time with 50 ms (their hashes the
 loopback harness's, their rollbacks a second and the worst one's time in
 the note); and two peers whose hellos differ (the input delay), which must
-both refuse the match.
+both refuse the match.  Then the lobby (phase 5, docs/NETPLAY.md "The
+lobby"): three players joining one after another and a spectator, the
+host starting the match once three are in (every hash the three-player
+loopback harness's, the spectator's too); a spectator joining a paced
+match 4 s in, which catches up from the first frame (its hashes the
+players'), and a player coming after the start, who is refused; a player
+killed at frame 1500, handed to the CPU at a frame the others agree on
+(the other players' and a spectator's hashes the same, "the CPU's now"
+logged), in lockstep and with rollback.
 
 A cross build (port/tools/cross-*.cmake) runs under the emulator its
 CMake cache names, or --qemu's; the WebAssembly build under node.
@@ -364,7 +372,8 @@ def netplay(builds, qemu=None, timeout=900):
         lb = "frames=2000,record=%s,hashes=%s" % (os.path.join(tmp, "pads4.txt"), os.path.join(tmp, "hashes4.txt"))
         go("loopback 2", ["--input", script, "--loopback", "players=2,frames=2000,delay=3,loss=10,lat=2,jitter=2,"
                           "hashes=" + os.path.join(tmp, "hashes2.txt")])
-        go("loopback 3", ["--input", script, "--loopback", "players=3,frames=2000,delay=2,loss=15,lat=2,jitter=3,seed=2"])
+        go("loopback 3", ["--input", script, "--loopback", "players=3,frames=2000,delay=2,loss=15,lat=2,jitter=3,seed=2,"
+                          "hashes=" + os.path.join(tmp, "hashes3.txt")])
         go("loopback 4", ["--input", script, "--loopback", "players=4,delay=2,loss=20,lat=3,jitter=4,seed=2," + lb])
         go("loopback fault", ["--input", script, "--loopback", "players=2,frames=1450,fault=1:1400"], want_fail=True)
 
@@ -502,6 +511,83 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
               want=os.path.join(tmp, "hashes4s.txt"), min_s=9.9)
         match("webrtc refused", 2, None, peer_spec=lambda k: "players=2,player=%d,delay=%d,frames=100" % (k + 1, 2 + k),
               want_status=3)
+
+        def lobby(name, peers, want=None, cpu=False):
+            """a lobby (phase 5): peers is (seconds after the one before, SPEC, what it is: "play",
+            "watch", "late" (refused: exit 3) or "die" (killed: exit 9)); every player's and
+            spectator's hashes the same (want's: a loopback run's)"""
+            import time
+            procs, files, kinds = [], [], []
+            t0 = time.time()
+            for k, (after, spec, kind) in enumerate(peers):
+                time.sleep(after)
+                save = os.path.join(tmp, "save-%s-%d" % (name.replace(" ", "-"), k))
+                os.makedirs(save, exist_ok=True)
+                hashes = os.path.join(tmp, "lobby-%s-%d.txt" % (name.replace(" ", "-"), k))
+                files.append(hashes)
+                kinds.append(kind)
+                sp = "room=%s,server=ws://127.0.0.1:%d,ice=none,wait=60,hashes=%s,%s" % (
+                    name.replace(" ", "-"), port, hashes, spec)
+                cmd = exe_of(build, qemu) + ["--headless", "--save-dir", save, "--input", script, "--netplay", sp, rom]
+                procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                              env=env, stdin=subprocess.DEVNULL))
+            errs, codes = [], []
+            for p in procs:
+                try:
+                    _, e = p.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    _, e = p.communicate()
+                    e += "\n(timed out)"
+                errs.append(e)
+                codes.append(p.returncode)
+            took = time.time() - t0
+            wanted = [{"play": 0, "watch": 0, "late": 3, "die": 9}[k] for k in kinds]
+            if codes != wanted:
+                out.append((name, False, "exits %s, wanted %s: %s" % (codes, wanted, "\n".join(
+                    e[-600:] for e in errs))))
+                return
+            keep = [k for k in range(len(peers)) if kinds[k] in ("play", "watch")]
+            got = {k: [l for l in open(files[k]).read().split("\n") if l] if os.path.exists(files[k]) else []
+                   for k in keep}
+            ref = [l for l in open(want).read().split("\n") if l] if want and os.path.exists(want) else got[keep[0]]
+            bad = [k for k in keep if got[k] != ref or not ref]
+            if bad:
+                k = bad[0]
+                first = next((i for i in range(min(len(got[k]), len(ref))) if got[k][i] != ref[i]), None)
+                out.append((name, False, "peer %d's (%s) hashes differ from %s at line %s (%d lines, %d wanted)" % (
+                    k, kinds[k], "the loopback harness's" if want else "peer %d's" % keep[0], first, len(got[k]),
+                    len(ref))))
+                return
+            notes = []
+            if cpu:
+                taken = [k for k in keep if "is the CPU's now" in errs[k]]
+                if taken != keep:
+                    out.append((name, False, "the player wasn't handed to the CPU on peers %s" % [
+                        k for k in keep if k not in taken]))
+                    return
+                notes.append(next((l.split(": ", 1)[1] for l in errs[keep[0]].splitlines()
+                                   if "the CPU's from frame" in l), ""))
+            watch = [l.split(": ", 1)[1] for k in keep if kinds[k] == "watch" for l in errs[k].splitlines()
+                     if l.startswith("netplay: spectator:")]
+            out.append((name, True, "%d frames, %d players' and %d spectators' hashes %s (%.1f s)%s%s" % (
+                len(ref), sum(kinds[k] == "play" for k in keep), sum(kinds[k] == "watch" for k in keep),
+                "the loopback harness's" if want else "the same", took, "; " + "; ".join(notes) if notes else "",
+                "; " + watch[0] if watch else "")))
+
+        unpaced = "pace=0,frames=2000,rollback=0,seed=2"
+        lobby("lobby 3", [(0, "host=1,start=3,delay=2," + unpaced, "play"), (0.3, "watch=1,pace=0,frames=2000", "watch"),
+                          (0.7, unpaced, "play"), (0.7, unpaced, "play")], want=os.path.join(tmp, "hashes3.txt"))
+        lobby("lobby late", [(0, "host=1,start=2,delay=2,frames=600,seed=2,from=300", "play"),
+                             (0.3, "frames=600,seed=2,from=300", "play"), (4, "watch=1,frames=600", "watch"),
+                             (1, "frames=600", "late")])
+        lobby("lobby cpu", [(0, "host=1,start=3,delay=2," + unpaced, "play"),
+                            (0.3, "watch=1,pace=0,frames=2000", "watch"), (0.3, unpaced, "play"),
+                            (0.3, unpaced + ",die=1500", "die")], cpu=True)
+        rb = "pace=0,frames=2000,rollback=8,lag=20,seed=2"
+        lobby("lobby cpu rollback", [(0, "host=1,start=3,delay=0," + rb, "play"),
+                                     (0.3, "watch=1,pace=0,frames=2000", "watch"), (0.3, rb, "play"),
+                                     (0.3, rb + ",die=1500", "die")], cpu=True)
     finally:
         srv.kill()
         srv.wait()

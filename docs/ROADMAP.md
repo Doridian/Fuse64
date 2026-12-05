@@ -531,8 +531,17 @@ after the port runs battle mode correctly.
   x86-64's hashes; a page and a native with delay 0 and 20-120 ms of
   latency, every confirmed hash the loopback harness's, the page's worst
   8-frame rollback 5-6 ms undrawn.
-- [ ] Phase 5, the lobby; snapshots (and so rollback) on Windows and
-  macOS.
+- [x] Phase 5, the lobby, natively and on the page: room codes (a room's
+  name; `room=new`, New room), the host's roster (slots, ready, the
+  start: `start=N` or the page's Start; no `players=` up front), late
+  peers refused or watching; spectators that replay the confirmed frames
+  from the first one (netwatch.c); a player who leaves handed to the
+  game's own CPU at a frame the players agree on (port/src/netcpu.c from
+  40040.c's loop, `TARGET_PC`). `test.py netplay`: three players joining
+  one after another (the loopback harness's hashes), a late spectator, a
+  late player refused, a player killed mid-match in lockstep and with
+  rollback; web_netplay.mjs `--lobby` with a page hosting.
+- [ ] Snapshots (and so rollback) on Windows and macOS.
 
 ## Out of scope, for now
 

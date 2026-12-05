@@ -31,7 +31,12 @@ natively and on the page (WebAssembly's snapshots: Asyncify's fibers):
 rollback, the pads that haven't come predicted and the frames
 played again when they differ, in the loopback harness and in a match
 (`rollback=W`, the default where snapshots work), with input delay 0
-allowed and the peers' clocks steered to each other. "Where the port stands" has the
+allowed and the peers' clocks steered to each other. Phase 5 is done,
+natively and on the page: a lobby in a room whose code is its name (the
+host gives the slots and starts the match; no `players=` up front; late
+peers refused or watching), spectators that replay the confirmed frames
+from the first one, and a player who leaves handed to the game's own CPU
+at a frame every peer agrees on. "Where the port stands" has the
 requirements check, "What is built" the parts and their measurements.
 
 ## Requirements the port has to meet first
@@ -91,7 +96,9 @@ The requirements above, checked against the port as of 2026-12-04:
 ## What is built
 
 All of it in `port/` (the host side, `port/net/`, and state functions in
-port/src); nothing in `src/` changed, so the ROM build is untouched.
+port/src), but for one call in 40040.c's main loop under `#ifdef
+TARGET_PC` (the hand-over to the CPU, "A player who leaves"), so the ROM
+build is untouched.
 
 ### Input
 
@@ -301,6 +308,10 @@ framebuffers come out the same after a rollback too).
 | webrtc rollback 2 | two processes, delay 0, rollback 8, 20 ms of latency (`lag=20`), 10% dropped, unpaced (so always ahead, and waiting for the window): every confirmed frame's hash loopback 2's |
 | webrtc rollback 4 paced | four processes, delay 0, rollback 8, 50 ms of latency, 600 frames paced (10 s): every confirmed frame's hash the loopback harness's; rollbacks a second and the worst one's time in the note |
 | webrtc refused | two peers with different input delays: both refuse the match |
+| lobby 3 | the host (`start=3`), a spectator 0.3 s later, two players 0.7 s apart, unpaced lockstep: 2000 frames, every player's and the spectator's hash loopback 3's; 2.3 s |
+| lobby late | two players paced (600 frames, 10 s); a spectator 4 s in catches up from the first frame (244 frames undrawn), its hashes the players'; a player 5 s in is refused (exit 3) |
+| lobby cpu | three players and a spectator, unpaced lockstep; player 3 killed at frame 1500 (`die=`): the CPU's from frame 1502, the other players' and the spectator's hashes the same, "the CPU's now" on each |
+| lobby cpu rollback | the same with delay 0, rollback 8, 20 ms of latency: the frames played ahead from F played again; F 1492-1493 |
 
 On this machine (2026-12-04, us, x86-64, through 127.0.0.1): a match
 connects in 0.1 s; unpaced, 2000 frames take 0.4 s with two players
@@ -366,10 +377,129 @@ fetched libdatachannel):
 | two pages and two natives | delay 2, 20% dropped, seed 2: every peer the loopback harness's; pages joining first (they offer) and natives first (they offer to the pages) |
 | paced, drawn | 1800 frames with gl-fast on the GPU (Vulkan): 30.2 s, the page 1.7 ms a frame, 9 frames not drawn, the native waited 3 times (36 ms); with SwiftShader's WebGL (soft) 600 frames in 10.2 s, 102 of them not drawn |
 | the form | a page joining through Online match (default STUN, live pads) with two natives: the match begins in 0.2 s, the natives' hashes the same |
+| the lobby (`--lobby`) | a page makes a room (New room) and hosts it through the form; two natives join it by its code, a native spectator too; the page ticks Ready and starts it: every peer's hash, the spectator's too, the loopback harness's (2000 frames, 10% dropped, 8 s) |
+| a player who leaves (`--die 1500`) | two pages and two natives and a native spectator: the last native killed at frame 1500, the CPU's from frame 1502 on every peer, every hash the same; a page watching through the form's Watch, the same |
 
 The connections were on one machine (`ice=none`: host candidates only;
 the form's page with the default STUN server). Not checked: Firefox and Safari, a page across
 the internet (STUN, TURN), a hidden page in a match.
+
+### The lobby
+
+`--netplay room=CODE,...` without `players=` (port/host/netlobby.c, its
+comment has the messages), before the boot: the number of players is
+what the lobby decides, and the controllers plugged in at the boot are
+that many.
+
+- **Room codes**: a room is a matchbox room, so its code is its name on
+  the server (the websocket's path). `room=new`, or the page's New room,
+  makes one up: 5 of 32 letters and digits, none to mistake for another
+  (no I, O, 0, 1), about 33 million; the page shows its address with
+  `?room=&server=` to give the others.
+- **The host** (`host=1`; `room=new` implies it, the page's Host) keeps
+  the roster: each peer sends it a join every 250 ms (its wish: a slot,
+  any or watching; ready or not; its name; its game, retrace rate, ROM's
+  SHA-1 and whether its save is blank: a difference is refused with the
+  reason), and it sends every peer the roster every 500 ms and when it
+  changes. Slots: a wish for one is served first come first served, then
+  the rest take the first free ones in the order they came; a fifth
+  waits for a slot (and gets one if a player leaves the lobby).
+  Two hosts in a room: the one with the smaller id keeps it.
+- **The start**: the host's `start=N` (once N players are in and every
+  one is ready), the page's Start, or `start` on the terminal. The
+  players are numbered from 1 in their slots' order (a gap closed: player
+  1 drives the menus), and the started roster goes to every peer, which
+  boots with that many controllers and the host's input delay. From
+  there it is the match as before: the hellos (now only to the roster's
+  players), the session from the boot's first frame, which is the same
+  frame on every peer.
+- **Late peers**: a peer that comes after the start, or waited for a
+  slot, hears the started roster from any player (each answers a join
+  with it) and is refused (exit 3) or, with `late=watch` (or `watch=1`),
+  watches. A roster player gone between the start and the match is
+  handed to the CPU from its first frame. The host leaving the lobby
+  ends it for everyone (exit 3).
+- **Natively** the lobby is the log (a line each time the roster
+  changes) and the command line; on a terminal it takes words too
+  (`ready`, `wait`, `slot N`, `slot any`, `watch`, `start`). **On the
+  page**, the Online match form (room code, New room, the server, a name;
+  Host, Join, Watch) and then the lobby under the picture: who is in,
+  each one's player and readiness, "Play as" (any, 1-4, a spectator),
+  Ready, and the host's Start once every player is ready
+  (`Module.netplayLobby` gets the roster, `_fuse64_lobby` takes the
+  choices).
+
+### Spectators
+
+`watch=1` (port/host/netwatch.c), in the lobby or with `players=N`: a
+peer that boots as the players do and plays the match's **confirmed**
+frames, each with the pads every player had in it, never an input of its
+own and never a rollback. It pulls them from one player (the first to
+answer; another if that one leaves): its pull says it has every frame
+below `need`, and the player sends up to 6 messages of 64 frames from
+there, each frame's four pads and the player's state hash for it, and
+which players went to the CPU from which frame. The pulls repeat every
+50 ms and at once when a batch is in, so a lost message costs time only.
+Each frame's hash is compared with the player's (a difference: exit 1,
+DESYNC), and `hashes=FILE` writes them as the players do.
+
+It catches up **from the first frame**, as fast as it can and undrawn,
+then follows the confirmed frames paced and drawn, the latency and the
+input delay behind the players. The choice: a frame undrawn is 0.1-0.3
+ms here, so ten minutes of a match (36,000 frames) is 4-10 s of catching
+up; the inputs are 16 bytes a frame, and every player keeps them all
+(netmatch.c's log of the confirmed frames). A snapshot instead would
+save the catching up, but it is the process's own (native pointers: a
+page and a native peer, or two builds, can't share one), megabytes to
+send, and Windows and macOS have none yet; the replay works between any two hosts
+and checks itself frame by frame. Players with `frames=N` linger at the
+end until every spectator has the frames.
+
+### A player who leaves
+
+Its data channel closes, or the server says it left (a killed process's
+websocket closes at once). Every other peer then, instead of ending the
+match (`leave=end` still does):
+
+1. stops taking its pads, and tells the other players how far it has
+   them (a report, with the last 128 of them), every 100 ms until it
+   hears the decision;
+2. the lowest-numbered player still in, once every player still in has
+   reported, takes the furthest, F, and tells them all (with its pads
+   below F), every 100 ms until each acknowledges; a peer that hears of
+   the leave from another's report or decision first does the same as
+   one that saw it go;
+3. each fills in its pads below F (`ns_fill`), drops it from F on
+   (`ns_drop`: its pads from F blank and known, never waited for again)
+   and has the CPU play it from frame F (`nm_cpu_from`); with rollback,
+   the frames from F played already are played again (`rb_rewind`).
+
+No peer played a frame past its own pads of that player (lockstep waits
+for them; rollback predicts them, and plays again), so none played past
+F without the hand-over, and every peer has the same pads below F: the
+games stay the same. Spectators get the frames, and F, from the players.
+A peer that the others took for gone (its own channels fine, theirs to
+it not) hears so in their reports and leaves (exit 2).
+
+The CPU is the game's own (port/src/netcpu.c, called by 40040.c's main
+loop at the top of each frame under `TARGET_PC`): battle mode keeps each
+player's setting in the battle's record, `D_802AC660.unk4[i]` (54E40.c:
+0 none, 1 a person, "MAN", 2 the CPU, "COM"; the battle setup,
+ovl_0B_03, cycles it and makes an absent controller's 2), and at a
+round's start func_8023CA94 starts each CPU player's AI (func_80251804
+in 6BBE0.c: its record in `D_800BCFE8[i]`, its task, and `unkB4[i]`'s
+8). In a round, the player's entry `D_800AEDF0[i].unk24` (1 a person, 2
+the CPU) says whose pad moves it (5E3F0.c: the controller's, or the AI's
+`D_802ACF08[i]`). So from frame F: `unk4[i]` becomes 2 (the next rounds
+and the battle setup make it a CPU player as if set up so), and in a
+round, a player that is a person (`unk24` 1) gets `unk24` 2,
+func_80251804 and the 8, as func_8023CA94 does, at the first frame no
+scene change is pending (`D_802AC5D0`'s 1) and another player is left for
+the AI to aim at (func_80251708 loops until it finds one). Each step is
+taken only while the state says it isn't done, so a frame played again
+does it again from the saved state. The digest shows it: the player who
+left, holding the stick one way, turns at once and walks about (the AI)
+from the frame after F.
 
 ### Rollback
 
@@ -481,11 +611,18 @@ KiB, only drawn), the sbrk arena to a high-water mark.
 
 ## What is left
 
-- **Phase 3's rough edges**: a player who
-  leaves ends the match (phase 5 hands them to the CPU); a room is one
+- **Phase 3's rough edges**: a room is one
   match (matchbox's `?next=N` isn't used; the page is reloaded for the
   next); the Windows and macOS packages' transport is built by CI only,
   not run.
+- **Phase 5's rough edges**: the host leaving the lobby ends it (no new
+  host); two players leaving within the same report round can make the
+  peers decide differently (a desync, found by the hashes); player 1
+  leaving leaves the menus between rounds to controller 1, which is
+  blank then (the CPU plays its rounds; who presses through the result
+  screen isn't handled); a spectator can't watch from the middle without
+  the replay (no snapshot), nor be drawn while it catches up; native
+  windows have no lobby screen (the log and the terminal); no chat.
 - **Phase 4's rough edges**: rollback needs snapshots, so Windows and
   macOS play lockstep (`rollback=auto` says 0 there); the
   prediction is the last pad repeated (a stick's direction held, a
@@ -518,7 +655,7 @@ KiB, only drawn), the sbrk arena to a high-water mark.
    re-simulates. It needs (2) and (5) to be cheap: the snapshot size
    decides how many frames of rollback fit in 16 ms, so it is measured
    early.
-5. **Lobby.** Room codes over the signaling server, peer slots mapped to
+5. **Lobby** (done: native and the page). Room codes over the signaling server, peer slots mapped to
    battle-mode player numbers, spectators (inputs only, no rollback), and
    a disconnected player handed to the game's own CPU AI.
 
@@ -562,5 +699,6 @@ KiB, only drawn), the sbrk arena to a high-water mark.
   sections, the slot, which one is in it).
 - Battle mode is one shared arena view, so every peer draws the same
   picture. Menus before the match (character and rule select) are driven
-  by all four controllers too, so the session covers them, or the lobby
-  replaces them and starts the match with agreed settings.
+  by all four controllers too, so the session covers them: the lobby
+  only decides who plays, and the match starts at the boot, its menus
+  played in the session (player 1's pad drives them).

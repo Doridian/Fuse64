@@ -32,9 +32,17 @@
                  margin-top: 0.4em; }
   #online input, #online select { background: #222; color: var(--fg); border: 1px solid #444; border-radius: 4px;
                                   padding: 0.3em 0.5em; font: inherit; max-width: 100%; box-sizing: border-box; }
-  #np-room { width: 10em; }
+  #np-room { width: 8em; }
   #np-server { width: 16em; }
+  #np-name { width: 8em; }
   #np-link { color: var(--dim); font-size: 12px; word-break: break-all; }
+  #np-lobby { margin-top: 0.4em; }
+  #np-lobby table { margin: 0.3em auto; border-collapse: collapse; }
+  #np-lobby td { padding: 0.1em 0.6em; text-align: left; }
+  #np-lobby .you { color: var(--accent); }
+  #np-lobby .row { display: flex; flex-wrap: wrap; gap: 0.4em 0.8em; justify-content: center; align-items: center; }
+  #np-lobby select { background: #222; color: var(--fg); border: 1px solid #444; border-radius: 4px; padding: 0.2em 0.4em; font: inherit; }
+  button:disabled { opacity: 0.5; cursor: default; }
 </style>
 </head>
 <body>
@@ -44,21 +52,36 @@
     <label class="file">Choose your ROM (.z64/.v64/.n64)<input type="file" id="rom" accept=".z64,.v64,.n64,.rom,.bin"></label>
     <button id="play" hidden>Play</button>
     <button id="forget" hidden>Forget the ROM</button>
-    <!-- an online match (docs/PORT.md, "Netplay"): every player joins the same
-         room of a matchbox signaling server, with the same number of players -->
+    <!-- an online match (docs/PORT.md, "Netplay"; docs/NETPLAY.md, "The lobby"):
+         everyone joins the same room (its code) of a matchbox signaling server;
+         the host starts the match from the lobby -->
     <details id="online" hidden>
       <summary>Online match</summary>
       <div class="row">
-        <label>Room <input id="np-room" maxlength="64" spellcheck="false" autocomplete="off"></label>
+        <label>Room code <input id="np-room" maxlength="64" spellcheck="false" autocomplete="off"></label>
         <button id="np-new" type="button">New room</button>
-        <label>Players <select id="np-players"><option>2</option><option>3</option><option>4</option></select></label>
+        <label>Signaling server <input id="np-server" spellcheck="false" placeholder="wss://host:3536"></label>
       </div>
       <div class="row">
-        <label>Signaling server <input id="np-server" spellcheck="false" placeholder="wss://host:3536"></label>
+        <label>Your name <input id="np-name" maxlength="16" spellcheck="false" autocomplete="off"></label>
+        <button id="np-host" type="button">Host</button>
         <button id="np-join" type="button">Join</button>
+        <button id="np-watch" type="button">Watch</button>
       </div>
       <div id="np-link"></div>
     </details>
+  </div>
+  <!-- the lobby, once in a room (port/host/netlobby.c calls Module.netplayLobby) -->
+  <div id="np-lobby" hidden>
+    <div>Room <b id="np-code"></b>: <span id="np-who"></span></div>
+    <table id="np-table"></table>
+    <div class="row">
+      <label>Play as <select id="np-slot"><option value="255">any player</option><option value="0">player 1</option>
+        <option value="1">player 2</option><option value="2">player 3</option><option value="3">player 4</option>
+        <option value="253">a spectator</option></select></label>
+      <label><input type="checkbox" id="np-ready"> Ready</label>
+      <button id="np-start" type="button" hidden disabled>Start</button>
+    </div>
   </div>
   <div id="status">Loading...</div>
   <button id="full" hidden>Full screen</button>
@@ -73,7 +96,15 @@
   var Module = {
     canvas: document.getElementById('canvas'),
     print: function (s) { console.log(s); },
-    printErr: function (s) { console.warn(s); if (/^(fuse64|netplay):/.test(s)) status(s); },
+    printErr: function (s) {
+      console.warn(s);
+      if (/^netplay: lobby /.test(s)) return;
+      if (/^(fuse64|netplay):/.test(s)) status(s);
+      if (/^netplay: (the match is starting|the match has begun|the lobby's host left|no match)/.test(s))
+        document.getElementById('np-lobby').hidden = true;
+    },
+    /* the lobby's roster (port/host/netlobby.c): who is in, each one's slot, ready, the host */
+    netplayLobby: function (r) { npLobby(r); },
     setStatus: function (s) { if (!started && s) status(s); },
     /* the environment from the address too (read at startup): ?env=A=1,B=2 */
     preRun: [function () {
@@ -143,43 +174,84 @@
     Module.callMain(args);
   }
   document.getElementById('play').onclick = function () { start(); };
-  /* the online match: --netplay room=NAME,server=URL,players=N (port/host/netmatch.c),
-     the fields from the address (?room=&server=&players=: a link to give the
-     others) or as they were last time */
+  /* the online match (port/host/netmatch.c, netlobby.c): --netplay room=CODE,server=URL and
+     host=1 (Host: it starts the match), watch=1 (Watch), the lobby then; the fields from the
+     address (?room=&server=: a link to give the others) or as they were last time */
   var np = { room: document.getElementById('np-room'), server: document.getElementById('np-server'),
-             players: document.getElementById('np-players'), link: document.getElementById('np-link') };
+             name: document.getElementById('np-name'), link: document.getElementById('np-link') };
   (function () {
     var q = new URLSearchParams(location.search), kept = {};
     try { kept = JSON.parse(localStorage.getItem('fuse64-netplay') || '{}'); } catch (e) {}
     np.room.value = q.get('room') || kept.room || '';
     np.server.value = q.get('server') || kept.server || '';
-    np.players.value = q.get('players') || kept.players || '2';
+    np.name.value = kept.name || '';
     if (q.get('room')) document.getElementById('online').open = true;
   })();
   function npLink() {
     var u = new URL(location.href);
-    ['room', 'server', 'players'].forEach(function (k) { u.searchParams.set(k, np[k].value.trim()); });
+    ['room', 'server'].forEach(function (k) { u.searchParams.set(k, np[k].value.trim()); });
+    u.searchParams.delete('players');
     np.link.textContent = np.room.value.trim() ? 'The others open: ' + u.href : '';
   }
   ['input', 'change'].forEach(function (e) {
-    np.room.addEventListener(e, npLink); np.server.addEventListener(e, npLink); np.players.addEventListener(e, npLink);
+    np.room.addEventListener(e, npLink); np.server.addEventListener(e, npLink);
   });
+  /* a room's code: 5 of 32 letters and digits, none to mistake for another (as room=new's) */
   document.getElementById('np-new').onclick = function () {
-    var a = new Uint8Array(6);
+    var a = new Uint8Array(5);
     crypto.getRandomValues(a);
-    np.room.value = 'fuse64-' + Array.from(a, function (b) { return 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]; }).join('');
+    np.room.value = Array.from(a, function (b) { return 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]; }).join('');
     npLink();
   };
-  document.getElementById('np-join').onclick = function () {
-    var room = np.room.value.trim(), server = np.server.value.trim(), players = np.players.value;
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(room)) return status('The room: letters, digits, - and _ (New room makes one).');
+  function npGo(role) {
+    var room = np.room.value.trim(), server = np.server.value.trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(room)) return status('The room code: letters, digits, - and _ (New room makes one).');
     if (!/^wss?:\/\/[^\s,]+$/.test(server)) return status('The signaling server: a ws:// or wss:// address.');
     if (location.protocol === 'https:' && /^ws:/.test(server) && !/^ws:\/\/(localhost|127\.0\.0\.1)[:/]/.test(server))
       return status('This page is https: the signaling server must be wss://.');
-    try { localStorage.setItem('fuse64-netplay', JSON.stringify({ room: room, server: server, players: players })); } catch (e) {}
-    status('Joining ' + room + ': waiting for ' + (players - 1) + ' more...');
-    start(['--netplay', 'room=' + room + ',server=' + server + ',players=' + players]);
-  };
+    /* (the name: letters, digits, space, - _ and ., as netlobby.c shows them) */
+    var name = np.name.value.replace(/[^A-Za-z0-9 _.-]/g, '').trim().slice(0, 16);
+    np.room.value = room;
+    np.name.value = name;
+    try { localStorage.setItem('fuse64-netplay', JSON.stringify({ room: room, server: server, name: name })); } catch (e) {}
+    status('Room ' + room + ': ' + (role === 'host' ? 'hosting' : role === 'watch' ? 'joining to watch' : 'joining') + '...');
+    document.getElementById('np-code').textContent = room;
+    document.getElementById('np-slot').value = role === 'watch' ? '253' : '255';
+    document.getElementById('np-lobby').hidden = false;
+    /* (?np=KEY=V,...: more of the SPEC's keys, a check's: hashes=, pads=gen, frames=) */
+    var more = new URLSearchParams(location.search).get('np');
+    start(['--netplay', 'room=' + room + ',server=' + server + ',ready=0' +
+           (role === 'host' ? ',host=1' : role === 'watch' ? ',watch=1' : '') + (name ? ',name=' + name : '') +
+           (more ? ',' + more : '')]);
+  }
+  document.getElementById('np-host').onclick = function () { npGo('host'); };
+  document.getElementById('np-join').onclick = function () { npGo('join'); };
+  document.getElementById('np-watch').onclick = function () { npGo('watch'); };
+  document.getElementById('np-slot').onchange = function (e) { Module._fuse64_lobby(0, +e.target.value); };
+  document.getElementById('np-ready').onchange = function (e) { Module._fuse64_lobby(1, e.target.checked ? 1 : 0); };
+  document.getElementById('np-start').onclick = function () { Module._fuse64_lobby(2, 0); };
+  function npLobby(r) {
+    var t = document.getElementById('np-table'), me = null;
+    t.textContent = '';
+    r.entries.forEach(function (e) {
+      var tr = document.createElement('tr');
+      if (e.self) { tr.className = 'you'; me = e; }
+      [e.slot ? 'Player ' + e.slot : e.watch ? 'Watching' : 'Waiting for a slot',
+       (e.name || e.id) + (e.self ? ' (you)' : '') + (e.host ? ' (host)' : ''),
+       e.slot ? (e.ready ? 'ready' : 'not ready') : ''].forEach(function (c) {
+        var td = document.createElement('td');
+        td.textContent = c;
+        tr.appendChild(td);
+      });
+      t.appendChild(tr);
+    });
+    var players = r.entries.filter(function (e) { return e.slot; }).length;
+    document.getElementById('np-who').textContent = players + ' player' + (players === 1 ? '' : 's') +
+      (r.host ? ', you are the host' : '') + (r.host && !r.canStart ? ' (Start once every player is ready)' : '');
+    var b = document.getElementById('np-start');
+    b.hidden = !r.host;
+    b.disabled = !r.canStart;
+  }
   document.getElementById('rom').onchange = function (e) {
     var f = e.target.files[0];
     if (!f || !ready) return;

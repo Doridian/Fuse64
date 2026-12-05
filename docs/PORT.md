@@ -244,13 +244,16 @@ fallback for WebGL any more without `--enable-unsafe-swiftshader`), hence
 the CPU's WebGL is soft's.
 
 "Online match" under the ROM's buttons joins an online match ("Netplay"
-below): a room, the signaling server and the players, or `?room=`,
-`?server=` and `?players=` in the address (the form shows the address to
-give the others); the last ones are kept in `localStorage`.
+below): a room code (New room makes one up), the signaling server and a
+name, then Host, Join or Watch, or `?room=` and `?server=` in the
+address (the form shows the address to give the others); the last ones
+are kept in `localStorage`. The lobby then shows under the picture: who
+is in, "Play as" (any, a player, a spectator), Ready, and the host's
+Start. `?np=KEY=V,...` adds SPEC keys (for tests).
 
 ### Netplay
 
-An online match (docs/NETPLAY.md, phases 3 and 4):
+An online match (docs/NETPLAY.md, phases 3 to 5):
 rollback, or delay-based lockstep, over WebRTC data channels, natively, in the packages
 and on the page, all in one match. The page's transport is the browser's
 (port/net/web: libdatachannel's C API over its `RTCPeerConnection` and
@@ -276,7 +279,23 @@ The peers meet in a room of a signaling server that speaks
 [matchbox](https://github.com/johanhelsing/matchbox)'s protocol:
 `matchbox_server` as it is (checked with 0.15.0), or
 `port/tools/signal_server.py`, a stand-in in Python's standard library
-(`--host`, `--port`, default 127.0.0.1:3536). Then each player runs
+(`--host`, `--port`, default 127.0.0.1:3536). One player hosts a lobby
+and the others join it by its code (docs/NETPLAY.md, "The lobby"):
+
+```
+fuse64 --netplay room=new,server=ws://HOST:3536 baserom.us.z64        # logs the room's code
+fuse64 --netplay room=CODE,server=ws://HOST:3536 baserom.us.z64       # each other player
+fuse64 --netplay room=CODE,server=ws://HOST:3536,watch=1 baserom.us.z64  # a spectator
+```
+
+The log shows the roster as it changes; on a terminal the lobby takes
+`ready`, `wait`, `slot N`, `slot any`, `watch` and `start` (the host's,
+once every player is ready). The keys: `host=1` (host a room with a code
+of one's own; `room=new` implies it), `start=N` (the host starts once N
+players are in and ready), `slot=K|any|watch`, `ready=0` (not ready until
+`ready` is typed), `name=`, `late=watch|refuse` (a peer coming after the
+start watches or is refused, exit 3; refused by default), `leave=cpu|end`.
+With `players=N` there is no lobby: each player runs
 
 ```
 fuse64 --netplay room=NAME,server=ws://HOST:3536,players=2 baserom.us.z64
@@ -314,8 +333,11 @@ eighth of a frame a frame until it isn't (`steer=0`: not). With a window the loc
 controller (`pads=live`), the renderer and the enhancements are the
 window's, without interpolation (whose display clock is the loop's), and
 F9 (the reset button) is off: it would be one console's. Escape or closing
-the window ends the match; the other peers see the player leave and stop
-(exit 2). Each confirmed frame's state hash (every player's pad for it
+the window ends the match for that player; the others hand it to the
+game's CPU at a frame they agree on and play on (`leave=end`: they stop,
+exit 2; docs/NETPLAY.md, "A player who leaves"). A spectator (`watch=1`)
+replays the confirmed frames from the first one, catching up undrawn,
+and checks each frame's hash. Each confirmed frame's state hash (every player's pad for it
 in) goes to the peers with the inputs, and a difference ends the match
 (exit 1, "DESYNC"). At the end each peer logs its rollbacks: how many, a
 second, the frames played again and the worst one's time.
@@ -328,7 +350,7 @@ player 1 `--input`'s script, the others made up; the default headless),
 `seed=`, `from=`, `pace=0` (frames as fast as the pads come), `draw=0|1`,
 `loss=P` (drop P% of the packets sent), `lag=MS` (hold them MS ms
 first: latency, to try rollback on one machine), `log=N` (libdatachannel's log,
-0 to 6). The loopback harness takes `rollback=W` too (`--loopback`,
+0 to 6), `die=F` (exit at frame F, to test a player leaving). The loopback harness takes `rollback=W` too (`--loopback`,
 docs/NETPLAY.md). `test.py netplay` plays matches between processes over it
 ("Testing", docs/NETPLAY.md "The match over WebRTC"), and
 `port/tools/web_netplay.mjs WEB_BUILD NATIVE_BUILD ROM` matches between
@@ -337,7 +359,13 @@ options; docs/NETPLAY.md, "The page's transport"):
 
 ```
 node port/tools/web_netplay.mjs build-port-web build-port-rtc baserom.us.z64 --ref --pages 2 --natives 2
+node port/tools/web_netplay.mjs build-port-web build-port-rtc baserom.us.z64 --lobby --ref --natives 2 --watchers 1
+node port/tools/web_netplay.mjs build-port-web build-port-rtc baserom.us.z64 --lobby --pages 2 --natives 2 --die 1500
 ```
+
+(`--lobby`: the first page hosts a new room through the form and starts
+it; `--watchers`/`--page-watchers` add spectators; `--die F` kills the
+last native at frame F, and every peer must hand it to the CPU.)
 
 The page is served from https on GitHub Pages, where the browser takes
 only a `wss://` signaling server (TLS in front of matchbox_server or

@@ -28,6 +28,9 @@ struct NetSession {
     uint32_t peer_frame[NS_MAXP];       /* each peer's, the newest its packets said */
     int peer_adv[NS_MAXP];              /* each peer's advantage over this one, as it said */
     int heard[NS_MAXP];
+    /* phase 5: a player who left, its pads blank from drop_frame on (ns_drop) */
+    int dropped[NS_MAXP];
+    uint32_t drop_frame[NS_MAXP];
     /* this peer's hashes, and the peers' ones that came before this peer's */
     struct {
         uint32_t frame;
@@ -71,6 +74,14 @@ NetSession *ns_new(int nplayers, int local, int delay) {
 
 void ns_free(NetSession *s) { free(s); }
 
+/* player p's pads known below this: a dropped player's every one once its
+   pads up to the drop have come */
+static uint32_t have_of(const NetSession *s, int p) {
+    if (s->dropped[p] && s->have[p] >= s->drop_frame[p])
+        return 0xFFFFFFFFu;
+    return s->have[p];
+}
+
 /* the oldest frame whose pads may still be wanted: the ring's slots from
    here on are in use (with rollback, the frames played since the last
    confirmed one are played again with the pads that come) */
@@ -80,20 +91,28 @@ static uint32_t ring_base(const NetSession *s) {
 }
 
 uint32_t ns_confirmed(const NetSession *s) {
-    uint32_t m = s->have[0];
+    uint32_t m = have_of(s, 0);
     int p;
     for (p = 1; p < s->np; p++)
-        if (s->have[p] < m)
-            m = s->have[p];
+        if (have_of(s, p) < m)
+            m = have_of(s, p);
     return m;
+}
+
+/* the pad player p plays frame f with, if it is known */
+static NsPad pad_of(const NetSession *s, int p, uint32_t f) {
+    static const NsPad blank;
+    if (s->dropped[p] && f >= s->drop_frame[p])
+        return blank;
+    return s->pads[p][f % NS_RING];
 }
 
 int ns_predict(const NetSession *s, uint32_t frame, NsPad out[4]) {
     int p, mask = 0;
     memset(out, 0, 4 * sizeof *out);
     for (p = 0; p < s->np; p++) {
-        if (frame < s->have[p])
-            out[p] = s->pads[p][frame % NS_RING];
+        if (frame < have_of(s, p))
+            out[p] = pad_of(s, p, frame);
         else {
             /* (the last pad known; the first `delay` frames' are blank) */
             if (s->have[p] > 0)
@@ -128,7 +147,7 @@ void ns_local(NetSession *s, uint32_t frame, NsPad pad) {
 int ns_ready(const NetSession *s, uint32_t frame) {
     int p;
     for (p = 0; p < s->np; p++)
-        if (frame >= s->have[p])
+        if (frame >= have_of(s, p))
             return 0;
     return 1;
 }
@@ -137,7 +156,7 @@ void ns_pads(const NetSession *s, uint32_t frame, NsPad out[4]) {
     int p;
     memset(out, 0, 4 * sizeof *out);
     for (p = 0; p < s->np; p++)
-        out[p] = s->pads[p][frame % NS_RING];
+        out[p] = pad_of(s, p, frame);
 }
 
 void ns_played(NetSession *s, uint32_t frame) {
@@ -215,6 +234,8 @@ int ns_receive(NetSession *s, int peer, const uint8_t *buf, size_t n) {
     if (n < 24 || buf[0] != 'F' || buf[1] != 'N' || buf[2] != 1 || buf[3] != peer || peer == s->local ||
         peer >= s->np)
         return -1;
+    if (s->dropped[peer])
+        return 0;               /* (gone: its pads are the drop's) */
     count = buf[12];
     nh = buf[13];
     if (n != 24 + nh * 8 + count * 4)
@@ -275,7 +296,47 @@ int ns_desync(const NetSession *s, uint32_t *frame, int *peer) {
 unsigned long ns_compared(const NetSession *s) { return s->compared; }
 
 uint32_t ns_have(const NetSession *s, int player) {
+    return player >= 0 && player < s->np ? have_of(s, player) : 0;
+}
+
+uint32_t ns_have_direct(const NetSession *s, int player) {
     return player >= 0 && player < s->np ? s->have[player] : 0;
+}
+
+int ns_pad_known(const NetSession *s, int player, uint32_t frame, NsPad *out) {
+    if (player < 0 || player >= s->np || frame >= s->have[player] || frame + NS_RING <= s->have[player])
+        return 0;
+    *out = s->pads[player][frame % NS_RING];
+    return 1;
+}
+
+int ns_fill(NetSession *s, int player, uint32_t first, uint32_t count, const NsPad *pads) {
+    uint32_t i;
+    if (player < 0 || player >= s->np || player == s->local)
+        return -1;
+    for (i = 0; i < count; i++) {
+        uint32_t f = first + i;
+        if (f != s->have[player])
+            continue;           /* (one we have, or a gap: filled by nothing) */
+        if (f >= ring_base(s) + NS_RING)
+            break;
+        s->pads[player][f % NS_RING] = pads[i];
+        s->have[player]++;
+    }
+    return 0;
+}
+
+int ns_drop(NetSession *s, int player, uint32_t frame) {
+    if (player < 0 || player >= s->np || player == s->local || s->have[player] < frame)
+        return -1;
+    s->dropped[player] = 1;
+    s->drop_frame[player] = frame;
+    s->have[player] = frame;    /* (pads known past the drop are the drop's: blank) */
+    return 0;
+}
+
+int ns_dropped(const NetSession *s, int player) {
+    return player >= 0 && player < s->np && s->dropped[player];
 }
 
 uint32_t ns_acked(const NetSession *s, int peer) {

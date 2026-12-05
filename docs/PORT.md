@@ -1514,6 +1514,98 @@ through a pointer before its NULL check (a scan of every function) found
 only these; the others are guarded by an invariant (the fades of
 ovl_10_07-09 and 10_12 run only after their object is made).
 
+#### Off the route
+
+A warp enters a room as nothing before it has left it: no switch
+pressed, no door open, a boss in its first phase. 4908M's route
+(rooms.py's `tas`: the movie's pads from a warp to 56:16, in us, eu and
+jp) plays every stage and boss of the any% route, so it reaches those
+states; `port/tools/route.py` (port only, no emulator) plays the route
+to a **branch point** and gives controller 1 to the monkey there:
+
+```
+port/tools/route.py points ROUTE [--every N]                  # the branch points
+port/tools/route.py run BUILD OUT ROUTE [--seeds 1,2,3] [--every N] [--flee 1] [--after N] [-j N]
+```
+
+- ROUTE is the route's digest: rooms.py's `OUT/56_16_seg541.emu.txt`
+  (the emulator's, from `--set tas`), or the port's own digest of that
+  replay (the same pads). The run replays it (`--replay`, `PORT_WARP=56:16`,
+  story.<v>.eep, PORT_SEED 0x1997, PORT_NO_DRAW) with
+  `PORT_REPLAY_END=FRAME` (input.c: the last part ends before that
+  frame, so the replay is over at the first read of it) and
+  `PORT_MONKEY=SEED:0`, which then has the pad, for `--after` retraces
+  (4000).
+- The points are the route's room entries (each read where the scene
+  or sub-mode changes to a stage's room, 40-153), and with `--every N`
+  every N frames inside a room too (a boss's later phases); `--only`
+  takes their names (`86:16+1000`) or a scene (`86:`). The first run is
+  the route alone (OUT/route.port.txt, which gives each point's retrace).
+- `--flee 1` is `PORT_MONKEY=SEED:0:0:1`: after each bomb it drops (an A
+  tap) the monkey runs from it at full tilt in one of the 16 directions
+  for 60 to 123 retraces and drops no other until then; it draws the
+  generator as the plain monkey does, so FLEE 0 is the same run as
+  before.
+- Each run leaves OUT/<point>_<s|f><seed>.res (one line: the exit, the
+  branch's retrace, the last scenes asked for, the sanitizers' reports,
+  the scattered check's), .err, a coverage build's OUT/prof and a check
+  build's OUT/<run>.scat, as stages.py's.
+
+us has 59 room entries on the route (81 points with `--every 1000`:
+the boss fights); replayed with PORT_NO_DRAW the 59 runs take 30
+seconds on x86-64. The monkey loses its lives in the room it is given
+(about 600-2000 retraces each, with FLEE about the same: the rooms'
+enemies kill it as often as its bombs), and the game over takes it to
+the title.
+
+**What it reaches** (us, x86-64, 2026-12-04, the coverage build of
+"Coverage"): `rooms` is the census, monkey @m1 and battle setup sets of
+"Every room" (572 runs, the emulator's digests replayed), `+ route` adds
+the route alone, `+ branches` the 81 points with seeds 1, 2 and 3, with
+and without FLEE (486 runs), lines run of 144,306:
+
+| | rooms | + route | + branches |
+|---|---|---|---|
+| total | 62.5% | 67.6% | 68.4% |
+| main code (src/*.c) | 77.3% | 79.4% | 79.7% |
+| ovl_0C (Green Garden) | 58.2% | 72.4% | 72.6% |
+| ovl_0D (Blue Resort) | 59.1% | 61.9% | 62.2% |
+| ovl_0E (Red Mountain) | 57.8% | 63.1% | 63.1% |
+| ovl_0F (White Glacier) | 74.9% | 78.9% | 81.9% |
+| ovl_10 (Black Fortress) | 60.6% | 65.1% | 65.3% |
+| ovl_12 (Rainbow Palace, off the route) | 73.2% | 76.2% | 76.2% |
+| ovl_13-15 (the last bosses) | 60.7% | 69.2% | 72.4% |
+
+So the route's own states are most of it (+7,437 lines: ovl_0C_09 30% to
+66%, 0C_06 55% to 81%, 0E_02 41% to 72%, ovl_13_02 44% to 63%,
+ovl_12_06 68% to 93%), and the random play from them a little more
+(+1,176: ovl_14_02 71% to 81%, ovl_0F_04 68% to 84%, ovl_15_01 88% to
+92%, ovl_13_02 to 65%; FLEE gives most of 0F_04's). What is still not
+run in a stage overlay is what neither the any% route nor random input
+does: the rooms the route skips (Rainbow Palace, 10_06's 18%), the
+switches and paths a TAS doesn't take, and the bosses' phases it skips.
+
+**Under the layout checks** (us, x86-64, `--timeout 600`): ASan and
+UBSan (the arena, `PORT_SANITIZE_RECOVER`) on the 59 room entries
+(seed 1) found two reports, both in the route itself, both fixed under
+`TARGET_PC` (below); after them the route and the 243 runs of the 81
+points with seeds 1-3 report nothing, and so do the route and the
+scattered check build (seed 1) over the same 243, and the first 30 of
+the FLEE runs under ASan (the rest of FLEE's, under either check, were
+cut for time: about two hours a set of 243 at 15 at a time). The two:
+
+- ovl_13_02's func_ovl13_02_800461E0 (Blue Resort's last boss,
+  137:16) gives 0x182B (func_8022F808) one `f32` for the three floats it
+  writes, and 0x1D11 (func_80233C80) reads them back: on the N64 the
+  frame's next two words, unused; a `Vec3f` on the host, as the 0x1803
+  callers in "Every stage" (no other caller of 0x182B passes one float);
+- ovl_0B_02's func_ovl0B_02_800454F0 (scene 33, after Green Garden's
+  last boss) walks
+  its 4x4 table's 16 words as `tbl[0][i]`: flat on the host, as the
+  same file's 800431C4 does.
+
+The route's digest is the emulator's after both, every frame.
+
 #### Coverage
 
 `port/tools/coverage.py` measures it with clang's source coverage:
@@ -4624,9 +4716,9 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   with no report; jp's are left.
   Coverage went from 51.6% to 56.6% of the lines; the stage overlays
   gained little, since what they don't run is behind the room's
-  progress: a monkey that keeps away from its own bombs, or one that
-  follows a recorded route (a TAS, docs/TAS.md) and then plays at random,
-  would reach more. The overlays the coverage's runs never loaded
+  progress. Both a monkey that keeps away from its own bombs and one
+  that follows 4908M's route and then plays at random are `route.py`'s
+  ("Off the route", 2026-12-04): the route itself reaches most of it. The overlays the coverage's runs never loaded
   (ovl_09, ovl_0A_03, 0A_04, 0A_06, ovl_0B_04, 0B_05 and ovl_16) are
   `rooms.py`'s `extra` and `ovl` now, all the same as the emulator or
   where both stop ("Every room", "The overlays off the stages"); left
@@ -4656,9 +4748,15 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     eu's and jp's census and `extra` (seed 1) report nothing either.
     us's room monkey on seeds 2 and 3, eu's and jp's census (seed 2)
     and monkey (seed 3) report nothing after one more fix (40:18's
-    layers' tail, 2026-11-28). Left: the
-    rest of each room is behind its progress (switches, doors, the
-    bosses' later phases), which a fixed walk doesn't reach.
+    layers' tail, 2026-11-28). The rooms' later states (us, x86-64,
+    2026-12-04): 4908M's route and random play from 81 points along it
+    (`route.py`, "Off the route"), 62.5% to 68.4% of the lines over the
+    room sets; ASan and UBSan found two reports in the route, fixed.
+    Left: what neither the any% route nor random play reaches (Rainbow
+    Palace's later rooms, the switches, paths and boss phases a TAS
+    skips: a goal-directed run, or 2350M's "100%" route, which doesn't
+    sync past its reset); eu and jp off the route (their routes are
+    rooms.py's `tas`, digests not kept); i386 and Windows.
   - The default build itself ("The default layout", 2026-11-27): each
     fixed-address name is an object of its own and there is no
     `port_rdram` (the N64's layout is `-DPORT_LAYOUT=n64`); since

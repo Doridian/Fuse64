@@ -337,8 +337,18 @@ docs/PORT.md), for accuracy and fidelity alike:
       nothing left), 65.5% of the lines; since 2026-11-28 also us's room
       monkey on seeds 2 and 3 (one finding fixed: 40:18's layers' tail)
       and eu's and jp's census (seed 2) and monkey (seed 3), nothing
-      left. What each room's progress unlocks is left (docs/PORT.md,
-      "What's left").
+      left. Since 2026-12-04 also the rooms' later states, us on x86-64:
+      4908M's route from 56:16 and random play from 81 points along it
+      (`port/tools/route.py`, docs/PORT.md "Off the route"; 486 runs,
+      seeds 1-3, with and without a monkey that runs from its bombs),
+      62.5% of the lines with the room sets to 67.6% with the route and
+      68.4% with its branches (Green Garden's overlays 58% to 73%, the
+      last bosses' 61% to 72%); ASan and UBSan found two reports in the
+      route (ovl_13_02's one float for three, ovl_0B_02's flat table),
+      fixed; after them the 243 branch runs (seeds 1-3) report nothing
+      under ASan and UBSan or the scattered check (seed 1). Left: what neither the any% route nor random play reaches
+      (Rainbow Palace's later rooms, the paths and phases a TAS skips),
+      and eu and jp off the route (docs/PORT.md, "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
       `rooms.py` (docs/PORT.md, "Every room"): every room's entry (the

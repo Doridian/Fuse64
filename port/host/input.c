@@ -22,16 +22,22 @@
  * A `# set KEY=V,...` line (emu_digest.py --segment: a recorded room played
  * from a warp) sets that state at the read of the next line's frame, before
  * the read's line is written (digest.c's port_digest_set).
+ * PORT_REPLAY_END=FRAME ends the last part before that frame: the replay
+ * is over at the first read of a later frame (with PORT_MONKEY, random
+ * play from a recorded route's state: port/tools/route.py).
  * PORT_REPLAY_PART=N starts at the N-th part (from 0) instead, on a
  * power-on (with the save the part before wrote: a cold boot where the
  * movie had a soft reset).
  *
- * PORT_MONKEY=SEED[:FROM[:START]] drives controller 1 at random from
+ * PORT_MONKEY=SEED[:FROM[:START[:FLEE]]] drives controller 1 at random from
  * retrace FROM (default 0; before it the script, if any): the stick held
  * in one of 16 directions (or let go) for 8 to 90 retraces at a time,
  * with A tapped and held (bombs, carrying one), B (kicks, throws), Z,
  * R, L and the C buttons pressed now and then; START too if START is 1
- * (the pause menu, which can leave the stage: off by default).  The
+ * (the pause menu, which can leave the stage: off by default).  With
+ * FLEE 1 each bomb it drops (an A tap) is followed by a run away from it
+ * at full tilt in a random direction, and no other bomb until that ends
+ * (it lives longer, and gets farther into a room).  The
  * generator is stepped a fixed number of times every retrace, in integer
  * arithmetic only, so a seed gives the same run on every host
  * (docs/PORT.md, "Every stage").  With --replay, the replay owns
@@ -196,6 +202,14 @@ static void replay_init(void) {
     }
     fclose(f);
     free(frames);
+    /* PORT_REPLAY_END=FRAME: the last part ends before that frame (a branch
+       off a recorded route: the monkey takes over there, route.py) */
+    e = getenv("PORT_REPLAY_END");
+    if (e && *e) {
+        unsigned end = (unsigned)strtoul(e, NULL, 0);
+        if (end < parts[nparts - 1].frames)
+            parts[nparts - 1].frames = end;
+    }
     if (want < 0 || want >= nparts)
         host_fatal("--replay %s: no part %d (PORT_REPLAY_PART)", host_replay_path, want);
     part_begin(want);
@@ -279,8 +293,8 @@ static void replay_poll(unsigned frame) {
 }
 
 static struct {
-    int on, start;
-    unsigned from;
+    int on, start, flee;
+    unsigned from, flee_left;
     uint64_t s;
     unsigned seg_left, hold_a, hold_b, hold_o;
     uint16_t other;
@@ -307,8 +321,11 @@ static void monkey_init(void) {
     uint64_t seed = strtoull(e, &end, 0);
     if (*end == ':') {
         monkey.from = (unsigned)strtoul(end + 1, &end, 0);
-        if (*end == ':')
-            monkey.start = atoi(end + 1);
+        if (*end == ':') {
+            monkey.start = (int)strtol(end + 1, &end, 0);
+            if (*end == ':')
+                monkey.flee = atoi(end + 1);
+        }
     }
     monkey.on = 1;
     /* splitmix64 of the seed, never 0 */
@@ -341,13 +358,27 @@ static void monkey_frame(void) {
         }
     }
     monkey.seg_left--;
-    /* A: a tap (a bomb) about every 40 retraces, a long hold every 300 */
+    if (monkey.flee_left)
+        monkey.flee_left--;
+    /* A: a tap (a bomb) about every 40 retraces, a long hold every 300;
+       FLEE: no new bomb while running from the last */
     if (monkey.hold_a)
         monkey.hold_a--;
+    else if (monkey.flee_left)
+        ;
     else if (r1 % 300 == 0)
         monkey.hold_a = 30 + (r1 >> 16) % 61;
-    else if (r1 % 40 == 1)
+    else if (r1 % 40 == 1) {
         monkey.hold_a = 2 + (r1 >> 16) % 5;
+        if (monkey.flee) {
+            /* the bomb is down: away from it at full tilt, in one of the
+               16 directions, for 60 to 123 retraces (the fuse is ~150) */
+            unsigned d = (r1 >> 20) % 16;
+            monkey.x = dir[d][0];
+            monkey.y = dir[d][1];
+            monkey.seg_left = monkey.flee_left = 60 + (r1 >> 24) % 64;
+        }
+    }
     /* B: a tap about every 50 */
     if (monkey.hold_b)
         monkey.hold_b--;

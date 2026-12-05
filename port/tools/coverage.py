@@ -81,8 +81,14 @@ def summary(build, prof):
     files = {}
     for f in d["data"][0]["files"]:
         s = f["summary"]
-        files[os.path.relpath(f["filename"], ROOT) if f["filename"].startswith(ROOT) else f["filename"]] = (
-            s["functions"]["count"], s["functions"]["covered"], s["lines"]["count"], s["lines"]["covered"])
+        # (the ROM-free build compiles the game's C from copies:
+        # BUILD/gen/cdata/<unit>/c/<path under src/>, tools/cdata.py)
+        m = re.match(r".*/gen/cdata/[^/]+/c/(.*)$", f["filename"])
+        if m:
+            f["filename"] = os.path.join(ROOT, "src", m.group(1))
+        k = os.path.relpath(f["filename"], ROOT) if f["filename"].startswith(ROOT) else f["filename"]
+        v = (s["functions"]["count"], s["functions"]["covered"], s["lines"]["count"], s["lines"]["covered"])
+        files[k] = tuple(x + y for x, y in zip(files[k], v)) if k in files else v
     return files
 
 

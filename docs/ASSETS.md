@@ -204,26 +204,65 @@ the object is animated (`func_8022AF1C` builds the animation set,
 directory" are type 4's offsets.
 
 **The node** (0x30 bytes, `func_8022D414` and `func_8022D280`): `s32` the
-record to draw (-1: none); `f32[3]` a translation and `f32[3]` a rotation,
-each applied only when not all zero (`func_8029CA80`, `func_8029C7A8`);
-`f32[3]` a scale (1.0 in all 3442 nodes; the static draw doesn't read it);
+record to draw (-1: none); `f32[3]` a translation and `f32[3]` a rotation
+in degrees, each applied only when not all zero (`func_8029CA80`,
+`func_8029C7A8`: the rotation is about Y, then X, then Z, and comes
+before the translation, all relative to the parent);
+`f32[3]` a scale (1.0 in all 3442 nodes; the animation players set it,
+but neither draw, `func_8022D414` static nor `func_8022D980` animated,
+reads it);
 `s32` the next sibling and `s32` the first child, both relative to the
 node's own index (0: none). The table is as long as what the root reaches.
+Its values are the **rest pose**: an animated model (`func_8022D1D0`)
+copies the tree (`UnkNode`, children in order) and resets every node to
+them before each frame's first animation (`func_8022C480`).
 
-**Poses** (type 2, `func_8022AF1C`): `a` groups of `{u32 id, u32 m}` and
-`m` parts of `{u32 c, c u32s, f32[9]}`. The nine floats are a translation,
-a rotation and a scale (1.0 in all 5663); the u32s are all below the node
-count (node indices, in pairs mostly).
+**Poses** (type 2, read by `func_8022AF1C`): `a` poses of `{u32 id, u32
+m}` and `m` node values `{u32 c, c u32s, f32[9]}`. The `c` u32s are a
+**path** to the node: the first is the root (0 in all 5663, not read), each
+next one the index of a child among its parent's children (`func_8022C2A4`
+and `func_8022BCC8` walk `node = node->children[path[j]]` for j from 1);
+in us, 8 values of model 808's poses 42-45 name a child that isn't there
+(no clip plays those poses). The nine floats are the node's translation,
+rotation (degrees) and scale (1.0 in all 5663), absolute, as in the node
+table. The `id` is unused: `func_8022AD98` builds an id-to-index table,
+but its only reader, `func_8022CD98`, has no caller; the players take a
+pose by its index (the ids repeat in 73, 377, 639, 663 and 668 as if
+copied from an earlier pose).
 
-**Animations** (type 3): `a` clips of `{u32 id, u32 m, u32 length}` and `m`
-tracks, each `{0x30, u32 x, u32 y, u32 c, u32 z}` and `c` keys of `{u32
-frame, f32 value}`, or `{0x2F, u32 c, u32 x}` and `c` pairs of u32s
-(`func_8022AF1C` reads exactly these two shapes and nothing else). In all
-289 tracks of the first kind `x` is 0, `y` is the clip's length and the
-frames are sorted and within it; `z` is below the node count in 263.
-Lengths are 1 to 1500 frames (60, 30, 75, 120 most often;
-`func_8022827C` advances a clip's frame by 1.0 per call). The 0x2F
-tracks' pairs (242 tracks) are not understood (open question 2).
+**Animations** (type 3, read by `func_8022AF1C`, set up by
+`func_8022C8B8`, played by `func_8022C530`): `a` clips of `{u32 id, u32 m,
+u32 length}` and `m` tracks. A clip is picked by its index
+(`func_80229E38(obj, clip, slot)`; the id is unused like the poses', its
+id-to-index table `D_8029F880` read by nothing). `length` is the clip's
+length in frames: `func_8022827C` advances the clip's time by 1.0 each
+call and, at `length`, takes it back to the start or (object flag 0x20)
+holds it at `length - 0.001`. A track is one of:
+
+- `{0x2F, u32 c, u32 start}` and `c` keys `{u32 pose, u32 frames}`: **key
+  poses**. Key `i` starts at the sum of the earlier keys' `frames`; between
+  two keys every node either pose names (the other side: the rest pose)
+  goes linearly from one to the other (`func_8022C2A4`, `func_8022C09C`):
+  translation and scale straight, each rotation angle after taking 360
+  off one above 180 (`func_8022BF9C`). The values replace the node's. The
+  last key's `frames` is 0 in all 242 tracks, so the track ends on it.
+- `{0x30, u32 start, u32 length, u32 c, u32 pose}` and `c` keys `{u32
+  frame, f32 weight}`: **a pose's weight over time**, linear between keys
+  (`func_8022BE48`, `frame` from the track's start). Each node the pose
+  names gets `(pose's value - rest value) * weight` added to its
+  translation, rotation and scale (`func_8022BCC8`): an additive pose.
+  Weights are not limited to 0..1 (-8 to 450 in us: 212 of the 289
+  tracks go outside it).
+
+A track plays from `start` to `start` + its length (the sum of the key
+poses' frames, or `length`), in the clip's frames, and does nothing
+outside that. In the ROM every `start` is 0 and every track is exactly
+as long as its clip (0x30's `length` is the clip's, its first key at 0 and
+its last at `length`; a 0x2F's frames add up to it). All tracks of a
+clip play in order, and several clips can play at once on one object
+(slots of `func_80229E38`; the first slot's resets the nodes to rest,
+the others' add to or replace what it left). Lengths are 1 to 1500
+frames (60, 30, 75, 120 most often).
 
 Display lists are F3DEX 1.21 and address the model as segment 2: `G_VTX`
 loads 16-byte vertices, `G_SETTIMG` + `G_LOADBLOCK` (or `G_LOADTILE`) +
@@ -597,12 +636,16 @@ kana us has too but doesn't draw.
    ..., most likely swapped in by code); the model-swap table `D_80098C18`
    (five slots of `{count, object, files, record indices}`, `func_802280F4`)
    that `func_8022D58C` draws in place of an object's own record.
-2. **Animation** is in the models (type 2 poses and type 3 animations, both
-   decoded and editable). Left: what the tracks mean: a 0x30 track's `z`
-   (below the node count in 263 of 289: a node, or a node and a channel),
-   the 0x2F tracks' pairs, the poses' u32s (node indices, mostly in pairs),
-   the ids; the players are `func_8022C8B8`, `func_8022BB88` and
-   `func_8022827C` (`426E0.s`).
+2. **Animation** is answered ("Models": **Poses**, **Animations**). A
+   pose is absolute translation, rotation (degrees) and scale for the
+   nodes its paths name; a 0x2F track steps through key poses
+   (`{pose, frames}`), interpolated linearly; a 0x30 track's `z` is a pose
+   whose difference from the rest pose it adds with a weight over time;
+   `x` is the track's start and `y` its length, in frames. The ids of
+   poses and clips are read by nothing that runs. Left: what the clip
+   indices the objects ask for (`func_80229E38`'s second argument: 0x13,
+   0x14, 0x16, ...) are per model, and why scale is animated but never
+   drawn.
 3. **Which id is which.** Only 9 ids have immediate callers. The overlays'
    (and main_code's) asset id tables are the next thing to find: a table of
    u16/u32 ids below 873 in the `.data` of an overlay or main_code, indexed
@@ -742,13 +785,25 @@ number, and so does type 4's junk offset.
 | texture | `{fmt, w, h, pal, owner}` and `NNN.tex_XXXX.png`: CI4/CI8 indexed with their palette, RGBA16/32 as RGBA, as for the pictures |
 | palette | `{colours: N}`: N colours, taken from the PLTE of the texture marked `owner` (the first texture drawn with all of it); a palette no texture shows would be a list of RGBA16 hex values (none) |
 | node table | `nodes:`, `{draw, pos, rot, scale, next, child}` per node |
-| poses | `poses:`, groups `{id, parts: [{words, pos, rot, scale}]}` |
-| animations | `anims:`, `{id, length, tracks}`; a track is `{tag: 48, x, y, z, keys: [[frame, value]]}` or `{tag: 47, x, keys: [[u32, u32]]}` |
+| poses | `poses:`, `{id, parts: [{path, pos, rot, scale}]}` per pose: a node's path from the root (child indices) and its translation, rotation (degrees) and scale ("Models", **Poses**) |
+| animations | `anims:`, `{id, length, tracks}` per clip; a track is `{tag: 47, start, keys: [[pose, frames]]}` (key poses, each held `frames` to the next) or `{tag: 48, start, length, pose, keys: [[frame, weight]]}` (a pose's weight over time) ("Models", **Animations**) |
 | type 7 | `words:`, the six u32s |
 | anything else | `raw:` (hex) or `zeros:` (a count) |
 
 Floats are written as YAML floats when they read back to the same bits
-(all of them in the ROM), else as hex.
+(all of them in the ROM), else as hex. Older yaml, from before the poses'
+and tracks' fields were understood, called a pose's `path` `words` and a
+track's `start`, `length`, `pose` `x`, `y`, `z`; both readers (bm64model.py
+and the port's pack.c) still take those names.
+
+For example, model 073's clip 0 (180 frames) is one key pose track,
+`keys: [[0, 45], [1, 45], [0, 45], [2, 45], [0, 0]]`: poses 0, 1, 0, 2, 0,
+45 frames apart. In poses 0, 1 and 2 the node at `path: [0, 0, 1, 1, 0,
+0, 0, 0]` has `rot: [0.0, 0.0, 50.0]` (40 in 1 and 2); 150 in all three
+raises that arm, in the intro (retrace 420 of menus.txt) and in stage 1
+(retrace 1400), in the port from a pack with that edit (headless
+screenshots against the unedited pack's; the pictures differ from
+retrace 400 on, where the model is first drawn).
 
 **Layout.** `pack()` puts each block after the one before; a block that
 started on a multiple of 8 does so again, with zeros in between (the
@@ -795,7 +850,7 @@ as command text (`cmd_words()` gives the words back, with a resolver for
 the labels), vertex rows, nodes, poses and animations. A port can draw a
 model the way `func_8022D58C` does with any F3DEX 1.x display list
 renderer, segment 2 being the inflated file, and animate it from the
-decoded poses and tracks once their meaning is known (open question 2).
+decoded poses and tracks as "Models" describes them.
 
 ## Stage maps as yaml (phase 5, done)
 
@@ -1206,4 +1261,4 @@ sound's directories. What is left:
   segment 0x18, is hard-coded in `40FB0.s` and nowhere else).
 - For the PC port: models need the segment 2/3.. rules, and the display
   lists need a F3DEX 1.x renderer (the same as DozerEncore's if it is
-  F3DEX 1.x too), and the animation tracks' meaning (open question 2).
+  F3DEX 1.x too); the animation tracks' meaning is known ("Models").

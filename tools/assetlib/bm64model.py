@@ -24,18 +24,36 @@ A record's index is what the node table and the objects (`obj->0x38`)
 name, and func_8022A6C4 picks what to draw: the record of type 1 if there
 is one (a hierarchy), else the first record with a type below 0x10.
 
-Node (0x30 bytes, func_8022D414 / func_8022D280):
+Node (0x30 bytes, func_8022D414 / func_8022D280; the rest pose):
   0x00 s32  record to draw (-1: none)
   0x04 f32  translation x, y, z  (applied when not all 0)
-  0x10 f32  rotation x, y, z     (applied when not all 0)
-  0x1C f32  scale x, y, z        (1.0; the static draw doesn't read it)
+  0x10 f32  rotation x, y, z, degrees (applied when not all 0;
+            func_8029C7A8: Y, then X, then Z, before the translation)
+  0x1C f32  scale x, y, z        (1.0; animated, but no draw reads it)
   0x28 s32  next sibling, relative to this node's index (0: none)
   0x2C s32  first child, relative (0: none)
 
-Base poses (type 2, `a` groups): {u32 id, u32 m}, then m times {u32 c,
-c u32s, 9 f32s}.  Animations (type 3, `a` clips): {u32 id, u32 m, u32
-length}, then m tracks: {0x2F, u32 c, u32 x, c times {u32, u32}} or {0x30,
-u32 x, u32 y, u32 c, u32 z, c times {u32 frame, f32 value}}.
+Poses (type 2, `a` of them; func_8022AF1C, applied by func_8022C2A4 and
+func_8022BCC8): {u32 id, u32 m}, then m node values {u32 c, c u32s: the
+`path`, f32 pos[3], rot[3], scale[3]}.  The path finds the node from the
+root: its first u32 (0) is the root, each next one a child's index
+(func_8022BCC8 walks `node->children[path[j]]`).  The values are the
+node's, absolute.  The id: nothing that runs reads it (func_8022CD98,
+the only reader, has no caller); poses are picked by index.
+
+Animations (type 3, `a` clips, picked by index; func_8022C8B8 builds,
+func_8022C530 plays): {u32 id (unread too), u32 m, u32 length: the clip's
+frames, after which the player wraps or holds (func_8022827C)}, then m
+tracks:
+  {0x2F, u32 c, u32 start, c times {u32 pose, u32 frames}}: key poses, each
+     held for `frames` frames to the next (the last's 0), the nodes
+     interpolated between the two around the clip's time (linearly;
+     rotations in degrees, each angle above 180 taken less 360).
+  {0x30, u32 start, u32 length, u32 c, u32 pose, c times {u32 frame, f32
+     weight}}: a pose's weight over time (linear between keys); each node
+     of the pose gets (pose - rest) * weight added.
+A track plays from `start` to `start` + its length (frames from the clip's
+start).
 
 Everything else is found through the display lists: G_VTX (16-byte
 vertices), G_SETTIMG + G_LOADBLOCK/G_LOADTILE + G_SETTILE (textures),
@@ -490,6 +508,12 @@ def _nodes_bytes(nodes):
                                 n["next"], n["child"]) for n in nodes)
 
 
+def _key(d, name, old):
+    """d[name], or d[old]: the yaml's name before the field's meaning was
+    known (a pose's `words`, a track's `x`, `y`, `z`) is still read."""
+    return d[name] if name in d else d[old]
+
+
 def _poses(b, count):
     out = []
     p = 0
@@ -503,7 +527,7 @@ def _poses(b, count):
             p += 4 + 4 * c
             fl = [f2y(x) for x in struct.unpack_from(">9I", b, p)]
             p += 0x24
-            parts.append({"words": words, "pos": fl[0:3], "rot": fl[3:6], "scale": fl[6:9]})
+            parts.append({"path": words, "pos": fl[0:3], "rot": fl[3:6], "scale": fl[6:9]})
         out.append({"id": pid, "parts": parts})
     if p != len(b):
         raise ValueError("poses don't fill their block")
@@ -515,7 +539,8 @@ def _poses_bytes(poses):
     for g in poses:
         out += struct.pack(">II", g["id"], len(g["parts"]))
         for pt in g["parts"]:
-            out += struct.pack(f">I{len(pt['words'])}I", len(pt["words"]), *pt["words"])
+            path = _key(pt, "path", "words")
+            out += struct.pack(f">I{len(path)}I", len(path), *path)
             out += struct.pack(">9I", *[y2f(x) for x in pt["pos"] + pt["rot"] + pt["scale"]])
     return bytes(out)
 
@@ -534,7 +559,7 @@ def _anims(b, count):
                 p += 12
                 keys = [list(struct.unpack_from(">II", b, p + 8 * k)) for k in range(c)]
                 p += 8 * c
-                tracks.append({"tag": tag, "x": x, "keys": keys})
+                tracks.append({"tag": tag, "start": x, "keys": keys})
             elif tag == 0x30:
                 x, y, c, z = struct.unpack_from(">IIII", b, p + 4)
                 p += 0x14
@@ -543,7 +568,7 @@ def _anims(b, count):
                     fr, v = struct.unpack_from(">II", b, p + 8 * k)
                     keys.append([fr, f2y(v)])
                 p += 8 * c
-                tracks.append({"tag": tag, "x": x, "y": y, "z": z, "keys": keys})
+                tracks.append({"tag": tag, "start": x, "length": y, "pose": z, "keys": keys})
             else:
                 raise ValueError(f"animation track tag 0x{tag:X}")
         out.append({"id": aid, "length": length, "tracks": tracks})
@@ -556,11 +581,12 @@ def _anims_bytes(anims):
         out += struct.pack(">III", a["id"], len(a["tracks"]), a["length"])
         for t in a["tracks"]:
             if t["tag"] == 0x2F:
-                out += struct.pack(">III", 0x2F, len(t["keys"]), t["x"])
+                out += struct.pack(">III", 0x2F, len(t["keys"]), _key(t, "start", "x"))
                 for k in t["keys"]:
                     out += struct.pack(">II", *k)
             else:
-                out += struct.pack(">IIIII", 0x30, t["x"], t["y"], len(t["keys"]), t["z"])
+                out += struct.pack(">IIIII", 0x30, _key(t, "start", "x"), _key(t, "length", "y"),
+                                   len(t["keys"]), _key(t, "pose", "z"))
                 for fr, v in t["keys"]:
                     out += struct.pack(">II", fr, y2f(v))
     return bytes(out)

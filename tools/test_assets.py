@@ -193,12 +193,12 @@ def synthetic_model(rng):
              {"label": "dl_0", "kind": "dl", "align": 8, "cmds": dl},
              {"label": "nodes_0", "kind": "nodes", "align": 8, "nodes": [node]},
              {"label": "poses_0", "kind": "poses", "align": 8, "poses": [
-                 {"id": 0, "parts": [{"words": [0, 1], "pos": [0.0] * 3, "rot": [0.0, -60.0, 0.0],
+                 {"id": 0, "parts": [{"path": [0], "pos": [0.0] * 3, "rot": [0.0, -60.0, 0.0],
                                       "scale": [1.0] * 3}]}]},
              {"label": "anims_0", "kind": "anims", "align": 8, "anims": [
                  {"id": 0, "length": 60, "tracks": [
-                     {"tag": 0x30, "x": 0, "y": 60, "z": 1, "keys": [[0, 0.0], [60, 6.0]]},
-                     {"tag": 0x2F, "x": 0, "keys": [[0, 1], [30, 0]]}]}]},
+                     {"tag": 0x30, "start": 0, "length": 60, "pose": 0, "keys": [[0, 0.0], [60, 6.0]]},
+                     {"tag": 0x2F, "start": 0, "keys": [[0, 30], [0, 0]]}]}]},
              {"label": "words_0", "kind": "words", "align": 8, "words": [0x11, 0x13, 0x15, 0x35, 0x33, 0x34]}]}
     return M.pack(m)
 
@@ -223,6 +223,15 @@ def test_model_synthetic():
     m = M.parse(data)
     kinds = [b["kind"] for b in m["blocks"]]
     assert kinds == ["tex", "pal", "vtx", "dl", "nodes", "poses", "anims", "words"], kinds
+    # the yaml's older names (a pose's `words`, a track's `x`, `y`, `z`) still read
+    old = {"start": "x", "length": "y", "pose": "z", "path": "words"}
+    for b in m["blocks"]:
+        for g in b.get("poses", []):
+            g["parts"] = [{old.get(k, k): v for k, v in p.items()} for p in g["parts"]]
+        for a in b.get("anims", []):
+            a["tracks"] = [{old.get(k, k): v for k, v in t.items()} for t in a["tracks"]]
+    assert M.pack(m) == data, "the older key names"
+    m = M.parse(data)
     with tempfile.TemporaryDirectory() as t:
         d = Path(t)
         model_dir(data, "000", d)

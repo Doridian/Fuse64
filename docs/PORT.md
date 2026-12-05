@@ -1970,12 +1970,12 @@ Not counted, and so left:
 The port can take a resource pack instead of the ROM: a zip of the ROM's
 assets as editable files (docs/ASSETS.md, "The pack"), which the player
 makes from their own ROM and may edit, as DozerEncore's (its docs/PORT.md,
-"Resource packs"). Pictures and models can be changed without the Python
-tooling, and a texture can have a picture of a higher resolution for the
-OpenGL renderer.
+"Resource packs"). Pictures, models, stage maps, the stored tables and the
+sound can be changed without the Python tooling, and a texture can have a
+picture of a higher resolution for the OpenGL renderer.
 
 ```
-port/make_pack.py baserom.us.z64             # fuse64-us-pack.zip (17 s, 6.4 MB, 3,358 files)
+port/make_pack.py baserom.us.z64             # fuse64-us-pack.zip (20 s, 12.7 MB, 3,751 files)
 port/make_pack.py baserom.us.z64 --dir mypack    # the tree, unzipped
 build-port/fuse64 fuse64-us-pack.zip         # or --pack FILE; its directory works too
 ```
@@ -1994,19 +1994,27 @@ deflated members, through stb_image's zlib decoder, CRCs checked),
 `host/pack_yaml.c` the YAML (both DozerEncore's, as they are), the
 picture and model builders are bm64image.py's and bm64model.py's `load`
 and `pack` in C (an indexed PNG's indices and palette by a reader of its
-own, any other PNG through stb_image), every LZSS entry is compressed by
+own, any other PNG through stb_image), the stage map, stored table and
+sound builders bm64stage.py's, bm64table.py's and bm64sound.py's (a
+WAV's own VADPCM from its `bm64` chunk while its sha1 is the samples',
+an edited WAV encoded again with the wave's book: `vadpcm_encode` is
+bm64sound.py's `encode` in integers, the same predictor, scale and
+nibbles for every frame, Python's round-half-to-even included), every
+LZSS entry is compressed by
 Hudson's encoder (`host/pack_lzss.c` compiles tools/src/hudson_lzss.c
 itself, the encoder `make lzss-check` checks), and the archive is laid
 out as tools/assets.py's `pack_bank`. `rom/`'s pieces go where
 `pack.yaml` puts them. From an unmodified ROM's pack the image is the ROM
 byte for byte (its sha1 against `pack.yaml`'s; `-v` says so,
-`PORT_PACK_DUMP=FILE` writes it). It takes about 1.1 s from the zip
-natively (x86-64, us), most of it the YAML of the 652 models.
+`PORT_PACK_DUMP=FILE` writes it). It takes about 1 s from the zip
+natively (x86-64, us), most of it the YAML of the 652 models and the
+sound's WAVs (6.7 MB of samples, inflated and sha1'd).
 
 **Edits** need no special path: Hudson's compression is lossless and the
 encoder exact, so an edited picture or model is packed and compressed like
 the others, and the game inflates the edited entry where the archive's
-table now says it is. An edited picture can change size (the "64"
+table now says it is (the tables and the sound are stored, as in the ROM;
+an edited wave is encoded to VADPCM at startup, about 0.25 µs a sample natively). An edited picture can change size (the "64"
 container's records are made from it), an edited model's blocks can grow
 (the labels are resolved after the layout); the archive must fit its slot
 (an error says by how much it doesn't). The port says which entries
@@ -2050,6 +2058,20 @@ garbled (every picture from retrace 900 on differs); with
   changed, picture 37 cropped to 150x18, a texture of 830 with other
   texels and colours): pack.c's archive is tools/assets.py's
   `build_bank`'s of the same files, byte for byte.
+- `port/tools/pack_check.py PACK [--rom ROM]` (pack.c and
+  `port/tools/pack_build.c` compiled alone for the pack's version, no
+  port build needed), on us's, eu's and jp's packs: the image is the
+  ROM's, and from a copy with picture 37's palette painted, stage map 544
+  three cells changed to a new legend character and its first layer a
+  block row longer, map 307 a cell, table 221 two fields, 220 an item and
+  an empty `mode1` more and a row changed, 267 a record less and a
+  position, S2's smallest looped wave a sine, T2's smallest wave a longer
+  sine, a looped one re-encoded from its own samples (no `bm64` chunk)
+  and another made `raw16` and half as long, the archive is
+  `build_bank`'s byte for byte, every edited entry changed and no other.
+  And every one of us's 345 waves (3.3 million samples) re-encoded from
+  their samples: pack.c's 032 and 033 are bm64sound.py's (1.7 s against
+  49 s).
 - `test.py run BUILD --pack us.zip` (x86-64, us): legal, menus and battle
   give the ROM's references in every hash (the pictures, the sound, the
   save, the gameplay digest).
@@ -2057,7 +2079,10 @@ garbled (every picture from retrace 900 on differs); with
   two palettes painted magenta (`PACK_EDIT`: the title's PUSH START banner,
   entry 37, and a texture of model 830, which the menus draw), whose
   sound, save and gameplay digest must be the references' and whose
-  pictures must not.
+  pictures must not, then from a copy with S2's wave 2 (instrument 2,
+  program 0, which the menus' music plays) a sine (`PACK_SOUND_EDIT`, a
+  plain WAV the port encodes), whose pictures, save and digest must be
+  the references' and whose sound must not.
 - The `.wasm` under node (emscripten, `-sNODERAWFS`): the image from
   the zip the ROM's (1.06 s), `test.py run --pack` legal the reference.
 - `rom_free_check.py --max 0` (the x86-64 executable with `--assets`

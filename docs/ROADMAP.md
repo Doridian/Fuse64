@@ -439,12 +439,14 @@ docs/PORT.md), for accuracy and fidelity alike:
       archive's pictures and models as PNGs and yaml from the player's
       ROM, the port takes it with `--pack` and builds the ROM's image from
       it in C, byte for byte from an unmodified pack in us, eu and jp, an
-      edited picture or model rebuilt and compressed again; `NAME.hd.png`
-      textures k times as large drawn by gl-fast scaled,
+      edited picture or model rebuilt and compressed again, the stage
+      maps, the stored tables and the sound (WAVs, VADPCM encoded again
+      in C bit for bit as tools/assetlib/bm64sound.py does) too;
+      `NAME.hd.png` textures k times as large drawn by gl-fast scaled,
       `--no-hd-textures`; us's quick tier from the pack the ROM's;
       docs/PORT.md, "Resource packs"). Left: the page's pack upload, the
-      stage maps and the sound as editable files, eu's and jp's quick
-      tier from their packs on the port.
+      sequences as MIDI, eu's and jp's quick tier from their packs on the
+      port.
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

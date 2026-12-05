@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Self-test for the picture, model, stage map, table and sound converters
-(tools/assetlib/bm64image.py, bm64model.py, bm64stage.py, bm64table.py,
-bm64sound.py).
+"""Self-test for the picture, model, stage map, table, sound and font
+converters (tools/assetlib/bm64image.py, bm64model.py, bm64stage.py,
+bm64table.py, bm64sound.py, bm64font.py).
 
 Without a ROM (CI runs this): synthetic CI4, CI8 and RGBA32 files go to PNGs
 and back byte for byte, and editing a pixel of a PNG changes the built
@@ -26,6 +26,9 @@ through their yaml, WAVs and sequences, and a WAV given another wave's
 samples is encoded again with its book; a synthetic S2 and T2 go to files
 and back, an envelope edit changes those bytes, an edited WAV is encoded
 again (its loop state following), and a longer sequence moves the next.
+The two text fonts (71, 72) rebuild to the ROM's bytes through their PNG
+sheets, and a pixel of a glyph changes that nibble; a synthetic font goes
+to files and back, and a palette more moves the glyphs.
 
   test_assets.py [--rom us|eu|jp ...]
 """
@@ -42,6 +45,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assets  # noqa: E402
 import hudson_lzss  # noqa: E402
+from assetlib import bm64font as F  # noqa: E402
 from assetlib import bm64image as B  # noqa: E402
 from assetlib import bm64sound as S  # noqa: E402
 from assetlib import bm64model as M  # noqa: E402
@@ -655,6 +659,87 @@ def test_sound_rom(version):
     print(f"{version}: sound entries 32 and 33 rebuild byte for byte; a swapped sample is encoded again")
 
 
+# ---- fonts (tools/assetlib/bm64font.py) ----
+
+def build_font(d, name, entry):
+    """The stored font's bytes as `make` builds them from d's files."""
+    (d / "archive.yaml").write_text(yaml.safe_dump({
+        "bank": "0x18", "rom": "0x0", "slot": "0x100000", "tail": "",
+        "entries": [{"file": f"{name}.fnt.yaml", "lzss": False}]}))
+    bank = assets.build_bank(d)
+    off, size = struct.unpack_from(">II", bank, 8)
+    return bank[assets.TABLE_SIZE + off:assets.TABLE_SIZE + off + size]
+
+
+def font_dir(f, name, entry, d):
+    y = F.dump(f, name, d)
+    (d / f"{name}.fnt.yaml").write_text(F.to_yaml(y, F.chart(entry, y["glyphs"])))
+
+
+def edit_glyph_pixel(path, x, y, value):
+    w, h, rows, info = png.Reader(filename=str(path)).read()
+    rows = [list(r) for r in rows]
+    rows[y][x] = value
+    with open(path, "wb") as fh:
+        png.Writer(w, h, palette=info["palette"], bitdepth=4).write(fh, rows)
+
+
+def test_font_synthetic():
+    rng = random.Random(72)
+    f = {"w": 4, "h": 2, "head": 0, "tail": b"",
+         "palettes": [[rng.randrange(65536) for _ in range(16)] for _ in range(2)],
+         "glyphs": [bytes(rng.randrange(256) for _ in range(4)) for _ in range(20)]}
+    data = F.pack(f)
+    assert F.parse(data, 4, 2) == f
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        font_dir(f, "071", 71, d)
+        assert build_font(d, "071", 71) == data, "round trip"
+        # glyph 17's top-left pixel: the file's last row (rows are bottom up),
+        # its first byte's high nibble
+        edit_glyph_pixel(d / "071.png", 1 * 4, 1 * 2, 9)
+        new = build_font(d, "071", 71)
+        at = 8 + 32 * 2 + 17 * 4 + 2
+        assert byte_diff(data, new) in ([], [at]) and new[at] >> 4 == 9 and len(new) == len(data)
+        # a palette more moves the glyphs and the offset follows
+        w, h, rows, _ = png.Reader(filename=str(d / "071.pal.png")).asRGBA8()
+        rows = [list(r) for r in rows]
+        with open(d / "071.pal.png", "wb") as fh:
+            png.Writer(w, h + 1, greyscale=False, alpha=True).write(fh, rows + [rows[0]])
+        y = yaml.safe_load((d / "071.fnt.yaml").read_text())
+        y["palettes"] = 3
+        (d / "071.fnt.yaml").write_text(yaml.safe_dump(y))
+        g = F.parse(build_font(d, "071", 71), 4, 2)
+        assert g["palettes"] == f["palettes"] + [f["palettes"][0]]
+        assert g["glyphs"][:17] == f["glyphs"][:17] and g["glyphs"][18:] == f["glyphs"][18:]
+    print("synthetic font: round trip, a glyph pixel edit, a palette more")
+
+
+def test_font_rom(version):
+    rom = (ROOT / f"baserom.{version}.z64").read_bytes()
+    entries, _ = assets.layout.archive_entries(rom, assets.layout.ASSET_BANK)
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        for i, (w, h) in F.ENTRIES.items():
+            at, size = entries[i]
+            data = rom[at:at + size]
+            assert assets.try_lzss(data) is None, f"entry {i} is stored"
+            f = F.parse(data, w, h)
+            assert len(f["glyphs"]) == 256 and not f["tail"], f"entry {i}"
+            name = f"{i:03d}"
+            font_dir(f, name, i, d)
+            assert build_font(d, name, i) == data, f"entry {i}: font round trip"
+        # 71's glyph 0x1A ("A"): its top-left pixel is the glyph's last row
+        at, size = entries[71]
+        data = rom[at:at + size]
+        f = F.parse(data, 24, 24)
+        edit_glyph_pixel(d / "071.png", (0x1A % 16) * 24, (0x1A // 16) * 24, 7)
+        new = build_font(d, "071", 71)
+        at = 8 + 32 * len(f["palettes"]) + 0x1A * 288 + 23 * 12
+        assert byte_diff(data, new) == [at] and new[at] >> 4 == 7, byte_diff(data, new)
+    print(f"{version}: fonts 71 and 72 rebuild byte for byte; a pixel of 71's \"A\" changes that nibble")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rom", nargs="*", choices=VERSIONS, help="versions to check (default: those present)")
@@ -664,12 +749,14 @@ def main():
     test_stage_synthetic()
     test_table_synthetic()
     test_sound_synthetic()
+    test_font_synthetic()
     for v in a.rom if a.rom is not None else [v for v in VERSIONS if (ROOT / f"baserom.{v}.z64").exists()]:
         test_rom(v)
         test_model_rom(v)
         test_stage_rom(v)
         test_table_rom(v)
         test_sound_rom(v)
+        test_font_rom(v)
 
 
 if __name__ == "__main__":

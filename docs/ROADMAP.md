@@ -266,7 +266,8 @@ stay out of the executable and are loaded from the user's ROM at startup
 The inventory is done: `tools/inventory.py` classifies every archive entry
 (`docs/inventory.<v>.csv`), and docs/ASSETS.md has what is in them, how the
 code finds them and what is still open. Only bank 0x18 holds assets (873
-entries: 639 models, 129 images, 96 stage maps, two sound containers); the
+entries: 639 models, 129 images, 96 stage maps, two sound containers, two
+fonts); the
 other banks are overlay code.
 
 Done so far: the 129 picture entries of bank 0x18 are PNGs
@@ -298,10 +299,15 @@ rate) and its own ALSounds; the waves decoded from VADPCM, carrying
 their encoded bytes so an unedited WAV packs back exactly and an edited
 one is encoded again with its book. All rebuild byte for byte in us, eu
 and jp, edits work (a sample replaced is heard in the port);
-docs/ASSETS.md, "Sound as yaml, WAVs and sequences". The audio blocks
-71 and 72 turned out to be the text fonts. Next: the sequences as MIDI
+docs/ASSETS.md, "Sound as yaml, WAVs and sequences". The two text fonts
+(71, 72; the inventory's "audio" blocks) are a PNG sheet each, 256 CI4
+glyphs of 24x24 and 8x12 upright, 16 a row, with their palettes as a
+PNG and a small yaml (`tools/assetlib/bm64font.py`); both rebuild byte
+for byte in us, eu and jp, and an edited glyph shows in the port's
+menus; docs/ASSETS.md, "The text fonts" and "Fonts as PNG sheets".
+Next: the sequences as MIDI
 (kept as libaudio's compact sequences), T2's voice scripts as text
-(kept as bytes), the fonts' glyphs as pictures, the meaning of the
+(kept as bytes), the meaning of the
 animation tracks' fields, of the cells' untested bits and of the
 tables' keys.
 

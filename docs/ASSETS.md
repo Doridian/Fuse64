@@ -43,14 +43,14 @@ Counts by class, bank 0x18 (`tools/inventory.py us`):
 | `stage_map` | 96 | 0.09 MB | 1.26 MB | the stages' cell maps: layers of 8x8-cell blocks of u16 attributes ("Stage maps") |
 | `sound_seq` | 1 | 1.04 MB | 1.04 MB | entry 32, `"S2"`: the music, 47 libaudio compact sequences and an ALBankFile with its waves ("Sound") |
 | `sound_wave` | 1 | 1.08 MB | 1.08 MB | entry 33, `"T2"`: the sound effects, a table of 762 entries, 417 ALSounds and their waves, the voice scripts |
-| `audio_data` | 2 | 86 KB | 86 KB | entries 71, 72: not sound but the text fonts, 4-bit glyphs ("Sound", the name is the inventory's first guess) |
+| `font` | 2 | 86 KB | 86 KB | entries 71, 72: the text fonts, 16-colour palettes and 256 CI4 glyphs (24x24 and 8x12; "The text fonts") |
 | `table` | 3 | 3.8 KB | 3.8 KB | entries 220, 221, 267, stored, read by main_code with the open-file API ("The stored tables") |
 | `model_nodl` | 2 | | | entries 79, 472: a "64" container without a display list |
 
 866 entries are Hudson-LZSS (`docs/COMPRESSION.md`); the 7 stored ones are
 32, 33, 71, 72, 220, 221, 267. There is nothing else: no separate palette,
-vertex or animation entries, no font entries (the fonts are images, and the
-text is in main_code, below), no level geometry separate from the models.
+vertex or animation entries, no level geometry separate from the models
+(the fonts are 71 and 72; the text is in main_code, below).
 EU has the same 873 entries in the same classes; JP the first 870 of
 them ("US and JP").
 
@@ -95,8 +95,8 @@ ROM address from each open file (offset 4) and hands it to the audio
 code (`func_802690DC` for 32, `func_80267730` for 33), which reads the
 ROM itself. Entries `0xDC` and `0xDD` (220, 221) and `0x10B` (267) are
 opened and read with `func_80226604` / `func_8022616C` directly
-(`949A0.c`, `9CAB0.c`, `A2840.c`; "The stored tables"). Entries 71 and 72 are not LZSS either,
-so they are read the same way; nothing with an immediate id was found.
+(`949A0.c`, `9CAB0.c`, `A2840.c`; "The stored tables"). Entries 71 and 72, the fonts, are
+read the same way, their id from a variable (`D_802A1A34`, "The text fonts").
 
 Callers with an immediate id (found by scanning the asm for calls of the
 cache's `get` with `li $a0, id` just before: 38 call sites in main_code and
@@ -449,17 +449,55 @@ the scripts' offsets, then the bytecode `func_80267A18` runs, 3 bytes
 of opcode and wait and then the operands: child sounds, loops, jumps and
 settings of the `VoiceScript`'s fields).
 
-**Entries 71 and 72 are not sound**: they are the text fonts. 9A5F0's
-glyph drawing (`func_80280358`, jp `func_802800B4_jp`) opens entry
-`D_802A1A34` (0x47 = 71 by default, or another set by its callers), reads
-the glyphs' offset at 4 and takes glyph `c` as `(w * h) / 2` bytes there
-(`D_802A1A38` by `D_802A1A3C` pixels at 4 bits, 24x24 by default: 71 is
-0x108 bytes of header and 256 glyphs of 288 bytes), and `func_802807A8`
-reads one of the 32-byte blocks between (`8 + 32 * n`; 16 colours, most
-likely the palette) of the same file. jp's 71 has the same size and
-other glyphs, most likely the Japanese ones the "Text" of "US and JP"
-looks for. They stay
-`NNN.raw` (the inventory's class for them is still `audio_data`).
+**Entries 71 and 72 are not sound**: they are the text fonts ("The text
+fonts", below).
+
+## The text fonts (entries 71 and 72)
+
+9A5F0 draws text into a CI4 picture of its own (`func_80280814` builds a
+one-frame "64" file in a malloc'd block, `func_8022A6C4` shows it): it
+opens the font entry `D_802A1A34` with the open-file API, takes palette
+`arg5` (`func_802807A8`: 32 bytes at `8 + 32 n`) and copies each text
+byte's glyph into the picture (`func_80280358`, jp `func_802800B4_jp`).
+The glyph size is the code's, not the file's: `func_8028124C(w, h,
+entry, flags)` sets it with the entry, 24x24 and entry 71 by default,
+8x12 and entry 72 for `func_80281270`'s small text. The file:
+
+| offset | what |
+| --- | --- |
+| 0x00 | u32 0 (nothing reads it) |
+| 0x04 | u32: the glyphs' offset (`func_80280358` reads it first) |
+| 0x08 | palettes, 16 RGBA16 colours each, up to the glyphs: 8 in 71, 3 in 72 |
+| offset | 256 glyphs of `w * h / 2` bytes (288 and 48), glyph `c` at `offset + c * size` (`func_80280274`) |
+
+A glyph is CI4, two pixels to a byte, with its rows **bottom up**
+(`func_80280028` copies the file's row `h - 1 - y` to the picture's row
+`y`). Glyph `c` is drawn for the text byte `c` (0 ends the string, 0xFF a
+line; "Text" below). The two fonts' encodings differ past the letters:
+
+| codes | 71 (24x24) | 72 (8x12) |
+| --- | --- | --- |
+| 0x10-0x19, 0x1A-0x33 | 0-9, A-Z | 0-9, A-Z |
+| 0x34-0x41 | (empty in 71) | `!"#'*+,-./:=?@` |
+| 0x3A-0x53 | a-z | |
+| 0x42-0x44 | | `。゛゜` |
+| 0x55-0x5F / 0x45-0x4F | small katakana, ヲ, ン | the same |
+| 0x60-0xA4 / 0x50-0x94 | katakana アイウ...パピプペポ | the same |
+| 0xA5-0xF4 | small hiragana, を, ん, hiragana あいう...ぱぴぷぺぽ | |
+| 0xA0-0xB9 | | a-z |
+| 0xF6-0xFC | `!?.ー♥/'` | |
+
+Both fonts have the kana in every version. us and eu don't draw them
+(`func_80280274`: in 71 codes 0x55-0xF4 become 0xF9, `ー`; in 72 codes
+0x42-0x94 become 0x3B, `-`); jp draws every code with its own glyph. jp's
+71 differs from us's in two glyphs only (0xFB and 0xFC, `/` and `'`), and
+72 is the same: the Japanese glyphs were there all along.
+
+**Widths.** us and eu have a proportional mode (`func_802811F0` and
+`func_80280BD0` set `D_802A1A44`): each glyph of 71 is drawn from its
+left edge `unk0` for `unk2 - unk0` pixels, from the table `D_802A1630` in
+`src/9A5F0.c` (`func_80280358`, `func_80280C08` measures a string with
+it). That table is code data, not in the font; jp has no such mode.
 
 ## Text and fonts
 
@@ -469,7 +507,8 @@ data** (`0xBA9E8` to `0xBCCA8`): stage and menu names (`Untouchable`,
 `Continue`, `Credits`, `Failure`) and the credits. It is **ASCII minus 0x27**
 (`A` is 0x1A, `a` is 0x3A; a space stays 0x20): a custom encoding the
 drawing code maps to the font sprites (the mapping was found by decoding
-the strings, not from the code that reads them). The fonts are pictures: entries 304
+the strings; the digits are 0x10-0x19, and the code that reads them draws
+byte `c` with the font's glyph `c`: "The text fonts"). Other text is pictures: entries 304
 and 305 (CI4 sprite sheets: 16x16 x 11 and 10x18 x 13) are digits and
 symbols, and the large CI4 pictures are screens with their text drawn in
 (the 256x96..256x384 backgrounds).
@@ -507,8 +546,8 @@ same as us's (entry 32, the `S2` sequences, is us's, not eu's); 45 differ
 - **Sound**: entry 33 (`T2`, the sound effects) is 1,127,160 bytes
   (us 1,080,664, 46,496 more: two waves and three envelopes more, other
   waves and table entries; Japanese voices, presumably).
-- **Fonts**: entry 71 (the font, "Sound") has the same size and other
-  glyphs.
+- **Fonts**: entry 71 (the big font) differs in two glyphs (0xFB, 0xFC:
+  `/` and `'`); 72 is the same. The kana are in us's too ("The text fonts").
 
 In the classes: 126 pictures (79 CI4, 30 CI8, 17 RGBA32; 11 of them with a
 model behind them), the same 641 models (639, and 2 without a display
@@ -521,8 +560,8 @@ Every picture and model converts and rebuilds byte for byte as in us
 letters and digits are us's (ASCII minus 0x27: `VS` is `2F 2C`), and
 bytes 0x60-0xFF, which us's text doesn't use, are the Japanese glyphs
 (0x0F is where us has a space). us's font pictures (304, 305) are the
-same in jp; the glyphs are most likely entry 71's (jp's own, "Sound": the
-font 9A5F0's text drawing reads).
+same in jp; the glyphs are entries 71 and 72's ("The text fonts"), whose
+kana us has too but doesn't draw.
 
 ## Evidence and how to check
 
@@ -580,8 +619,8 @@ font 9A5F0's text drawing reads).
    `unk4`, `unk8`, `unkC` and `unk10` (220's key and mode) and
    `func_8027AA74`'s kinds are, which slot reads which 221 record, and
    what 221's and 267's fields do past the struct members they land in.
-   Entries 71 and 72 are the fonts ("Sound"); their glyphs as pictures
-   are not done.
+   Entries 71 and 72 are the fonts ("The text fonts"), as PNG sheets
+   ("Fonts as PNG sheets").
 6. **Sound** is answered ("Sound" above, "Sound as yaml, WAVs and
    sequences" below): S2 is Hudson's `SeqFile` of compact sequences
    with a per-sequence bank, then the ALBankFile and its `.tbl`; T2 a
@@ -1103,11 +1142,52 @@ The YAML is read by DozerEncore's parser (port/host/pack_yaml.c): block
 and flow style, plain and quoted scalars, comments; PyYAML's output and
 what an editor makes of it.
 
+## Fonts as PNG sheets (phase 5, done)
+
+`make extract` turns the two fonts into a PNG sheet each, and `make`
+builds them back into the same bytes (stored, as in the ROM):
+`tools/assetlib/bm64font.py` is the converter, `tools/assets.py` calls it,
+`tools/test_assets.py` tests it.
+
+```
+assets/bank18/NNN.fnt.yaml    w, h, the glyph and palette counts, and a chart of the glyphs
+assets/bank18/NNN.png         the glyphs, 16 a row: glyph c at column c % 16, row c / 16, upright
+assets/bank18/NNN.pal.png     the palettes, an RGBA PNG 16 wide, a palette a row
+```
+
+- **The sheet** is an indexed 4-bit PNG (384x384 for 71, 128x192 for 72);
+  its PLTE is palette 0, only to view it. Draw with indices 0-15 in an
+  editor that keeps them (GIMP, Aseprite); index 0 is transparent in every
+  palette. The rows come out upright: the file's bottom-up order is the
+  converter's business.
+- **The palettes** are `NNN.pal.png`'s rows (RGBA16 widened and narrowed as
+  in "Pictures as PNGs"); which one a text uses is the drawing call's
+  `arg5`. A row more moves the glyphs, and the glyphs' offset is
+  regenerated.
+- **`NNN.fnt.yaml`** says `w` and `h` (the code's, `func_8028124C`: changing
+  them changes how the file is cut, not how the game reads it), `glyphs`
+  (256; the sheet may hold fewer) and `palettes`, with `head`/`tail` when
+  the file has them (neither does), and a comment chart of what each code
+  shows. The proportional widths (`D_802A1630`) are in `src/9A5F0.c`.
+- An edited glyph shows in the port: with `E` and `e` of both fonts made a
+  checkerboard (the bank rebuilt by `assets.py`, spliced into a copy of
+  the ROM), a headless run of `tools/inputs/menus.txt` draws them in the
+  mode select (`Adventure`, `Battle`), the file select (`Select File`,
+  `New`, `Erase File`), the world select's `Play Time` and the stage
+  intro (`STAGE 1`, `Untouchable Treasure` in the proportional mode,
+  `Target Time`), and changes nothing else. All of that is font 71 (in
+  several palettes); 72's small text didn't come up on that path.
+
+The port reads the fonts out of the ROM as the N64 does (the open-file
+API, `func_80226604`), so a ROM with the rebuilt bank is all it needs; a
+pack of modded assets (`port/host/pack.c`) needs the font builder,
+`bm64font.load` + `pack`, for `NNN.fnt.yaml`. `parse(bytes, w, h)` and
+`pack()` are pure functions on bytes and plain data.
+
 ## Not yet
 
-The fonts (entries 71, 72) are still `NNN.raw`; the sequences and T2's
-voice scripts are files of bytes inside the sound's directories. What
-is left:
+The sequences and T2's voice scripts are files of bytes inside the
+sound's directories. What is left:
 
 - The sequences as MIDI: a `.mid` per sequence that packs back to the
   same bytes (the WAVs' way: the original in a chunk of the file, an

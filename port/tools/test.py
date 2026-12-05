@@ -516,10 +516,12 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
         match("webrtc refused", 2, None, peer_spec=lambda k: "players=2,player=%d,delay=%d,frames=100" % (k + 1, 2 + k),
               want_status=3)
 
-        def lobby(name, peers, want=None, cpu=False):
+        def lobby(name, peers, want=None, cpu=False, rounds=0, need=None):
             """a lobby (phase 5): peers is (seconds after the one before, SPEC, what it is: "play",
             "watch", "late" (refused: exit 3) or "die" (killed: exit 9)); every player's and
-            spectator's hashes the same (want's: a loopback run's)"""
+            spectator's hashes the same (want's: a loopback run's); rounds=N: every peer that stays
+            plays N rounds in the arena after the first die= frame (PORT_SCENE_LOG's scenes 0x90-0x99);
+            need: a line every peer that stays logs"""
             import time
             procs, files, kinds = [], [], []
             t0 = time.time()
@@ -534,7 +536,8 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
                     name.replace(" ", "-"), port, hashes, spec)
                 cmd = exe_of(build, qemu) + ["--headless", "--save-dir", save, "--input", script, "--netplay", sp, rom]
                 procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                                              env=env, stdin=subprocess.DEVNULL))
+                                              env=dict(env, PORT_SCENE_LOG="1") if rounds else env,
+                                              stdin=subprocess.DEVNULL))
             errs, codes = [], []
             for p in procs:
                 try:
@@ -564,6 +567,26 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
                     len(ref))))
                 return
             notes = []
+            if need:
+                miss = [k for k in keep if need not in errs[k]]
+                if miss:
+                    out.append((name, False, "peers %s didn't log \"%s\"" % (miss, need)))
+                    return
+                notes.append(next(l.split(": ", 1)[1] for l in errs[keep[0]].splitlines() if need in l))
+            if rounds:
+                # (a frame is the retrace after it: the scenes requested from the die= frame on)
+                died = min(int(sp.split("die=")[1].split(",")[0]) for _, sp, _ in peers if "die=" in sp)
+                seen = []
+                for k in keep:
+                    sc = [l.split() for l in errs[k].splitlines() if l.startswith("scene ")]
+                    sc = [(int(w[1].rstrip(":")), int(w[2])) for w in sc]
+                    seen.append((sum(0x90 <= c < 0x9A for v, c in sc if v > died),
+                                 sum(c == 34 for v, c in sc if v > died)))
+                if any(a < rounds for a, _ in seen):
+                    out.append((name, False, "rounds in the arena after frame %d (and result screens), each peer: %s; "
+                                "%d wanted" % (died, seen, rounds)))
+                    return
+                notes.append("%d rounds and %d result screens after frame %d" % (seen[0][0], seen[0][1], died))
             if cpu:
                 taken = [k for k in keep if "is the CPU's now" in errs[k]]
                 if taken != keep:
@@ -645,6 +668,38 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
                             "the hashes the same; %d pictures of the screen" % (got[0].count("\n"), n)))
 
         screen()
+        # player 1 (the host's slot) leaving: battle's screens between rounds take every
+        # controller, so the others press through them; outside battle (the mode menu)
+        # controller 1 is the lowest-numbered player's still in (port/src/netcpu.c)
+        long = "pace=0,frames=9000,rollback=0,seed=2"
+        lobby("lobby cpu rounds", [(0, "host=1,start=3,delay=2,die=1500," + long, "die"),
+                                   (0.3, "watch=1,pace=0,frames=9000", "watch"), (0.3, long, "play"),
+                                   (0.3, long, "play")], cpu=True, rounds=3)
+        menus = "pace=0,frames=3000,rollback=0,seed=2"
+        lobby("lobby cpu menus", [(0, "host=1,start=3,delay=2,die=650," + menus, "die"),
+                                  (0.3, menus + ",script=1", "play"), (0.3, menus, "play")], rounds=1)
+        # two players leaving a frame apart (one report round), lockstep and rollback, 20% of
+        # the packets lost; and the decider (player 1) leaving with its decision for another
+        # leaver sent to one player only (diedecide=1): every peer must take the same F
+        two = "pace=0,frames=2500,rollback=0,seed=2,loss=20"
+        lobby("lobby two leave", [(0, "host=1,start=4,delay=2," + two, "play"),
+                                  (0.3, "watch=1,pace=0,frames=2500", "watch"), (0.3, two, "play"),
+                                  (0.3, two + ",die=1500", "die"), (0.3, two + ",die=1501", "die")], cpu=True)
+        two = "pace=0,frames=2500,rollback=8,lag=20,seed=2,loss=20"
+        lobby("lobby two leave rollback", [(0, "host=1,start=4,delay=0," + two, "play"),
+                                           (0.3, "watch=1,pace=0,frames=2500", "watch"), (0.3, two, "play"),
+                                           (0.3, two + ",die=1500", "die"), (0.3, two + ",die=1501", "die")],
+              cpu=True)
+        two = "pace=0,frames=2500,rollback=0,seed=2,loss=20"
+        lobby("lobby decider leaves", [(0, "host=1,start=4,delay=2,diedecide=1," + two, "die"),
+                                       (0.3, "watch=1,pace=0,frames=2500", "watch"), (0.3, two, "play"),
+                                       (0.3, two, "play"), (0.3, two + ",die=1500", "die")], cpu=True)
+        # the host leaving the lobby before the start: the lowest id of the rest takes it over
+        # and starts it (start=2: the new host's own key, a spectator's too)
+        ho = "pace=0,frames=1500,rollback=0,seed=2,from=300"
+        lobby("lobby host leaves", [(0, "host=1,dielobby=1500," + ho, "die"),
+                                    (0.3, "watch=1,pace=0,frames=1500,start=2", "watch"), (0.3, ho + ",start=2", "play"),
+                                    (0.3, ho + ",start=2", "play")], need="hosts the lobby now")
     finally:
         srv.kill()
         srv.wait()

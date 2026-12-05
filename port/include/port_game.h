@@ -45,6 +45,9 @@ unsigned int port_seed(unsigned int clock);
 /* 40040.c's main loop, at the top of each frame: a netplay match's
    players handed to the CPU (port/src/netcpu.c) */
 void port_netplay_frame(void);
+/* 53D70.c's controller read: the controller that stands in for controller
+   1 in the menus once player 1 is the CPU's (0: its own; port/src/netcpu.c) */
+int port_netplay_menu_pad(void);
 
 /* where pointers are 8 bytes (docs/PORT.md, "Where pointers are 8 bytes") */
 #if __SIZEOF_POINTER__ == 8

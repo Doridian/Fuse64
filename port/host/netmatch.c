@@ -42,6 +42,11 @@
  *   leave=cpu|end a player who leaves (its connection closes) is handed to the game's
  *                 CPU at a frame every peer agrees on (cpu, the default), or ends it
  *   die=F         (a check) leave at frame F at once, without a word, as a killed process
+ *   dielobby=MS   (a check) leave the lobby MS ms in, without a word (exit 9)
+ *   diedecide=1   (a check) deciding for a player who left, send the decision to the
+ *                 highest-numbered player still in alone and leave at once (exit 9)
+ *   script=1      (a check) this peer's pad is --input's script whatever its player (pads=gen:
+ *                 player 1's), as when it takes over the menus from a player 1 who left
  *   rollback=W|auto  play up to W frames ahead of the pads with predicted ones,
  *                 and again when they differ (default auto: 8 where this build can
  *                 take snapshots, else 0: delay-based lockstep)
@@ -231,6 +236,12 @@ static void parse(const char *spec) {
             opt.screen = atoi(v);
         else if (!strcmp(p, "overlay"))
             opt.overlay = atoi(v);
+        else if (!strcmp(p, "dielobby"))
+            opt.die_lobby = atoi(v);
+        else if (!strcmp(p, "diedecide"))
+            opt.die_decide = atoi(v);
+        else if (!strcmp(p, "script"))
+            opt.script = atoi(v);
         else
             host_fatal("--netplay: no key %s", p);
     }
@@ -283,6 +294,11 @@ void host_netmatch_init(const char *spec) {
    (host_frame counts the retrace before the frame's game code runs) */
 int host_netplay_cpu(int player) {
     return player >= 0 && player < NS_MAXP && nm_cpu_from[player] != ~0u && host_vi_count >= nm_cpu_from[player];
+}
+
+/* a player of the match still played by its peer (not handed to the CPU) */
+int host_netplay_human(int player) {
+    return host_netplay_active && player >= 0 && player < opt.players && !host_netplay_cpu(player);
 }
 
 void host_netplay_cpu_done(int player) {
@@ -612,7 +628,9 @@ static void rb_report(const Rollback *rb, int local, double secs) {
 /* ---- a player who leaves: handed to the CPU (the comment at the top) ----------------------- */
 
 /*   0  'F' 'D' 1 kind        0: a report (how far the sender has the player's pads),
-                              1: the decision (the frame F), 2: its acknowledgement
+                              1: the decision (the frame F), 2: its acknowledgement; in a
+                              report the high nibble is the player the sender takes for the
+                              decider, plus 1 (only a report to the decider it names counts)
      4  u8 player, sender's player, u16 count
      8  u32 have | F
      12 u32 first             count of the player's pads from first (the last below have | F) */
@@ -622,8 +640,12 @@ static void rb_report(const Rollback *rb, int local, double secs) {
 typedef struct {
     int state;                  /* 0 in, 1 gone (the reports), 2 decided: the CPU's from F */
     uint32_t have, F;           /* this peer's pads of it when it went; the decision */
-    int64_t report[NS_MAXP];    /* each player's report (-1: none yet) */
+    int64_t report[NS_MAXP];    /* each player's report (-1: none yet, or not to this peer as decider) */
     int acked[NS_MAXP];
+    /* the pads each report brought: kept apart, given to the session only by the decider
+       (a peer that took them as they came could play past the F decided without them) */
+    NsPad rpad[NS_MAXP][LEAVE_PADS];
+    uint32_t rfirst[NS_MAXP], rcount[NS_MAXP];
     double sent, since;
 } Leave;
 
@@ -640,13 +662,21 @@ typedef struct {
     unsigned base;
 } Match;
 
+/* the lowest-numbered player still in: it decides */
+static int decider(Match *m) {
+    for (int q = 0; q < opt.players; q++)
+        if (!gone(q))
+            return q;
+    return m->local;
+}
+
 static void leave_send(Match *m, int p, int kind, int to) {
     uint8_t b[LEAVE_MAX];
     uint32_t upto = kind == 0 ? lv[p].have : lv[p].F, first = upto > LEAVE_PADS ? upto - LEAVE_PADS : 0, n = 0;
     if (to < 0 || m->slot_link[to] < 0 || !m->link[m->slot_link[to]].open)
         return;
     memset(b, 0, 16);
-    b[0] = 'F', b[1] = 'D', b[2] = 1, b[3] = (uint8_t)kind;
+    b[0] = 'F', b[1] = 'D', b[2] = 1, b[3] = (uint8_t)(kind | (kind == 0 ? (decider(m) + 1) << 4 : 0));
     b[4] = (uint8_t)p;
     b[5] = (uint8_t)m->local;
     put32(b + 8, upto);
@@ -698,12 +728,20 @@ static void leave_begin(Match *m, int p, const char *why) {
     lv[p].have = ns_have_direct(m->ns, p);
     lv[p].since = now_ms();
     for (int q = 0; q < NS_MAXP; q++)
-        lv[p].report[q] = -1, lv[p].acked[q] = 0;
+        lv[p].report[q] = -1, lv[p].acked[q] = 0, lv[p].rcount[q] = 0;
     lv[p].report[m->local] = lv[p].have;
     lv[p].sent = 0;
 }
 
 static void leave_apply(Match *m, int p, uint32_t F) {
+    if (lv[p].state == 2) {
+        /* (never: a decision is made once, by a decider every player still in reported to,
+           and one that has it answers reports with it: the hashes would show the rest) */
+        if (F != lv[p].F)
+            host_log("netplay: player %d: a decision for frame %u after the one for %u: kept\n", p + 1, F,
+                     lv[p].F);
+        return;
+    }
     if (ns_drop(m->ns, p, F)) {
         host_log("netplay: player %d's pads below frame %u aren't all here: can't hand it to the CPU\n", p + 1, F);
         if (!*m->status)
@@ -720,14 +758,6 @@ static void leave_apply(Match *m, int p, uint32_t F) {
     host_log("netplay: player %d: the CPU's from frame %u (retrace %u)\n", p + 1, F, m->base + 1 + F);
 }
 
-/* the lowest-numbered player still in: it decides */
-static int decider(Match *m) {
-    for (int q = 0; q < opt.players; q++)
-        if (!gone(q))
-            return q;
-    return m->local;
-}
-
 static void leave_tick(Match *m, double now) {
     for (int p = 0; p < opt.players && !*m->quit; p++) {
         if (lv[p].state == 1 && decider(m) == m->local) {
@@ -740,8 +770,26 @@ static void leave_tick(Match *m, double now) {
                     else if ((uint32_t)lv[p].report[q] > F)
                         F = (uint32_t)lv[p].report[q];
                 }
-            if (all && (ns_have_direct(m->ns, p) >= F || now - lv[p].since > 5000))
+            if (all)
+                for (int q = 0; q < opt.players; q++)
+                    if (q != m->local && !gone(q))
+                        ns_fill(m->ns, p, lv[p].rfirst[q], lv[p].rcount[q], lv[p].rpad[q]);
+            if (all && (ns_have_direct(m->ns, p) >= F || now - lv[p].since > 5000)) {
                 leave_apply(m, p, F);   /* (pads missing after 5 s: fails, the match ends) */
+                if (opt.die_decide && lv[p].state == 2) {
+                    /* (a check: the decider gone with its decision half sent) */
+                    for (int q = opt.players - 1; q >= 0; q--)
+                        if (q != m->local && !gone(q)) {
+                            leave_send(m, p, 1, q);
+                            host_log("netplay: diedecide: player %d's decision sent to player %d alone, "
+                                     "leaving\n", p + 1, q + 1);
+                            break;
+                        }
+                    fflush(NULL);
+                    nm_sleep_ms(100);
+                    _exit(9);
+                }
+            }
         }
         if (lv[p].state && now - lv[p].sent >= 100) {
             lv[p].sent = now;
@@ -753,7 +801,7 @@ static void leave_tick(Match *m, double now) {
 }
 
 static void leave_message(Match *m, int from, const uint8_t *b, size_t n) {
-    int kind = b[3], p, cnt;
+    int kind = b[3] & 15, view = (b[3] >> 4) - 1, p, cnt;
     uint32_t v, first;
     NsPad pads[LEAVE_PADS];
     if (n < 16 || from < 0 || from >= opt.players || gone(from))
@@ -785,10 +833,17 @@ static void leave_message(Match *m, int from, const uint8_t *b, size_t n) {
             leave_send(m, p, 1, from);   /* (it hasn't the decision yet) */
         return;
     }
+    if (kind == 0) {
+        /* (counted only when it names this peer the decider: a peer that names another
+           may still take that one's decision) */
+        lv[p].report[from] = view == m->local ? (int64_t)v : -1;
+        memcpy(lv[p].rpad[from], pads, (size_t)cnt * sizeof *pads);
+        lv[p].rfirst[from] = first;
+        lv[p].rcount[from] = (uint32_t)cnt;
+        return;
+    }
     ns_fill(m->ns, p, first, (uint32_t)cnt, pads);
-    if (kind == 0)
-        lv[p].report[from] = v;
-    else if (ns_have_direct(m->ns, p) >= v) {
+    if (ns_have_direct(m->ns, p) >= v) {
         leave_apply(m, p, v);
         leave_ack(m, p, from);
     }
@@ -1153,7 +1208,7 @@ int host_netmatch_run(void) {
                 d.x = host_live_x[0];
                 d.y = host_live_y[0];
             } else
-                d = host_netplay_gen(local, base + 1 + f, opt.seed, opt.from);
+                d = host_netplay_gen(opt.script ? 0 : local, base + 1 + f, opt.seed, opt.from);
             ns_local(ns, f, d);
             fed = 1;
         }

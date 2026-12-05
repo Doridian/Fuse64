@@ -96,9 +96,10 @@ The requirements above, checked against the port as of 2026-12-04:
 ## What is built
 
 All of it in `port/` (the host side, `port/net/`, and state functions in
-port/src), but for one call in 40040.c's main loop under `#ifdef
-TARGET_PC` (the hand-over to the CPU, "A player who leaves"), so the ROM
-build is untouched.
+port/src), but for one call in 40040.c's main loop and one in 53D70.c's
+controller read under `#ifdef TARGET_PC` (the hand-over to the CPU and
+the menus' controller 1, "A player who leaves"), so the ROM build is
+untouched.
 
 ### Input
 
@@ -347,6 +348,12 @@ framebuffers come out the same after a rollback too).
 | lobby cpu | three players and a spectator, unpaced lockstep; player 3 killed at frame 1500 (`die=`): the CPU's from frame 1502, the other players' and the spectator's hashes the same, "the CPU's now" on each |
 | lobby cpu rollback | the same with delay 0, rollback 8, 20 ms of latency: the frames played ahead from F played again; F 1492-1493 |
 | lobby screen | a host in a window (SDL's dummy driver, soft) driven through the lobby screen by `PORT_LOBBY_KEYS` (a controller's d-pad right and the right key to "2", Enter; the d-pad down and A for Ready; down and Enter for Start) and a headless player: the host is player 2, 300 frames with the same hashes, 12 pictures of the screen written (`PORT_LOBBY_SHOT`); skipped without a window |
+| lobby cpu rounds | player 1 (the host's slot) killed at frame 1500, in the first round; 9000 frames: 4 rounds and 3 result screens after it, the other two players pressing through, every hash the same, the spectator's too |
+| lobby cpu menus | player 1 killed at frame 650, in the mode menu; player 2 plays the menus' script (`script=1`) from controller 1's place: the first arena at 1230 as with player 1, then 2 rounds |
+| lobby two leave | four players and a spectator, lockstep, 20% dropped: players 3 and 4 killed at frames 1500 and 1501, both the CPU's on every peer, the hashes the same |
+| lobby two leave rollback | the same with delay 0, rollback 8, 20 ms of latency |
+| lobby decider leaves | player 1, the decider, leaves once it has decided for player 4 (killed at 1500), its decision sent to player 3 alone (`diedecide=1`): player 2 takes it from player 3, the hashes the same |
+| lobby host leaves | the host leaves the lobby 1.5 s in (`dielobby=1500`), before the start; the lowest id of the rest hosts it and starts it (its `start=2`): two players and a spectator, the hashes the same |
 
 By hand, the same with SDL's `offscreen` driver (EGL: nothing shown):
 gl-fast at 3x widescreen (a 1280x720 window, the screen pillarboxed),
@@ -459,8 +466,17 @@ that many.
   slot, hears the started roster from any player (each answers a join
   with it) and is refused (exit 3) or, with `late=watch` (or `watch=1`),
   watches. A roster player gone between the start and the match is
-  handed to the CPU from its first frame. The host leaving the lobby
-  ends it for everyone (exit 3).
+  handed to the CPU from its first frame.
+- **The host leaving** before the start: every other peer works out the
+  new host from the last roster it had, the same for all: the lowest
+  id (the server's) of the others still connected to it, itself
+  included. That peer takes the roster over (each player keeping its
+  slot, its readiness and the roster's input delay; the joins go on
+  from there) and the others take its rosters; were two to disagree
+  over who is still connected, two hosts meet and the smaller id keeps
+  the lobby, as for any two. Its own `start=N` (or Start, `start`)
+  starts the match. With no one else in the roster the lobby ends
+  (exit 3).
 - **Natively** the lobby is the log (a line each time the roster
   changes) and the command line; on a terminal it takes words too
   (`ready`, `wait`, `slot N`, `slot any`, `watch`, `start`). **In a
@@ -523,13 +539,14 @@ websocket closes at once). Every other peer then, instead of ending the
 match (`leave=end` still does):
 
 1. stops taking its pads, and tells the other players how far it has
-   them (a report, with the last 128 of them), every 100 ms until it
-   hears the decision;
-2. the lowest-numbered player still in, once every player still in has
-   reported, takes the furthest, F, and tells them all (with its pads
-   below F), every 100 ms until each acknowledges; a peer that hears of
-   the leave from another's report or decision first does the same as
-   one that saw it go;
+   them (a report, with the last 128 of them, and which player it takes
+   for the decider), every 100 ms until it hears the decision;
+2. the lowest-numbered player still in (the decider), once every player
+   still in has reported to it as the decider, takes the furthest, F,
+   and tells them all (with its pads below F), every 100 ms until each
+   acknowledges; a peer that hears of the leave from another's report or
+   decision first does the same as one that saw it go, and one that has
+   the decision answers a report with it;
 3. each fills in its pads below F (`ns_fill`), drops it from F on
    (`ns_drop`: its pads from F blank and known, never waited for again)
    and has the CPU play it from frame F (`nm_cpu_from`); with rollback,
@@ -538,7 +555,22 @@ match (`leave=end` still does):
 No peer played a frame past its own pads of that player (lockstep waits
 for them; rollback predicts them, and plays again), so none played past
 F without the hand-over, and every peer has the same pads below F: the
-games stay the same. Spectators get the frames, and F, from the players.
+games stay the same.
+
+**Several at once**, the decider among them: each leaver is decided on
+by itself, and two rules keep every F one. A report's pads are kept
+apart, and only the decider gives them to its session (the others get
+the pads below F with the decision): a peer that took them as they came
+could play past its own report with a leaver's pads, and a decider that
+never had that report (its sender gone too) would decide an F below
+them. And a report counts only toward the decider it names: a peer that
+names a new decider (the old one gone, to it) takes no more word from
+the old one, and one that has a decision sends that, not a report; so
+a new decider decides only when no one still in has the old one's
+decision, and otherwise gets it from them. (Found by thinking it
+through, not by the tests: two leavers a frame apart and a decider gone
+with its decision half sent gave one F on every peer before too, the
+reports' frames all alike over one machine's links.) Spectators get the frames, and F, from the players.
 A peer that the others took for gone (its own channels fine, theirs to
 it not) hears so in their reports and leaves (exit 2).
 
@@ -561,6 +593,19 @@ taken only while the state says it isn't done, so a frame played again
 does it again from the saved state. The digest shows it: the player who
 left, holding the stick one way, turns at once and walks about (the AI)
 from the frame after F.
+
+**The menus**: battle mode's screens between rounds take every
+controller plugged in (ovl_0B_07's results, `func_ovl0B_07_80043544`;
+ovl_0B_03's set-up, 800432F0 and 800432A0; the arena's pause, 54E40.c's
+`func_8023AEDC(1)`), so with player 1 gone the others press through
+them, and its pad, blank from F, takes nothing away. The other menus
+(the title, the mode menu ovl_0B_01, which the set-up's B goes back to,
+the story's) read controller 1 alone: there, once player 1 is the CPU's,
+53D70.c's controller read (under `TARGET_PC`) gives controller 1 the
+lowest-numbered player's still in (netcpu.c's `port_netplay_menu_pad`),
+outside a round only (`D_802AC5D0`'s 4: the arena, where controller 1 is
+player 1's bomber until the hand-over). Every peer does so at the same
+frames, F being agreed and the rest the game's state.
 
 ### Rollback
 
@@ -676,15 +721,10 @@ KiB, only drawn), the sbrk arena to a high-water mark.
   match (matchbox's `?next=N` isn't used; the page is reloaded for the
   next); the Windows and macOS packages' transport is built by CI only,
   not run.
-- **Phase 5's rough edges**: the host leaving the lobby ends it (no new
-  host); two players leaving within the same report round can make the
-  peers decide differently (a desync, found by the hashes); player 1
-  leaving leaves the menus between rounds to controller 1, which is
-  blank then (the CPU plays its rounds; who presses through the result
-  screen isn't handled); a spectator can't watch from the middle without
-  the replay (no snapshot), nor be drawn while it catches up; the lobby
-  screen has no name entry (`name=`) and no server or room form (the
-  command line's); no chat.
+- **Phase 5's rough edges**: a spectator can't watch from the middle
+  without the replay (no snapshot), nor be drawn while it catches up;
+  the lobby screen has no name entry (`name=`) and no server or room
+  form (the command line's); no chat.
 - **Phase 4's rough edges**: the Windows x64 and macOS packages'
   rollback is run by nobody yet (CI's `--ctx-check` runs their switch);
   the prediction is the last pad repeated (a stick's direction held, a

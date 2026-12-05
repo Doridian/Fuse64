@@ -90,7 +90,7 @@ The requirements above, checked against the port as of 2026-12-04:
 | 2 | one step on demand | **met inside the process**: main.c's loop is split at the frame's boundary (`run_to_retrace`, `do_retrace`), and `host_frame()` plays one frame from one boundary to the next with the pads set before it (`host_pads_set`). Drawing is optional (`host_gfx_no_draw`, `PORT_NO_DRAW`'s switch: the game's logic gives the same digest without it, docs/PORT.md "The TAS"). A match's loop (netmatch.c) is `host_frame` steps, in a window and on the page too; the page's and a window's ordinary run still run the loop by the clock. |
 | 3 | lag frames | **met: a step is a retrace, and every retrace is a frame.** The port has no lag (docs/PORT.md, "Timing": the game's work takes no time on the virtual clock), so 412F0.c's frame counter `D_8029F600` goes up by one at each step; were a frame ever to span two retraces, it would do so the same way on every peer, since the clock is in the state. |
 | 4 | bit-identical floats | **met where checked**: the game's C, port/src and the host side are built with `-ffp-contract=off`, x86 with `-msse2 -mfpmath=sse` (i386 too), no `-ffast-math`, and `-fno-builtin` for the N64 side; `sinf`, `cosf` and `sqrtf` are port/src/gu.c's (libultra's algorithms; `sqrtf` is IEEE's correctly rounded square root). The host's libm is never called from game logic. Checked: x86-64 and wasm32 (node) give the same state hash at each of 2000 frames of a four-player battle (`test.py netplay`). Not checked here: i386 (no 32-bit toolchain on this machine now; its digest was x86-64's before), aarch64. |
-| 5 | save and restore | **met on Linux (ucontext threads), Windows and macOS (fiber_ctx.c's context switch, with the reset's sections on PE and Mach-O too), musl (x86-64, i386, aarch64) and WebAssembly (Asyncify's fibers; node and the page)**: "Snapshots" below; 5.7 MiB, 3.7 MiB on wasm32 and i386. Run here: Linux x86-64 (both switches), i386 and aarch64 (qemu), Windows i386 (wine); Windows x64 and macOS arm64 only by CI's `--ctx-check`. Not with host threads (`PORT_THREADS=pthread`; musl on ppc, mips, armhf) or the scattered layout: there `--loopback`/`--rollback-test` stop with a message. |
+| 5 | save and restore | **met on Linux (ucontext threads), Windows and macOS (fiber_ctx.c's context switch, with the reset's sections on PE and Mach-O too), musl (x86-64, i386, aarch64) and WebAssembly (Asyncify's fibers; node and the page)**: "Snapshots" below; 5.7 MiB, 3.7 MiB on wasm32 and i386. Run here: Linux x86-64 (both switches), i386 and aarch64 (qemu), Windows i386 and x64 (wine; x64 under nixpkgs' WoW64 wine, "WebRTC on Windows"); macOS arm64 only by CI's `--ctx-check`. Not with host threads (`PORT_THREADS=pthread`; musl on ppc, mips, armhf) or the scattered layout: there `--loopback`/`--rollback-test` stop with a message. |
 | 6 | a cross-host hash | **met**: "The state hash" below. Bomberman 64 has no bomb or fire grid: the bombs, the fire, the blocks and the items are entries of the object pools, which the hash covers field by field. |
 
 ## What is built
@@ -170,14 +170,13 @@ thread runs, so a snapshot is a copy of regions each module names
   overlays back on load, which nothing did); on Mach-O to `__DATA,f64rd`
   and `f64rb`, bounded by the linker's `section$start$` names. Checked:
   `test.py netplay` with `PORT_THREADS=ctx` on x86-64 (every check, the
-  references' hashes), Windows i386 under wine (every check but the
-  WebRTC ones, which the cross build hasn't), i386 Linux and aarch64 musl
+  references' hashes), Windows i386 and x64 under wine (every check,
+  WebRTC's too: "WebRTC on Windows"), i386 Linux and aarch64 musl
   (qemu) with the loopback and rollback runs; `fuse64 --ctx-check` (no
   ROM: a thread with ten doubles live across its switches and a task on
   another stack, restored from its stacks' saved pointers up with the
   rest scribbled over, the same steps again) on each, and CI runs it on
-  every package: Windows x64 and macOS arm64 run nowhere else (this
-  machine's wine is 32-bit only; no Mac).
+  every package: macOS arm64 runs nowhere else (no Mac).
 - **On WebAssembly** (port/host/fiber_asyncify.c, coro.c): the threads
   and the tasks are emscripten's fibers, and a suspended one is all in
   linear memory: its `emscripten_fiber_t` (the C stack pointer
@@ -389,6 +388,74 @@ refusal on the screen until `PORT_LOBBY_HOLD`.
 On this machine (2026-12-04, us, x86-64, through 127.0.0.1): a match
 connects in 0.1 s; unpaced, 2000 frames take 0.4 s with two players
 (0.1 ms a frame undrawn), 1.1 s with four.
+
+### WebRTC on Windows
+
+zig's Windows builds (docs/PORT.md, "Windows") take the transport as
+CI's do, `PORT_NETPLAY=FETCH` with a static OpenSSL, and play under a
+64-bit wine against each other and against Linux:
+
+```
+port/tools/win_rtc.sh build      # OpenSSL (win_openssl.sh), build-port-win64, build-port-win32, build-port
+port/tools/win_rtc.sh test       # test.py netplay build-port-win64 --rtc build-port-win64,build-port
+WIN_RTC_PEERS=build-port-win32,build-port-win64,build-port-rtc port/tools/win_rtc.sh test
+```
+
+- **wine**: the system's is 32-bit only; win_rtc.sh runs test.py in
+  `nix-shell -p wineWow64Packages.stable` (wine 11.0, WoW64: it runs the
+  i386 build too), nothing installed, in a prefix of its own
+  (`build-port-wine64`), no display.
+- **OpenSSL**: `port/tools/win_openssl.sh x86_64|x86` builds OpenSSL
+  3.5.4 (its tarball's sha256 checked) with zig cc for OpenSSL's
+  `mingw64`/`mingw` targets, no assembly, static, into
+  `~/.cache/fuse64/openssl-win64` or `-win32` (15 s); the port then takes
+  `-DOPENSSL_ROOT_DIR=... -DOPENSSL_USE_STATIC_LIBS=TRUE`.
+  libdatachannel and libjuice are C++ and C built by zig c++ and cc
+  (cross-zig.cmake sets the C++ compiler too).
+- **test.py netplay --rtc B1,B2,...**: the WebRTC and lobby matches'
+  peer k is the k-th build round robin; the loopback checks and the
+  references are the first BUILD's. With three builds a four-peer match
+  is win32, win64, Linux, win32; a lobby's host win32, its spectator win64.
+
+What it found, fixed (port-only):
+
+- **zig's UBSan in libdatachannel**: zig cc and c++ turn on UBSan's traps
+  where no `-O` is given, which libdatachannel's objects are compiled
+  without; v0.24.1's `SctpTransport::sendReset` casts a misaligned
+  buffer to `sctp_reset_streams`, which panicked at every match's end.
+  cross-zig.cmake gives `-fno-sanitize=undefined` (the port's own objects
+  have `-O2`, where zig adds no sanitizer).
+- **MXCSR in the tasks' buffers** (Windows x64): MinGW's x64 `jmp_buf`
+  keeps MXCSR, whose exception flags are sticky, and a snapshot restored
+  doesn't put the thread's back: a task buffer saved after a rollback had
+  the invalid-operation flag the first run's hadn't, and the rollback
+  test's whole-state comparison failed (`coro.bufs`, one byte). The flags
+  are cleared before each task's setjmp (port_task.h); nothing reads them.
+- **The exit status** (wine): returned from main, a refused match's 3
+  sometimes came out 0, one run in five: exit's ExitProcess raced with
+  the transport's threads ending, and the last thread's 0 became the
+  process's. A `--netplay` run on Windows now ends with
+  `TerminateProcess` and its status, every file flushed
+  (`host_netmatch_exit`, netmatch.c): 15 refused matches in a row exit 3.
+- **The hash files** are written in text mode (CRLF on Windows); test.py
+  reads them in Python's text mode, which takes both.
+
+Run (2026-12-04, us, wine 11.0, through 127.0.0.1; `test.py netplay`'s
+21 checks and the references' hashes, with the fixes above):
+
+| peers (`--rtc`) | first BUILD | result |
+|---|---|---|
+| win64, Linux (FETCH: libjuice) | win64 | every check |
+| win64, Linux (the system's libdatachannel 0.24.7: libnice) | win64 | every check (the first run: two Linux peers crashed at exit after "ok", libnice's crash, since fixed by port/net/nice_detach.c, and the refused match's exit status above) |
+| win64 alone | win64 | every check |
+| win32, win64, Linux (libjuice) | win32 | every check |
+
+With wine, an unpaced 2000-frame match of two takes about 5 s (0.12-0.23
+ms a frame under wine), the paced ones their 4 and 10 s; the whole of
+`test.py netplay` 2.5 minutes. A Linux build with `PORT_NETPLAY=FETCH`
+here needs OpenSSL's headers and library, which NixOS has in
+`nix-shell -p openssl pkg-config`, and links the shared libstdc++ (there
+is no static one: CMakeLists.txt checks the flag).
 
 ### The page's transport
 
@@ -743,14 +810,16 @@ KiB, only drawn), the sbrk arena to a high-water mark.
 
 - **Phase 3's rough edges**: a room is one
   match (matchbox's `?next=N` isn't used; the page is reloaded for the
-  next); the Windows and macOS packages' transport is built by CI only,
-  not run.
+  next); the macOS package's transport is built by CI only, not run;
+  Windows' is run here from zig's builds under wine ("WebRTC on
+  Windows"), not CI's MSYS2 package itself, nor on Windows.
 - **Phase 5's rough edges**: a spectator can't watch from the middle
   without the replay (no snapshot), nor be drawn while it catches up;
   the lobby screen has no name entry (`name=`) and no server or room
   form (the command line's); no chat.
-- **Phase 4's rough edges**: the Windows x64 and macOS packages'
-  rollback is run by nobody yet (CI's `--ctx-check` runs their switch);
+- **Phase 4's rough edges**: the macOS package's rollback is run by
+  nobody yet (CI's `--ctx-check` runs its switch; Windows x64's runs
+  under wine: "WebRTC on Windows");
   the prediction is the last pad repeated (a stick's direction held, a
   button's press not foreseen); a rollback's corrected picture waits for
   the next drawn frame; the window is each peer's own (not in the hello:

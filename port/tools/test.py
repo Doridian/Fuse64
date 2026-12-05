@@ -5,7 +5,7 @@
   test.py same BUILD_A BUILD_B [--scenario NAME ...] [--renderer R]
   test.py tas BUILD [--movie 4908M ...] [--emu DIGEST] [--save]
   test.py pack BUILD --pack PACK [--scenario NAME ...]
-  test.py netplay BUILD [BUILD ...] [--save]
+  test.py netplay BUILD [BUILD ...] [--rtc BUILD[,BUILD...]] [--save]
 
 `pack` runs the scenarios from a resource pack (port/make_pack.py's, made
 from the build's version's ROM), which must give the ROM's references, then
@@ -76,11 +76,16 @@ match 4 s in, which catches up from the first frame (its hashes the
 players'), and a player coming after the start, who is refused; a player
 killed at frame 1500, handed to the CPU at a frame the others agree on
 (the other players' and a spectator's hashes the same, "the CPU's now"
-logged), in lockstep and with rollback.  Last the lobby screen
+logged), in lockstep and with rollback.  Then the lobby screen
 (port/host/netscreen.c): a host in a window of SDL's dummy driver
 (nothing shown) chooses player 2, ready and the start with scripted keys
 and a game controller's buttons, a headless player joins; the host must
 be player 2, both hashes the same (skipped where there is no window).
+--rtc names the builds whose
+processes play the WebRTC and lobby matches instead, peer k of each match
+the k-th of them round robin, the references still the first BUILD's
+loopback runs: Windows builds under wine against a Linux one, say
+(port/tools/win_rtc.sh: docs/NETPLAY.md, "WebRTC on Windows").
 
 A cross build (port/tools/cross-*.cmake) runs under the emulator its
 CMake cache names, or --qemu's; the WebAssembly build under node.
@@ -337,7 +342,7 @@ def exe_of(build, qemu=None):
     return ([emu] if emu else []) + [exe]
 
 
-def netplay(builds, qemu=None, timeout=900):
+def netplay(builds, qemu=None, timeout=900, rtc=None):
     """the loopback harness, the rollback test and the cross-host replay
     (docs/NETPLAY.md); a list of (what, ok, note), and the hashes' sha1"""
     ver = cache_value(builds[0], "PORT_VERSION") or "us"
@@ -429,20 +434,27 @@ def netplay(builds, qemu=None, timeout=900):
                        "frame %s differs: %s, the harness's %s" % (bad, g[bad] if bad is not None else len(g),
                                                                   want[bad] if bad is not None else len(want)))
         digest = hashlib.sha1("\n".join(want).encode()).hexdigest() if want else None
-        if cache_value(builds[0], "FUSE64_NETPLAY_RTC") == "ON":
-            out += webrtc(builds[0], rom, script, env, tmp, qemu)
-        else:
+        rtc = rtc or [builds[0]]
+        lack = [b for b in rtc if cache_value(b, "FUSE64_NETPLAY_RTC") != "ON"]
+        if not lack:
+            out += webrtc(rtc, rom, script, env, tmp, qemu if rtc[0] == builds[0] else None)
+        elif rtc == [builds[0]]:
             out.append(("webrtc", True, "skipped: the build has no WebRTC transport"))
+        else:
+            out.append(("webrtc", False, "--rtc: %s has no WebRTC transport" % ", ".join(lack)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return ver, out, digest
 
 
-def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
+def webrtc(builds, rom, script, env, tmp, qemu=None, timeout=300):
     """netplay's matches between processes over WebRTC (docs/NETPLAY.md,
     phase 3), through a signaling server of our own on this machine: a list
-    of (what, ok, note); the loopback checks' hash files in tmp first"""
+    of (what, ok, note); the loopback checks' hash files in tmp first.
+    Peer k of a match is builds[k % len(builds)] (--rtc: a Windows build
+    under wine against a Linux one, say); qemu runs the first"""
     out = []
+    peer_exe = lambda k: exe_of(builds[k % len(builds)], qemu if k % len(builds) == 0 else None)
     srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "port/tools/signal_server.py"), "--port", "0"],
                            stdout=subprocess.PIPE, text=True)
     try:
@@ -459,7 +471,7 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
                 files.append(hashes)
                 sp = "room=%s,server=ws://127.0.0.1:%d,ice=none,wait=60,hashes=%s,%s" % (
                     name.replace(" ", "-"), port, hashes, peer_spec(k) if peer_spec else spec)
-                cmd = exe_of(build, qemu) + ["--headless", "--save-dir", save, "--input", script, "--netplay", sp, rom]
+                cmd = peer_exe(k) + ["--headless", "--save-dir", save, "--input", script, "--netplay", sp, rom]
                 procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                                               env=env))
             errs, codes = [], []
@@ -534,7 +546,7 @@ def webrtc(build, rom, script, env, tmp, qemu=None, timeout=300):
                 kinds.append(kind)
                 sp = "room=%s,server=ws://127.0.0.1:%d,ice=none,wait=60,hashes=%s,%s" % (
                     name.replace(" ", "-"), port, hashes, spec)
-                cmd = exe_of(build, qemu) + ["--headless", "--save-dir", save, "--input", script, "--netplay", sp, rom]
+                cmd = peer_exe(k) + ["--headless", "--save-dir", save, "--input", script, "--netplay", sp, rom]
                 procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                                               env=dict(env, PORT_SCENE_LOG="1") if rounds else env,
                                               stdin=subprocess.DEVNULL))
@@ -804,6 +816,8 @@ def main():
     ap.add_argument("--keep", help="run: keep each run's sound as KEEP/<version>-<scenario>.wav")
     ap.add_argument("--pack", help="run, same: the builds play this resource pack (port/make_pack.py's) "
                                    "instead of the ROM; the references are the ROM's")
+    ap.add_argument("--rtc", action="append", help="netplay: the builds whose processes play the WebRTC and "
+                                                 "lobby matches, peer k the k-th (round robin; default the first BUILD)")
     ap.add_argument("--movie", action="append", help="tas: the movies (default 4908M)")
     ap.add_argument("--emu", help="tas: the emulator's digest of the (one) movie")
     ap.add_argument("--draw", action="store_true", help="tas: draw every picture (PORT_NO_DRAW off)")
@@ -814,7 +828,8 @@ def main():
     refs = json.load(open(REFS)) if os.path.exists(REFS) else {}
     fails = 0
     if a.cmd == "netplay":
-        ver, results, digest = netplay(a.builds, a.qemu)
+        rtc = [b for r in a.rtc or [] for b in r.split(",") if b]
+        ver, results, digest = netplay(a.builds, a.qemu, rtc=rtc)
         for name, ok, note in results:
             print("%s/netplay %s: %s%s" % (ver, name, "ok" if ok else "FAILED", ": " + note if note else ""))
             fails += not ok

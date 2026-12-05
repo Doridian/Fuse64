@@ -364,6 +364,19 @@ const char *nm_compat_mismatch(const NmCompat *a, const NmCompat *b) {
     return "";
 }
 
+#ifdef _WIN32
+/* The process ends here, its status kept: returned from main, exit()'s
+   ExitProcess raced with the transport's threads ending (libjuice's,
+   usrsctp's), and under wine the last thread's 0 sometimes became the
+   process's (a refused match's 3 came out as 0, one run in five).  Every
+   file is flushed by then (main). */
+void host_netmatch_exit(int status) {
+    TerminateProcess(GetCurrentProcess(), (UINT)status);
+    for (;;)
+        Sleep(1000);
+}
+#endif
+
 #ifndef PORT_HAVE_RTC
 
 int host_netmatch_run(void) { return 3; }

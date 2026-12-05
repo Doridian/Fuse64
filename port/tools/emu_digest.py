@@ -334,10 +334,12 @@ class Digest:
         self.f.write(f"# set req={scene:x},{sub:x},{flags:x}\n")
         print(f"request: scene {scene}:{sub} at frame {frame}", file=sys.stderr)
 
-    def reset(self, vi):
+    def reset(self, vi, power=False):
         """the reset button: the game gets the PRE-NMI event and goes on
-        until the NMI, then starts over (its frame count from 0)"""
-        self.f.write(f"# prenmi {vi}\n")
+        until the NMI, then starts over (its frame count from 0); power: a
+        power cycle (mupen64-rr's movie reset), RDRAM cleared, the EEPROM
+        kept"""
+        self.f.write(f"# {'power' if power else 'prenmi'} {vi}\n")
         self.resetting = True
 
     def put(self, line, key, val, full):
@@ -547,9 +549,14 @@ def main():
             due = bool(resets) and n - 2 == resets[0]
             if due:
                 resets.pop(0)
-            if due or (movie.by_poll and emu.inp.inputscript_reset_wanted()):
+            if due:
                 emu.reset()
                 d.reset(n)
+            elif movie.by_poll and emu.inp.inputscript_reset_wanted():
+                # mupen64-rr's reset: the ROM closed and started again,
+                # RDRAM cleared, the EEPROM kept (docs/TAS.md, "2350M")
+                emu.reset(hard=True)
+                d.reset(n, power=True)
             return n + 1 if n < a.frames else None
         emu.run(1, on_frame)
     else:

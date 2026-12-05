@@ -7,8 +7,10 @@ shifted one) can be compared along it. `tools/tas.py` plays them on the
 system's mupen64plus 2.6.0, or on BizHawk 2.8's own core (`--bizhawk`),
 with our two plugins. **The current any%, 4908M, syncs to its end on
 BizHawk's core**: all of its 19 stages, the stage times its encode shows,
-to the last boss's fight (below). On 2.6.0 it desyncs in its first stage,
-and the two `.m64` movies don't get past their reset on either core.
+to the last boss's fight (below). On 2.6.0 it desyncs in its first stage.
+The two `.m64` movies sync on BizHawk's core through their reset (a power
+cycle, not the reset button) and the menus into the first stage, and
+desync there (below, "The .m64 movies").
 
 ```
 tools/tas.py fetch                       # download the movies into build/tas/movies/
@@ -49,7 +51,10 @@ axes, or full tilt from the "A Up/Down/Left/Right" buttons.
 
 **2053M, 2350M** (`.m64` version 3): one sample per read of controller 1
 (Mupen64 0.5's PIF), 8 MiB, Glide64 and Jabo's audio. Sample 318 of both
-is 0xC000, mupen64-rr's soft reset.
+is 0xC000, mupen64-rr's movie reset: the ROM closed and started again
+(a power cycle, RDRAM cleared, the EEPROM file kept), not the reset
+button. `tools/tas.py` plays it as BizHawk's core's hard reset
+(`--m64-reset hard`, the default; `soft` is the reset button).
 
 ## How the core is set up
 
@@ -177,14 +182,40 @@ makes it so; BizHawk's own core is the reference for this movie.
 
 ### The .m64 movies
 
-They desync before or at their reset. On 2.6.0, Mupen64 0.5 read the
-controller at other moments during boot, so the samples land elsewhere
-(the reset sample 318 comes at the title, VI 464). On BizHawk's core
-(whose interpreter descends from Mupen64's) the reset sample comes where
-the movie means it, on the hard-mode file's save screen (`ovl_0B_06`, VI
-553), but after it the title isn't left in time and the game goes to its
-demos. mupen64-rr's reset (no PRE-NMI wait?) and its reads during the
-reboot are what to look at next.
+On 2.6.0, Mupen64 0.5 read the controller at other moments during boot,
+so the samples land elsewhere (the reset sample 318 comes at the title,
+VI 464). On BizHawk's core (whose interpreter descends from Mupen64's)
+the reset sample comes where the movie means it, on the hard-mode file's
+save screen (`ovl_0B_06`, VI 553). Played as the reset button there, the
+title isn't left in time and the game goes to its demos: mupen64-rr's
+movie reset (v8, "reset v2") is a power cycle, not a soft reset
+(Mupen64 0.5 closes the ROM and starts it again; no PRE-NMI, no wipe, the
+EEPROM file kept). Played as BizHawk's hard reset (2026-12-04), both
+movies sync through the second boot, the title, file select and world
+select into the first stage (2053M's `ovl_0D_01` at VI 1275), and desync
+in it: the stage isn't cleared and the run goes back
+to the world select (2053M at poll 4869, 2350M's frame 3969 after the
+reset) and on into the attract loop.
+
+The seed isn't why. BizHawk's core gives 119,457,098 at power-on and
+55,725,016 after the power cycle (inverted from the generator's table at
+its first read). Mupen64 0.5 re-recording's own core, the one the movies
+were made on (the 2013 import of its source, mupen64-rr-lua's first
+commit, built for i386 Linux with a headless front end playing the
+`.m64` by read and restarting the ROM at 0xC000; no video, audio or RSP
+plugin), gives the same two seeds on its pure and cached interpreters,
+and its run is the same as BizHawk's at every one of its first 1000
+reads (scene, sub-mode, frame, the generator's index; the VI count
+after the restart one less), through the power cycle and 141 reads into
+the first stage. Ruled out on BizHawk's core (the stage-1 run the same
+with each): mupen64-rr's duplicate interrupt events kept, SP_STATUS 0x303
+on the RSP's interrupt, its audio interface without the DMA delay,
+osMemSize rewritten on every early DMA, and an SP and a DP interrupt
+after every graphics task. Left: where in the first stage the two cores
+part (Mupen64 0.5's run past its 1000th read, with an RSP plugin like
+the movie's: the 0.5 run's own timing of the audio and graphics tasks
+is the likeliest difference), so the movies give no route past 4908M's
+yet.
 
 ## As a validation run
 
@@ -211,8 +242,14 @@ the game's frame, through the soft reset (docs/PORT.md, "The TAS").
 4908M's is BizHawk's core's run (`--bizhawk`, which test.py passes for
 it), the one that syncs, with the clock's seed: the digest has each boot's
 (`# seed N`, from a breakpoint on the generator's seeding), and the
-port's `--replay` seeds that boot with it. The `.m64` movies' are 2.6.0's
-runs with the seed pinned (0x1997, PORT_SEED).
+port's `--replay` seeds that boot with it. Since 2026-12-04 the `.m64`
+movies' are BizHawk's core's too, with the power cycle (`# power VI` where
+the ROM restarts, before the part's `# reset VI`); the port has no power
+switch within a run, so test.py replays them a part per run
+(PORT_REPLAY_PART, on the save the part before wrote), and both boots of
+each are the same at every frame: 2053M's 317 and 84,562, 2350M's 317 and
+221,182 (jp, x86-64). Until then they were 2.6.0's runs with the seed
+pinned (0x1997, PORT_SEED).
 
 On the port (2026-11-22, jp, i386 and x86-64): **4908M plays to its end
 in sync**: the whole-game digest is the same at every frame, all 317
@@ -221,8 +258,8 @@ the last boss and the movie's last input). It took two fixes to the
 port's game code (docs/PORT.md, "The TAS"): a push in White Glacier's
 first stage undone on little-endian hosts (an `s64` built from two
 words), and a read through NULL in Black Fortress that crashed the port.
-The `.m64` movies' runs are the same at every frame (2053M's 84,941,
-2350M's 221,427).
+The `.m64` movies' 2.6.0 runs were the same at every frame (2053M's 84,941,
+2350M's 221,427), and so are their BizHawk runs since (above).
 
 `find_vi_clock()` looks only in the core's own mappings and the
 anonymous one adjoining them (its .bss): a heap mapped after the core

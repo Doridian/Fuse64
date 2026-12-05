@@ -488,7 +488,7 @@ def timer_address(rom, rom_sha1, elf=None):
 
 def play(movie, rom, frames=None, offset=2, vi="bizhawk", raw=True, eeprom=0x00, dp=1,
          elf=None, settings_md5=JP_MD5, bizhawk=None, dumps=(), dump_dir=None, hook=None,
-         quiet=True, log=None, breaks=None):
+         quiet=True, log=None, breaks=None, m64_reset="hard"):
     """Run the movie on the ROM; returns the report (a dict).
 
     offset: a poll during VI n reads movie frame n - offset (BizHawk
@@ -550,7 +550,7 @@ def play(movie, rom, frames=None, offset=2, vi="bizhawk", raw=True, eeprom=0x00,
             emu.reset()
             event(n, "reset", None)
         if movie.by_poll and emu.inp.inputscript_reset_wanted():
-            emu.reset()
+            emu.reset(hard=m64_reset == "hard")
             event(n, "reset", None)
         p = emu.inp.inputscript_polls()
         if p == st["polls"]:
@@ -649,6 +649,10 @@ def run_args(ap):
     ap.add_argument("--dp", type=int, default=1, choices=(0, 1, 2),
                     help="RDP interrupt: 0 never, 1 for a display list with a full sync, 2 always")
     ap.add_argument("--bizhawk", help="directory with BizHawk 2.8's core (tools/bizhawk_core.sh)")
+    ap.add_argument("--core", type=int, choices=(0, 1, 2),
+                    help="R4300Emulator: 0 pure interpreter, 1 cached, 2 dynarec (default: the movie's)")
+    ap.add_argument("--m64-reset", choices=("hard", "soft"), default="hard",
+                    help="a .m64's reset sample: mupen64-rr restarts the ROM (hard, default)")
 
 
 def main():
@@ -714,10 +718,12 @@ def main():
         sys.exit(1 if i is not None else 0)
 
     movie = Movie(resolve(a.movie))
+    if a.core is not None:
+        movie.interpreter = a.core
     rep = play(movie, a.rom, a.frames, a.offset, a.vi, not a.no_raw,
                None if a.eeprom == "core" else int(a.eeprom, 16), a.dp, a.elf, a.settings_of,
                a.bizhawk, parse_frames(a.dump), a.dump_dir,
-               quiet=os.environ.get("EMU_VERBOSE") is None, log=sys.stdout)
+               quiet=os.environ.get("EMU_VERBOSE") is None, log=sys.stdout, m64_reset=a.m64_reset)
     print("\n".join(summary(rep, expected)))
     if a.json:
         Path(a.json).write_text(json.dumps(rep, indent=1))

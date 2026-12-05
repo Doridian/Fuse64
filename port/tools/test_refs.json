@@ -293,14 +293,14 @@
   "wav": "98b860a2003417f2e937db7cbf954ac4ed7e715a"
  },
  "jp/tas-2053M": {
-  "digest": "c94a4c420db12391a0d91ea4c12ef8b28df1813d",
-  "digest_pools": "9dce98cd2c138ae9b38565b70f44a88eaedbbadd",
-  "eeprom": "6b4c522172e36bd7b31f29fea72f78fda46059a6"
+  "digest": "3e3d6f9ee70c870fd347491b6ef37ea845765a5f",
+  "digest_pools": "19fb27165b2b12ee738f17f48c9e31c6cee2352c",
+  "eeprom": "1487c36ac3a482c70c4920a706b039b5226617bc"
  },
  "jp/tas-2350M": {
-  "digest": "784c65816b70da12e4055044070d73cc89cc8994",
-  "digest_pools": "e9da45f3a3bf8c2594ae84b6b43dcbbd98471794",
-  "eeprom": "6b4c522172e36bd7b31f29fea72f78fda46059a6"
+  "digest": "6fb07f63a261357ae12a037a999760b3fec3dbc8",
+  "digest_pools": "db375e368881e21ebbeb9ed224485d752fe178a8",
+  "eeprom": "1487c36ac3a482c70c4920a706b039b5226617bc"
  },
  "jp/tas-4908M": {
   "digest": "f74583b02e750fc770e00da29fe43888650c6c16",

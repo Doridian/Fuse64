@@ -686,6 +686,14 @@ if(NOT EMSCRIPTEN AND PORT_NETPLAY MATCHES "^(AUTO|ON)$")
         target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
         set(FUSE64_NETPLAY_RTC ON CACHE INTERNAL "")
         message(STATUS "netplay: libdatachannel ${LibDataChannel_VERSION} (the system's)")
+        # a system libdatachannel may be built with libnice, whose detach
+        # its ICE transport's destructor gets wrong (net/nice_detach.c): the
+        # executable's nice_agent_attach_recv, exported, comes first
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            target_compile_definitions(fuse64 PRIVATE PORT_NICE_DETACH_FIX)
+            target_link_options(fuse64 PRIVATE -Wl,--export-dynamic-symbol=nice_agent_attach_recv)
+            target_link_libraries(fuse64 PRIVATE ${CMAKE_DL_LIBS})
+        endif()
     elseif(PORT_NETPLAY STREQUAL "ON")
         message(FATAL_ERROR "PORT_NETPLAY=ON: no libdatachannel (its CMake package LibDataChannel); PORT_NETPLAY=FETCH builds it")
     else()

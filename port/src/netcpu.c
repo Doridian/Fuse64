@@ -36,6 +36,7 @@ extern UnkStruct_800AEDF0 D_800AEDF0[5];
 extern s32 D_802AC5D0;
 
 int host_netplay_cpu(int player);
+int host_netplay_human(int player);
 void host_netplay_cpu_done(int player);
 
 /* another player func_80251708 could pick as player i's target */
@@ -48,6 +49,27 @@ static int has_target(int i) {
             continue;
         return 1;
     }
+    return 0;
+}
+
+/* Controller 1 in the menus when player 1 is the CPU's (53D70.c's
+   func_8023A104 asks, once the controllers are read): the lowest-numbered
+   player still in, or 0 (controller 1's own).  Battle mode's menus between
+   rounds read every controller plugged in (ovl_0B_07's results,
+   func_ovl0B_07_80043544; ovl_0B_03's set-up, 800432F0 and 800432A0; the
+   arena's pause, 54E40.c's func_8023AEDC(1)), so there the player who left,
+   blank from F, takes nothing away; the others (the title, the mode menu
+   ovl_0B_01, which the set-up's B goes back to, and the story's) read
+   controller 1 alone, and would wait for a player who has gone.  Not in a
+   round (D_802AC5D0's 4: the battle's arena), where controller 1 is player
+   1's bomber until netcpu hands it over (and the CPU's pad after). */
+int port_netplay_menu_pad(void) {
+    int k;
+    if (!host_netplay_cpu(0) || (D_802AC5D0 & 4))
+        return 0;
+    for (k = 1; k < 4; k++)
+        if (host_netplay_human(k))
+            return k;
     return 0;
 }
 

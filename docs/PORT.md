@@ -2067,7 +2067,11 @@ nibbles for every frame, Python's round-half-to-even included), the
 font builder bm64font.py's (the glyph sheet's CI4 indices by the same
 indexed-PNG reader, its rows stored bottom up, the palettes PNG through
 stb_image as pypng's `asRGBA8`, the glyphs' offset made from the palette
-count, `head` and `tail` kept), every
+count, `head` and `tail` kept), S2's sequences from their MIDI files as
+bm64sound.py's `midi_to_cseq` (the compact sequence from the `bm64`
+chunk while its sha1 is the file's before it, an edited file's events
+written as an uncompressed compact sequence, `cseq_write`, byte for
+byte), T2's voice scripts from their text as its `scripts_pack`; every
 LZSS entry is compressed by
 Hudson's encoder (`host/pack_lzss.c` compiles tools/src/hudson_lzss.c
 itself, the encoder `make lzss-check` checks), and the archive is laid
@@ -2135,7 +2139,10 @@ garbled (every picture from retrace 900 on differs); with
   an empty `mode1` more and a row changed, 267 a record less and a
   position, S2's smallest looped wave a sine, T2's smallest wave a longer
   sine, a looped one re-encoded from its own samples (no `bm64` chunk)
-  and another made `raw16` and half as long, the archive is
+  and another made `raw16` and half as long, all 47 of S2's sequences'
+  MIDI files without their `bm64` chunk (each written from its events)
+  and one of them transposed, T2's scripts' text an instruction longer
+  at script 1 (every script after it moves) and a volume changed, the archive is
   `build_bank`'s byte for byte, every edited entry changed and no other.
   And every one of us's 345 waves (3.3 million samples) re-encoded from
   their samples: pack.c's 032 and 033 are bm64sound.py's (1.7 s against
@@ -2151,6 +2158,12 @@ garbled (every picture from retrace 900 on differs); with
   program 0, which the menus' music plays) a sine (`PACK_SOUND_EDIT`, a
   plain WAV the port encodes), whose pictures, save and digest must be
   the references' and whose sound must not.
+- `--wav` from a pack's directory (x86-64, us, menus.txt, 3,000
+  retraces): with every sequence's MIDI file without its `bm64` chunk
+  (written from its events by pack.c) the sound is the ROM's sample for
+  sample; with sequence 1's MIDI (the menus' music) transposed, or the
+  first 100 voice scripts a `pitch_add` longer, it differs (docs/ASSETS.md,
+  "Sequences as MIDI" and "The voice scripts as text").
 - The `.wasm` under node (emscripten, `-sNODERAWFS`): the image from
   the zip the ROM's (1.06 s), `test.py run --pack` legal the reference.
 - `rom_free_check.py --max 0` (the x86-64 executable with `--assets`

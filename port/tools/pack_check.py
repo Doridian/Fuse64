@@ -13,8 +13,10 @@ are checked too) and checks:
    below: a picture's palette, a stage map's cells, a legend line and a
    layer grown, the three stored tables' fields and records, waves replaced
    by other PCM in both sound entries, one with a loop, one re-encoded from
-   its own samples, one made raw16, a glyph of each font, a palette row
-   more in font 72), the asset archive is
+   its own samples, one made raw16, every sequence's MIDI file without
+   its bm64 chunk and one transposed, the voice scripts' text an
+   instruction longer and a value changed, a glyph of each font, a
+   palette row more in font 72), the asset archive is
    tools/assets.py's build_bank of the same files, byte for byte, and
    every edited entry is changed.
 
@@ -182,6 +184,20 @@ def edit(tree):
     t2.write_text(text[:span[0]] + entry + text[span[1]:])
     done.append((f"033 (T2): wave {k1} a longer sine, wave {k2} (a loop) re-encoded "
                  f"from its samples, wave {k3} raw16 and half as long", [33]))
+    # S2's sequences: every MIDI file saved again without its bm64 chunk
+    # (each written from its events as a compact sequence), one transposed
+    import test_assets
+    mids = sorted((b / "032.snd").glob("seq_*.mid"))
+    for f in mids:
+        f.write_bytes(test_assets.midi_strip(f.read_bytes()))
+    mids[1].write_bytes(test_assets.midi_transpose(mids[1].read_bytes(), 2))
+    done.append((f"032 (S2): the {len(mids)} sequences from their MIDI events, "
+                 f"{mids[1].stem} two semitones up", [32]))
+    # T2's scripts: an instruction more in script 1 (what follows moves), a value
+    sc = b / "033.snd/scripts.txt"
+    sub1(sc, r"^script 1:\n", "script 1:\n    pitch 100 wait 2\n")
+    sub1(sc, r"^    vol 100$", "    vol 90")
+    done.append(("033 (T2): scripts: script 1 an instruction more, a volume", [33]))
     # the fonts: 71's `E` (0x1E) a pattern that isn't the same upside down,
     # 72's palettes a row more (the glyphs' offset moves) and its `e` the same
     import png

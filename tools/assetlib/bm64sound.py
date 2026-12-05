@@ -58,8 +58,8 @@ func_80269AFC):
     the wave data (ALWaveTable.base is from here), each 8-aligned, the
          block zero-padded to tableLen
     the scripts (func_80268430, func_80267A18): a u32 offset of a u16
-         table of the scripts' offsets, and the scripts' bytecode;
-         kept as bytes (scripts.bin)
+         table of the scripts' offsets, and the scripts' bytecode
+         (scripts_parse; as text, scripts.txt)
     zeros to 8
 
 The yaml (NNN.snd.yaml, with its files in NNN.snd/):
@@ -92,8 +92,20 @@ The yaml (NNN.snd.yaml, with its files in NNN.snd/):
   scale with the least error); its loop's state is then the decoded
   frame that holds the loop's start, as Hudson's encoder writes it (the
   yaml's `state` is there only for loops whose state is not that).
+- A sequence is a standard MIDI file (seq_NN.mid, seq_to_midi: format 1,
+  an MTrk per track, a compact note-on with its duration a note-on and a
+  note-off, the loop metas FF 2E [number] and FF 2D [count, number]),
+  which carries the compact sequence (a `bm64` chunk: the sha1 of the
+  file before it, then the bytes), so an unedited one packs back
+  exactly; an edited one is written from its events (midi_to_cseq,
+  cseq_write: the tracks are the channels, no back-references).  One
+  that doesn't decode stays bytes (seq_NN.seq).
+- The voice scripts are text (scripts.txt, scripts_text: a line per
+  instruction, SCRIPT_OPS), packed back by scripts_pack; scripts that
+  don't decode stay bytes (scripts.bin).
 """
 import hashlib
+import re
 import struct
 from pathlib import Path
 
@@ -754,6 +766,8 @@ def _pack_t2(t):
         out += struct.pack(">BBbBHH", b0, b1, r["unkE"], r["prio"],
                            r["sound"] | (0x8000 if r.get("unkF") else 0), r["rate"])
     h = len(out) + len(out) % 8
+    if len(t["scripts"]) > 0x7FFF:
+        raise ValueError(f"T2: the scripts are {len(t['scripts'])} bytes (a s16 counts them)")
     blk, tbl = pack_sounds(t)
     rom = _align(h + 0x1C)
     tablen = _align(len(tbl))
@@ -764,6 +778,623 @@ def _pack_t2(t):
     out += bytes(rom - len(out))
     out += blk + tbl + bytes(tablen - len(tbl)) + t["scripts"]
     return bytes(out + bytes(_align(len(out)) - len(out)))
+
+
+# ---- sequences: libaudio's compact sequences as standard MIDI files ------
+
+CSEQ_TRACKS = 16
+
+
+class _CRead:
+    """A compact sequence's track, read as libaudio's __getTrackByte and
+    __readVarLen read it (src/libultra/audio/cseq.c): 0xFE, then two bytes
+    of distance and one of length, repeats earlier bytes of the track; 0xFE
+    0xFE is a 0xFE."""
+
+    def __init__(self, data, at):
+        self.d, self.p, self.bu, self.bl = data, at, 0, 0
+
+    def byte(self):
+        d = self.d
+        if self.bl:
+            b = d[self.bu]
+            self.bu += 1
+            self.bl -= 1
+            return b
+        b = d[self.p]
+        self.p += 1
+        if b == 0xFE:
+            n = d[self.p]
+            self.p += 1
+            if n != 0xFE:
+                back = n << 8 | d[self.p]
+                self.bl = d[self.p + 1]
+                self.p += 2
+                self.bu = self.p - back - 4
+                if not 0 <= self.bu < self.p or not self.bl:
+                    raise ValueError(f"sequence: a back-reference at 0x{self.p - 4:X} out of the track")
+                b = d[self.bu]
+                self.bu += 1
+                self.bl -= 1
+        return b
+
+    def var(self):
+        v = self.byte()
+        if v & 0x80:
+            v &= 0x7F
+            while True:
+                c = self.byte()
+                v = (v << 7) + (c & 0x7F)
+                if not c & 0x80:
+                    break
+        return v
+
+
+def _cseq_track(data, at):
+    """A track's events (absolute ticks): ("midi", tick, bytes), ("note",
+    tick, status, key, velocity, duration), ("tempo", tick, usec per
+    quarter), ("loopstart", tick, number, byte), ("loopend", tick, count,
+    current, number: the loop start's it goes back to, None if none),
+    ("end", tick); and where the track's bytes end."""
+    r = _CRead(data, at)
+    t = r.var()
+    last = 0
+    ev = []
+    starts = {}
+    while True:
+        st = r.byte()
+        if st == 0xFF:
+            ty = r.byte()
+            last = 0
+            if ty == 0x51:
+                ev.append(("tempo", t, r.byte() << 16 | r.byte() << 8 | r.byte()))
+            elif ty == 0x2F:
+                ev.append(("end", t))
+                return ev, r.p
+            elif ty == 0x2E:
+                num, b = r.byte(), r.byte()
+                starts.setdefault(r.p, num)
+                ev.append(("loopstart", t, num, b))
+            elif ty == 0x2D:
+                if r.bl:
+                    raise ValueError("sequence: a loop end in a back-reference")
+                cnt, cur = data[r.p], data[r.p + 1]
+                (off,) = struct.unpack_from(">I", data, r.p + 2)
+                r.p += 6
+                ev.append(("loopend", t, cnt, cur, starts.get(r.p - off)))
+            else:
+                raise ValueError(f"sequence: meta event 0x{ty:02X}")
+        else:
+            if st & 0x80:
+                status, b1 = st, r.byte()
+                last = st
+            elif last:
+                status, b1 = last, st
+            else:
+                raise ValueError("sequence: running status after a meta event")
+            hi = status & 0xF0
+            if status >= 0xF0:
+                raise ValueError(f"sequence: status 0x{status:02X}")
+            if hi in (0xC0, 0xD0):
+                ev.append(("midi", t, bytes((status, b1))))
+            else:
+                b2 = r.byte()
+                if hi == 0x90:
+                    ev.append(("note", t, status, b1, b2, r.var()))
+                else:
+                    ev.append(("midi", t, bytes((status, b1, b2))))
+        t += r.var()
+
+
+def cseq_parse(data):
+    """A compact sequence as {"division", "tracks"}: 16 tracks, None for one
+    the header has no offset for, else its events (_cseq_track)."""
+    if len(data) < 0x44:
+        raise ValueError("sequence: shorter than its header")
+    offs = struct.unpack_from(f">{CSEQ_TRACKS}I", data, 0)
+    (div,) = struct.unpack_from(">I", data, 0x40)
+    tracks = []
+    for o in offs:
+        if not o:
+            tracks.append(None)
+            continue
+        if not 0x44 <= o < len(data):
+            raise ValueError(f"sequence: a track at 0x{o:X}")
+        try:
+            tracks.append(_cseq_track(data, o)[0])
+        except IndexError:
+            raise ValueError(f"sequence: the track at 0x{o:X} runs past the end") from None
+    return {"division": div, "tracks": tracks}
+
+
+def _var(v):
+    out = [v & 0x7F]
+    v >>= 7
+    while v:
+        out.append(0x80 | v & 0x7F)
+        v >>= 7
+    return bytes(reversed(out))
+
+
+def _esc(bs):
+    """Bytes the track reads through __getTrackByte: a 0xFE doubled."""
+    return bytes(bs).replace(b"\xfe", b"\xfe\xfe")
+
+
+def cseq_write(seq):
+    """A compact sequence of {"division", "tracks"}, as libaudio's
+    midicomp writes one but without back-references: per track the delta
+    times, the events with running status (none after a meta event),
+    note-ons with their durations, the loop end's distance back to its
+    loop start (the most recent one before it with its number); the
+    tracks in order after the header, zeros to 8."""
+    out = bytearray(0x44)
+    struct.pack_into(">I", out, 0x40, seq["division"])
+    for i, ev in enumerate(seq["tracks"]):
+        if ev is None:
+            continue
+        struct.pack_into(">I", out, 4 * i, len(out))
+        t = 0
+        last = 0
+        starts = []
+        ended = False
+        for e in ev:
+            if ended:
+                raise ValueError(f"sequence track {i}: events after its end")
+            if e[1] < t:
+                raise ValueError(f"sequence track {i}: events out of order")
+            out += _esc(_var(e[1] - t))
+            t = e[1]
+            k = e[0]
+            if k == "midi":
+                st = e[2][0]
+                out += _esc(e[2][1:] if st == last else e[2])
+                last = st
+            elif k == "note":
+                st = e[2]
+                out += _esc(bytes((e[3], e[4])) if st == last else bytes((st, e[3], e[4])))
+                out += _esc(_var(e[5]))
+                last = st
+            elif k == "tempo":
+                out += b"\xff\x51" + _esc(e[2].to_bytes(3, "big"))
+                last = 0
+            elif k == "loopstart":
+                out += b"\xff\x2e" + _esc(bytes((e[2], e[3])))
+                starts.append((e[2], len(out)))
+                last = 0
+            elif k == "loopend":
+                to = next((p for n, p in reversed(starts) if n == e[4]), None)
+                if to is None:
+                    raise ValueError(f"sequence track {i}: loop end at tick {t} without "
+                                     f"a loop start {e[4]} before it")
+                out += b"\xff\x2d" + bytes((e[2], e[3]))
+                out += struct.pack(">I", len(out) + 4 - to)
+                last = 0
+            elif k == "end":
+                out += b"\xff\x2f"
+                ended = True
+            else:
+                raise ValueError(f"sequence: event {k}")
+        if not ended:
+            raise ValueError(f"sequence track {i}: no end")
+    out += bytes(_align(len(out)) - len(out))
+    return bytes(out)
+
+
+def _smf_track(ev):
+    """An MTrk's body of a compact track's events: a note-on with its
+    duration becomes a note-on and a note-off (0x80, velocity 0x40) that
+    many ticks later; at a tick, the note-offs of earlier notes first (in
+    the order of their note-ons), then the events in order, a note of no
+    duration followed by its off."""
+    items = []
+    for j, e in enumerate(ev):
+        k, t = e[0], e[1]
+        if k == "note":
+            st, key, vel, dur = e[2:]
+            items.append((t, 1, j, 0, bytes((st, key, vel))))
+            off = bytes((0x80 | st & 15, key, 0x40))
+            items.append((t + dur, 0, j, 0, off) if dur else (t, 1, j, 1, off))
+        elif k == "midi":
+            items.append((t, 1, j, 0, e[2]))
+        elif k == "tempo":
+            items.append((t, 1, j, 0, b"\xff\x51\x03" + e[2].to_bytes(3, "big")))
+        elif k == "loopstart":
+            d = bytes((e[2],)) if e[3] == 0xFF else bytes((e[2], e[3]))
+            items.append((t, 1, j, 0, b"\xff\x2e" + bytes((len(d),)) + d))
+        elif k == "loopend":
+            d = bytes((e[2], 0 if e[4] is None else e[4]))
+            if e[3] != e[2]:
+                d += bytes((e[3],))
+            items.append((t, 1, j, 0, b"\xff\x2d" + bytes((len(d),)) + d))
+    end = max([e[1] for e in ev if e[0] == "end"] + [it[0] for it in items])
+    items.sort(key=lambda it: it[:4])
+    out = bytearray()
+    t = 0
+    for it in items:
+        out += _var(it[0] - t) + it[4]
+        t = it[0]
+    return bytes(out + _var(end - t) + b"\xff\x2f\x00")
+
+
+def seq_to_midi(data):
+    """A standard MIDI file (format 1, a track per compact track there is,
+    the division the sequence's) of a compact sequence, with the sequence
+    itself in a chunk of its own (`bm64`: the sha1 of the file before it,
+    then the bytes), so that it packs back to the same bytes until the
+    MIDI is changed."""
+    seq = cseq_parse(data)
+    trks = [ev for ev in seq["tracks"] if ev is not None]
+    out = bytearray(b"MThd" + struct.pack(">IHHH", 6, 1, len(trks), seq["division"]))
+    for ev in trks:
+        body = _smf_track(ev)
+        out += b"MTrk" + struct.pack(">I", len(body)) + body
+    chunk = hashlib.sha1(out).digest() + data
+    return bytes(out + b"bm64" + struct.pack(">I", len(chunk)) + chunk)
+
+
+def _smf_var(d, p, end):
+    v = 0
+    for _ in range(4):
+        if p >= end:
+            raise ValueError("MIDI: a track ends inside an event")
+        c = d[p]
+        p += 1
+        v = v << 7 | c & 0x7F
+        if not c & 0x80:
+            return v, p
+    raise ValueError("MIDI: a variable-length number of more than four bytes")
+
+
+def midi_to_cseq(blob, name="MIDI"):
+    """The compact sequence a standard MIDI file stands for: the bm64
+    chunk's bytes when the file before it is still what they were written
+    with, else the MIDI's events written as an uncompressed compact
+    sequence (cseq_write).  The tracks are the MIDI channels: an MTrk's
+    channel events go to the track of their channel, its tempo and loop
+    events (and its end) to the track of its first channel event (track 0
+    if it has none); note-ons and note-offs (or note-ons of velocity 0)
+    of a key pair up first in, first out into note-ons with durations (a
+    note never turned off lasts to its MTrk's end).  System exclusive and
+    other meta events (names, time and key signatures) are dropped:
+    libaudio's sequences have no place for them."""
+    d = bytes(blob)
+    if d[:4] != b"MThd":
+        raise ValueError(f"{name}: not a standard MIDI file")
+    p = 0
+    trks = []
+    hdr = None
+    while p + 8 <= len(d):
+        cid = d[p:p + 4]
+        (n,) = struct.unpack_from(">I", d, p + 4)
+        if p + 8 + n > len(d):
+            raise ValueError(f"{name}: chunk {cid!r} runs past the end")
+        body = d[p + 8:p + 8 + n]
+        if cid == b"MThd":
+            hdr = struct.unpack_from(">HHH", body)
+        elif cid == b"MTrk":
+            trks.append((p + 8, p + 8 + n))
+        elif cid == b"bm64" and len(body) >= 20 and body[:20] == hashlib.sha1(d[:p]).digest():
+            return body[20:]
+        p += 8 + n
+    fmt, _, div = hdr
+    if fmt > 1:
+        raise ValueError(f"{name}: format {fmt} (0 or 1)")
+    if div & 0x8000 or not div:
+        raise ValueError(f"{name}: SMPTE time (ticks per quarter note only)")
+    tracks = [None] * CSEQ_TRACKS
+    merged = [[] for _ in range(CSEQ_TRACKS)]   # (tick, MTrk, order, event)
+    ends = [None] * CSEQ_TRACKS
+    for m, (p, end) in enumerate(trks):
+        t = 0
+        run = 0
+        ch_ev, metas = [], []   # (channel, event, its place in the MTrk)
+        pend = {}
+        first_ch = None
+        tend = 0
+        while p < end:
+            dt, p = _smf_var(d, p, end)
+            t += dt
+            st = d[p]
+            if st == 0xFF:
+                ty = d[p + 1]
+                ln, q = _smf_var(d, p + 2, end)
+                data = d[q:q + ln]
+                p = q + ln
+                run = 0
+                if ty == 0x2F:
+                    tend = t
+                    break
+                if ty == 0x51 and ln == 3:
+                    metas.append((["tempo", t, int.from_bytes(data, "big")], len(ch_ev) + len(metas)))
+                elif ty == 0x2E and ln in (1, 2):
+                    metas.append((["loopstart", t, data[0], data[1] if ln == 2 else 0xFF],
+                                  len(ch_ev) + len(metas)))
+                elif ty == 0x2D and ln in (2, 3):
+                    metas.append((["loopend", t, data[0], data[2] if ln == 3 else data[0], data[1]],
+                                  len(ch_ev) + len(metas)))
+                elif ty in (0x51, 0x2E, 0x2D):
+                    raise ValueError(f"{name}: meta event 0x{ty:02X} of {ln} bytes")
+                continue
+            if st in (0xF0, 0xF7):
+                ln, q = _smf_var(d, p + 1, end)
+                p = q + ln
+                run = 0
+                continue
+            if st & 0x80:
+                p += 1
+                run = st
+            elif not run:
+                raise ValueError(f"{name}: running status with no status")
+            else:
+                st = run
+            if st >= 0xF0:
+                raise ValueError(f"{name}: status 0x{st:02X}")
+            hi, ch = st & 0xF0, st & 15
+            nb = 1 if hi in (0xC0, 0xD0) else 2
+            b = d[p:p + nb]
+            p += nb
+            if first_ch is None:
+                first_ch = ch
+            if hi == 0x80 or (hi == 0x90 and b[1] == 0):
+                q = pend.get((ch, b[0]))
+                if q:
+                    note = q.pop(0)
+                    note[5] = t - note[1]
+                continue
+            if hi == 0x90:
+                note = ["note", t, st, b[0], b[1], None]
+                pend.setdefault((ch, b[0]), []).append(note)
+                ch_ev.append((ch, note, len(ch_ev) + len(metas)))
+            else:
+                ch_ev.append((ch, ["midi", t, bytes((st,)) + b], len(ch_ev) + len(metas)))
+        tend = max([tend, t])
+        for q in pend.values():
+            for note in q:
+                note[5] = tend - note[1]
+        home = 0 if first_ch is None else first_ch
+        for ch, e, k in ch_ev:
+            merged[ch].append((e[1], m, k, tuple(e)))
+            ends[ch] = max(ends[ch] or 0, tend)
+        for e, k in metas:
+            merged[home].append((e[1], m, k, tuple(e)))
+        if metas or not ch_ev:
+            ends[home] = max(ends[home] or 0, tend)
+    for i in range(CSEQ_TRACKS):
+        if ends[i] is None:
+            continue
+        # a track's events in time, then by MTrk, each MTrk's in its order
+        evs = sorted(merged[i], key=lambda x: (x[0], x[1], x[2]))
+        tracks[i] = [e[3] for e in evs] + [("end", ends[i])]
+    return cseq_write({"division": div, "tracks": tracks})
+
+
+# ---- T2's voice scripts as text ------------------------------------------
+
+# func_80267A18's instructions: the opcode, the wait (u16: frames until the
+# next instruction runs), then the operands.  The ops by name, their
+# opcodes and operands (b u8, c s8, h u16, s s16, L a label: an s16 from
+# the instruction's start).  "wait" is 0x82, whose only operand is the
+# wait itself.
+SCRIPT_OPS = {
+    "end": (0x80, ""),           # the voice and its children stop
+    "stop": (0x81, ""),          # the script stops, the sound plays on
+    "wait": (0x82, ""),          # nothing: the wait
+    "child": (0x83, "h"),        # start T2 entry N on another voice (3 at most)
+    "loop": (0x84, "bL"),        # back to the label N more times (0: none)
+    "jump": (0x85, "L"),
+    "vibrato_set": (0x88, "bbb"),  # unk1D (1: vibrato), unk1F (rate), unk1E (depth)
+    "vol": (0x90, "b"),          # unk10, the volume (0-127)
+    "vol_add": (0x91, "c"),
+    "pan": (0x98, "b"),          # unk12, the pan (0-127)
+    "pan_add": (0x99, "c"),
+    "pan_ramp": (0x9A, "bh"),    # bit 0: to 127 (1) or to 0; over N frames (unk30)
+    "pitch": (0xA0, "s"),        # unkE, the pitch in cents (at most 1200)
+    "pitch_add": (0xA1, "s"),
+    "vibrato": (0xA2, "b"),      # on (not 0) or off
+    "pitch_slide": (0xA3, "bss"),  # unk26 (1: on), by unk28 cents over unk2C frames
+    "fxmix": (0xA8, "b"),        # the voice's FX mix (Voice.unk1E)
+}
+_SCRIPT_NAMES = {op: name for name, (op, _) in SCRIPT_OPS.items()}
+_ARG_SIZE = {"b": 1, "c": 1, "h": 2, "s": 2, "L": 2}
+_ARG_RANGE = {"b": (0, 255), "c": (-128, 127), "h": (0, 65535), "s": (-32768, 32767)}
+
+
+def scripts_parse(data):
+    """T2's scripts as (head bytes, [table offsets], [(offset, op, wait,
+    [operands])]), the instructions decoded one after another from the
+    end of the table to the end of the data; None if they don't decode
+    that way (then they stay bytes)."""
+    if len(data) < 4:
+        return None
+    (toff,) = struct.unpack_from(">I", data, 0)
+    if toff < 4 or toff > len(data):
+        return None
+    tab = []
+    p = toff
+    code = []
+    # the table runs to the first script, which follows it
+    first = None
+    while first is None or p < first:
+        if p + 2 > len(data):
+            return None
+        (o,) = struct.unpack_from(">H", data, p)
+        tab.append(o)
+        p += 2
+        first = o if first is None else min(first, o)
+    if p != first:
+        return None
+    while p < len(data):
+        op = data[p]
+        if op not in _SCRIPT_NAMES or p + 3 > len(data):
+            return None
+        wait = data[p + 1] << 8 | data[p + 2]
+        q = p + 3
+        args = []
+        for k in SCRIPT_OPS[_SCRIPT_NAMES[op]][1]:
+            n = _ARG_SIZE[k]
+            if q + n > len(data):
+                return None
+            v = int.from_bytes(data[q:q + n], "big", signed=k in "csL")
+            args.append(p + v if k == "L" else v)
+            q += n
+        code.append((p, op, wait, args))
+        p = q
+    starts = {c[0] for c in code}
+    if not all(o in starts for o in tab):
+        return None
+    for c in code:
+        if any(a not in starts for k, a in zip(SCRIPT_OPS[_SCRIPT_NAMES[c[1]]][1], c[3]) if k == "L"):
+            return None
+    return data[4:toff], tab, code
+
+
+def scripts_text(data):
+    """The scripts as text, or None if they don't decode (scripts_parse)
+    or the text doesn't pack back to them."""
+    sp = scripts_parse(data)
+    if sp is None:
+        return None
+    head, tab, code = sp
+    targets = sorted({a for c in code for k, a in zip(SCRIPT_OPS[_SCRIPT_NAMES[c[1]]][1], c[3]) if k == "L"})
+    label = {o: f"L{k}" for k, o in enumerate(targets)}
+    entry = {}
+    for n, o in enumerate(tab):
+        entry.setdefault(o, []).append(n)
+    out = ["# T2's voice scripts, run by func_80267A18 (src/80580.c); see tools/assetlib/bm64sound.py\n",
+           "# a line per instruction: the op, its operands, and `wait N` (the frames until the next\n",
+           "# one) when N is not 0; `script N:` is where T2's table points script N, `NAME:` a label\n",
+           f"head: {head.hex()}\n"]
+    for p, op, wait, args in code:
+        for n in entry.get(p, []):
+            out.append(f"script {n}:\n")
+        if p in label:
+            out.append(f"{label[p]}:\n")
+        name = _SCRIPT_NAMES[op]
+        if name == "wait":
+            out.append(f"    wait {wait}\n")
+            continue
+        ops = [label[a] if k == "L" else str(a) for k, a in zip(SCRIPT_OPS[name][1], args)]
+        line = f"    {name}" + (" " + ", ".join(ops) if ops else "")
+        out.append(line + (f" wait {wait}" if wait else "") + "\n")
+    text = "".join(out)
+    return text if scripts_pack(text) == data else None
+
+
+def scripts_pack(text, name="scripts"):
+    """The bytes of the scripts' text (scripts_text)."""
+    head = None
+    entries = {}
+    labels = {}
+    code = []   # (line number, op, wait, [operand words])
+    pos = None
+
+    def err(ln, msg):
+        raise ValueError(f"{name}:{ln}: {msg}")
+
+    for ln, line in enumerate(text.splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("head:"):
+            try:
+                head = bytes.fromhex(line[5:].strip())
+            except ValueError:
+                err(ln, "head: hex bytes")
+            continue
+        if line.endswith(":"):
+            lab = line[:-1].strip()
+            w = lab.split()
+            if len(w) == 2 and w[0] == "script":
+                try:
+                    n = int(w[1], 0)
+                except ValueError:
+                    err(ln, f"script {w[1]}: a number")
+                if not 0 <= n < 0x8000:
+                    err(ln, f"script {n}: 0-32767")
+                if n in entries:
+                    err(ln, f"script {n} twice")
+                entries[n] = len(code)
+            elif len(w) == 1 and (w[0][0].isalpha() or w[0][0] in "_.") and \
+                    all(c.isalnum() or c in "_." for c in w[0]):
+                if w[0] in labels:
+                    err(ln, f"label {w[0]} twice")
+                labels[w[0]] = len(code)
+            else:
+                err(ln, f"{lab!r}: `script N:` or a label")
+            continue
+        w = line.split(None, 1)
+        op = w[0]
+        rest = w[1] if len(w) > 1 else ""
+        if op not in SCRIPT_OPS:
+            err(ln, f"{op}: not an instruction ({', '.join(SCRIPT_OPS)})")
+        kinds = SCRIPT_OPS[op][1]
+        wait = 0
+        if op == "wait":
+            vals, wait_s = [], rest
+            if not rest or " " in rest:
+                err(ln, "wait N")
+        else:
+            m = re.fullmatch(r"(.*?)(?:(?:^|\s+)wait\s+(\S+))?", rest)
+            rest, wait_s = m.group(1), m.group(2)
+            vals = [a.strip() for a in rest.split(",")] if rest.strip() else []
+            if len(vals) != len(kinds):
+                err(ln, f"{op} takes {len(kinds)} operand(s)")
+        if wait_s is not None:
+            try:
+                wait = int(wait_s, 0)
+            except ValueError:
+                err(ln, f"wait {wait_s}: a number")
+            if not 0 <= wait <= 0xFFFF:
+                err(ln, f"wait {wait}: 0-65535")
+        words = []
+        for k, a in zip(kinds, vals):
+            if k == "L":
+                words.append(("L", a))
+                continue
+            try:
+                v = int(a, 0)
+            except ValueError:
+                err(ln, f"{op}: {a}: a number")
+            lo, hi = _ARG_RANGE[k]
+            if not lo <= v <= hi:
+                err(ln, f"{op}: {v}: {lo}-{hi}")
+            words.append((k, v))
+        code.append((ln, SCRIPT_OPS[op][0], wait, words))
+    if head is None:
+        head = bytes(4)
+    if not entries:
+        raise ValueError(f"{name}: no scripts")
+    n = max(entries) + 1
+    missing = [k for k in range(n) if k not in entries]
+    if missing:
+        raise ValueError(f"{name}: script {missing[0]} is missing (they run 0-{n - 1})")
+    toff = 4 + len(head)
+    at = []
+    p = toff + 2 * n
+    for c in code:
+        at.append(p)
+        p += 3 + sum(_ARG_SIZE[k] for k, _ in c[3])
+    at.append(p)
+    if p > 0xFFFF + 1:
+        raise ValueError(f"{name}: {p} bytes; T2's table holds 16-bit offsets")
+    out = bytearray(struct.pack(">I", toff) + head)
+    for k in range(n):
+        if entries[k] >= len(code):
+            raise ValueError(f"{name}: script {k} has no instructions")
+        out += struct.pack(">H", at[entries[k]])
+    for i, (ln, op, wait, words) in enumerate(code):
+        out += bytes((op, wait >> 8, wait & 0xFF))
+        for k, v in words:
+            if k == "L":
+                if v not in labels or labels[v] >= len(code):
+                    err(ln, f"label {v}: not defined" if v not in labels else f"label {v}: at the end")
+                v = at[labels[v]] - at[i]
+                if not -0x8000 <= v < 0x8000:
+                    err(ln, f"label too far ({v} bytes)")
+                k = "s"
+            out += v.to_bytes(_ARG_SIZE[k], "big", signed=k in "cs")
+    return bytes(out)
 
 
 # ---- files --------------------------------------------------------------
@@ -817,15 +1448,23 @@ def dump(t, stem, out_dir):
     if t["kind"] == "S2":
         seqs = []
         for k, s in enumerate(t["sequences"]):
-            name = f"{sub}/seq_{k:02d}.seq"
-            (Path(out_dir) / name).write_bytes(s["data"])
+            try:
+                mid = seq_to_midi(s["data"])
+            except (ValueError, IndexError, struct.error):
+                mid = None   # not a sequence libaudio reads: kept as bytes
+            name = f"{sub}/seq_{k:02d}." + ("seq" if mid is None else "mid")
+            (Path(out_dir) / name).write_bytes(s["data"] if mid is None else mid)
             seqs.append({"file": name, "bank": s["bank"], "vol": s["vol"]})
         y.update(pad=t["pad"], sequences=seqs, layout=t["layout"],
                  bankfile={k: v for k, v in dict(t["bankfile"], **extra).items()
                            if k != "unused" or v})
     else:
-        name = f"{sub}/scripts.bin"
-        (Path(out_dir) / name).write_bytes(t["scripts"])
+        text = scripts_text(t["scripts"])
+        name = f"{sub}/scripts." + ("bin" if text is None else "txt")
+        if text is None:   # they don't decode: kept as bytes
+            (Path(out_dir) / name).write_bytes(t["scripts"])
+        else:
+            (Path(out_dir) / name).write_text(text)
         y.update(table=t["table"], unk18=t["unk18"], scripts=name,
                  sounds=t["sounds"], envelopes=t["envelopes"], **extra)
     return y
@@ -859,13 +1498,27 @@ def load(y, src_dir):
         b["unused"] = _unused(b, src_dir)
         return {"kind": "S2", "pad": y["pad"], "layout": y.get("layout"),
                 "sequences": [{"bank": s["bank"], "vol": s["vol"],
-                               "data": (Path(src_dir) / s["file"]).read_bytes()}
+                               "data": _load_seq(Path(src_dir) / s["file"])}
                               for s in y["sequences"]],
                 "bankfile": b}
     return {"kind": "T2", "table": y["table"], "unk18": y["unk18"],
-            "scripts": (Path(src_dir) / y["scripts"]).read_bytes(),
+            "scripts": _load_scripts(Path(src_dir) / y["scripts"]),
             "sounds": y["sounds"], "envelopes": y["envelopes"],
             "waves": _load_waves(y["waves"], src_dir), "unused": _unused(y, src_dir)}
+
+
+def _load_seq(path):
+    """A sequence's file: a .mid (midi_to_cseq), anything else as bytes."""
+    if path.suffix.lower() in (".mid", ".midi"):
+        return midi_to_cseq(path.read_bytes(), str(path))
+    return path.read_bytes()
+
+
+def _load_scripts(path):
+    """The scripts' file: a .txt (scripts_pack), anything else as bytes."""
+    if path.suffix.lower() == ".txt":
+        return scripts_pack(path.read_text(), str(path))
+    return path.read_bytes()
 
 
 def _unused(y, src_dir):
@@ -924,7 +1577,7 @@ def to_yaml(y, comment=""):
     out.append(f"kind: {y['kind']}  # see tools/assetlib/bm64sound.py\n")
     if y["kind"] == "S2":
         out.append(f"pad: 0x{y['pad']:04X}  # SeqInfo's halfword after vol\n")
-        out.append("sequences:  # SeqData and SeqInfo: libaudio compact sequences, the bank's index, the volume\n")
+        out.append("sequences:  # SeqData and SeqInfo: the sequence (a MIDI file), the bank's index, the volume\n")
         for k, s in enumerate(y["sequences"]):
             out.append(f"- {_flow(s)}  # {k}\n")
         out.append(f"layout: {_flow(y['layout'])}  # the order they are stored in\n")
@@ -935,7 +1588,8 @@ def to_yaml(y, comment=""):
         for k, r in enumerate(y["table"]):
             out.append(f"- {_flow(r)}  # {k}\n")
         out.append(f"unk18: {y['unk18']}\n")
-        out.append(f"scripts: {y['scripts']}  # the voice scripts, as bytes\n")
+        out.append(f"scripts: {y['scripts']}  # the voice scripts"
+                   + (" (text)" if y["scripts"].endswith(".txt") else ", as bytes") + "\n")
         _bank_text(y, out)
     return "".join(out)
 

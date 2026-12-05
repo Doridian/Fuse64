@@ -513,7 +513,13 @@ int nm_lobby(void) {
                     if (roster_unpack(&r, b, ev.size))
                         break;
                     if (r.started) {
-                        /* (the host's start, or a player's word to a peer come late) */
+                        /* (the host's start, or a player's word to a peer come late;
+                           a host other than the known one: it left, and its
+                           successor started before the close came) */
+                        for (int i = 0; i < r.n; i++)
+                            if (r.e[i].host && host_id[0] && strcmp(r.e[i].id, host_id))
+                                host_log("netplay: the lobby's host was %s: %s hosts the lobby now\n", host_id,
+                                         r.e[i].id);
                         status = take(&r, self);
                         break;
                     }
@@ -527,7 +533,13 @@ int nm_lobby(void) {
                     }
                     if (host_id[0] && strcmp(lid, host_id) > 0)
                         break;
-                    if (strcmp(lid, host_id)) {
+                    /* (another's roster, a lower id's, while a host is known: the
+                       host left and its successor's roster came before the
+                       close, which then is no longer the host's) */
+                    if (host_id[0] && strcmp(lid, host_id)) {
+                        host_log("netplay: the lobby's host was %s: %s hosts the lobby now\n", host_id, lid);
+                        nm_screen_status(0, "%.8s hosts the lobby now", lid);
+                    } else if (strcmp(lid, host_id)) {
                         host_log("netplay: the lobby's host is %s\n", lid);
                         nm_screen_status(0, "in the lobby: the host starts the match");
                     }

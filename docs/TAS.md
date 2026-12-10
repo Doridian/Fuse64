@@ -8,11 +8,12 @@ system's mupen64plus 2.6.0, or on BizHawk 2.8's own core (`--bizhawk`),
 with our two plugins. **The current any%, 4908M, syncs to its end on
 BizHawk's core**: all of its 19 stages, the stage times its encode shows,
 to the last boss's fight (below). On 2.6.0 it desyncs in its first stage.
-The two `.m64` movies sync on BizHawk's core too, played with their reset
-as a power cycle (not the reset button) and each boot's seed as Mupen64
-0.5's dynamic recompiler, the core they were made on, gives it (`tas.py`
-sets it where the game seeds its generator): checked through their first
-eleven stages, 2350M's against its encode (below, "The .m64 movies").
+The two `.m64` movies sync to their ends on BizHawk's core too, played
+with their reset as a power cycle (not the reset button) and each boot's
+seed as Mupen64 0.5's dynamic recompiler, the core they were made on,
+gives it (`tas.py` sets it where the game seeds its generator): 2053M's
+any% route to the last boss and its ending, 2350M's "100%" through
+Rainbow Palace to the other ending (below, "The .m64 movies").
 
 ```
 tools/tas.py fetch                       # download the movies into build/tas/movies/
@@ -222,22 +223,38 @@ sub-mode, generator, stage timer; only the VI counts at some reads one
 apart). So `tas.py` (and `emu_digest.py --movie`) sets each boot's seed
 to the recompiler's (MOVIES' `seeds`, a breakpoint on the seeding,
 78CA0.c's func_8025E6A4, setting a0; `--seeds clock` leaves the clock's).
-How far it is checked, BizHawk's core with the movies' seeds:
+Before the whole runs it was checked against that core itself: 2053M's
+first 40,000 reads and 2350M's first 60,000 on Mupen64 0.5's recompiler
+give BizHawk's core's stages; 2350M's 1428 (Blue Resort's first stage),
+11669 (the same stage again, for its gold cards), 13619 and 3036 are
+what its encode's clear screens show.
 
-- 2053M (40,000 reads on Mupen64 0.5's recompiler, 42,000 VIs on
-  BizHawk's core): the stage times 1473 338 2161 3268 3859 448 4206 2559
-  7536 459 4136, the any% route as 4908M's (its own 1431 316 1911 2329
-  ...: a slower movie).
-- 2350M (60,000 reads, 40,000 VIs): 1428 11669 1071 8539 5959 138 13949
-  3589 1068 13619 3036; 1428 (Blue Resort's first stage), 11669 (the
-  same stage again, for its gold cards), 13619 and 3036 as its encode's
-  clear screens show them.
+**The whole movies sync** (2026-12-10, `tas.py run 2053M baserom.jp.z64
+--bizhawk build/tas/bizhawk/dist`, about five minutes; 2350M about
+fourteen, the breakpoint turning the core's debugger on). 2053M's stage
+times, all twenty:
 
-`MOVIES` has these as the movies' `stage_times`, the first eleven only:
-the whole movies are left to run (`tas.py run 2350M baserom.jp.z64
---bizhawk build/tas/bizhawk/dist`; the breakpoint turns the core's
-debugger on, which is slower), and then their routes past 4908M's (the
-100% route's gold cards and Rainbow Palace).
+```
+1473 338 2161 3268 3859 448 4206 2559 7536 459 4136 2196 3858 434 5164 1881 6783 1384 8439 426
+```
+
+the any% route as 4908M's, through the last fight (`ovl_10_13` from VI
+81,260; its timer starts over once in it, the 426), which is won: the
+ending (scene 28:17) from VI 86,442, after the movie's last input. 2350M's
+thirty-three:
+
+```
+1428 11669 1071 8539 5959 138 13949 3589 1068 13619 3036 3684 11218 7171 1068 8806 2578
+14554 3616 1064 11411 4774 2319 14344 1386 20506 7574 408 1498 7856 2071 10121 206
+```
+
+every world's stages and bosses, some twice for their gold cards, the
+last boss (`ovl_10_13` from VI 190,570, its timer starting over once,
+the 408), then Rainbow Palace (`ovl_12_01` to `ovl_12_05`, the 100%
+route's world), whose last fight is won: the other ending (scene 28:16)
+from VI 224,490. Rainbow Palace opens only with every gold card, so the
+whole route is the movie's. `MOVIES` has these as the movies'
+`stage_times`.
 
 How it was found: Mupen64 0.5 re-recording's own core (the 2013 import
 of its source, mupen64-rr-lua's first commit, built for i386 Linux with
@@ -295,10 +312,23 @@ each are the same at every frame: 2053M's 317 and 84,562, 2350M's 317 and
 221,182 (jp, x86-64). Until then they were 2.6.0's runs with the seed
 pinned (0x1997, PORT_SEED). Since 2026-12-10 `emu_digest.py` sets the
 `.m64` movies' seeds to their own core's ("The .m64 movies"), and the
-digest's `# seed` lines are those. 2350M's first 15,000 VIs so (90
-seconds, with the debugger on) replay on the port the same at every
-frame, 317 and 13,250 (jp, i386); the references of the whole runs are
-still the clock's runs (test.py's `jp/tas-2053M`, `jp/tas-2350M`).
+digest's `# seed` lines are those. The whole runs so (2026-12-10, jp,
+i386): **2053M's is the same at every frame**, 317 and 84,714 (the whole
+any% route, the last fight and the ending), and test.py's `jp/tas-2053M`
+is this run. **2350M's isn't yet**: the same at every frame for 317 and
+28,378, then the port hangs. That is scene 33:18 (ovl_0B_02, after Blue
+Resort's last boss, on the way to White Glacier; 2053M's port run goes
+through 33:18 after each world's boss, so it is what the 100% route
+brings there, its gold cards perhaps): at its frame 28,378 a few models' positions and a flag differ
+from the emulator's, and in that frame `func_8022FDE8` (48600.c) spins,
+its list `D_802A5578.unk7C` still holding an object while the count
+`func_8022FC90` checks (`D_802A56FC`) is 0, so it returns -1 for ever.
+A port bug, not a desync of the emulator (whose run goes on to the end);
+its fix is left, and `jp/tas-2350M` is still the clock's run. 2350M's
+route from a warp to its first stage (rooms.py's second `tas` target,
+`seg:56:16:537:206625:2350M`, as 4908M's) plays the same on the
+emulator as the movie, all 199 scene runs at the same frames to the
+ending (jp), and on the port hangs at the same place (its frame 28,662).
 
 On the port (2026-11-22, jp, i386 and x86-64): **4908M plays to its end
 in sync**: the whole-game digest is the same at every frame, all 317

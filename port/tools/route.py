@@ -11,7 +11,9 @@ have done (switches, doors, the bosses' later phases).  A route plays
 the game through them: ROUTE is a digest the port replays (--replay),
 4908M's route from 56:16 (rooms.py's `tas` target: OUT/56_16_seg541.emu.txt,
 the emulator's, or the port's own digest of that replay), every stage and
-boss of the any% route to the ending.  `run` replays it on BUILD up to a
+boss of the any% route to the ending, or 2350M's from 56:16 too
+(OUT/56_16_seg537_2350M.emu.txt: the 100% route, Rainbow Palace; the
+port hangs on it at frame 28663 for now).  `run` replays it on BUILD up to a
 branch point and hands controller 1 to the monkey there (PORT_REPLAY_END,
 PORT_MONKEY: port/host/input.c), for `--after` retraces (4000), once per
 seed (`--flee 1`: one that runs from each bomb it drops; runs named
@@ -49,7 +51,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rooms import OVL  # noqa: E402
 
-WARP = "56:16"          # where 4908M's route starts (rooms.py's TAS_ROUTE)
+WARP = "56:16"          # where 4908M's and 2350M's routes start (rooms.py's TAS_ROUTE)
 
 
 def reads(path):

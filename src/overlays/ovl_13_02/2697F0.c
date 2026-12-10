@@ -975,7 +975,7 @@ void func_ovl13_02_8004A8E0(void) {
     f32 fall = 1.0f;
     f32 back = 2.0f;
     f32 fly = 15.0f;
-    s32 p[3];
+    s32 p[PORT_DCAC_LEN]; /* (func_8026DCAC writes three floats after the three ints) */
     UnkStructA *obj;
     s32 i;
     PORT_IP(s32) n;
@@ -1012,7 +1012,7 @@ void func_ovl13_02_8004A8E0(void) {
 
 s32 func_ovl13_02_8004A844(void) {
     Vec3f pad;
-    s32 p[3];
+    s32 p[PORT_DCAC_LEN]; /* (func_8026DCAC writes three floats after the three ints) */
     s32 i;
     s32 n;
     s32 r;

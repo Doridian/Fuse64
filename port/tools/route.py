@@ -12,8 +12,7 @@ the game through them: ROUTE is a digest the port replays (--replay),
 4908M's route from 56:16 (rooms.py's `tas` target: OUT/56_16_seg541.emu.txt,
 the emulator's, or the port's own digest of that replay), every stage and
 boss of the any% route to the ending, or 2350M's from 56:16 too
-(OUT/56_16_seg537_2350M.emu.txt: the 100% route, Rainbow Palace; the
-port hangs on it at frame 28663 for now).  `run` replays it on BUILD up to a
+(OUT/56_16_seg537_2350M.emu.txt: the 100% route, Rainbow Palace).  `run` replays it on BUILD up to a
 branch point and hands controller 1 to the monkey there (PORT_REPLAY_END,
 PORT_MONKEY: port/host/input.c), for `--after` retraces (4000), once per
 seed (`--flee 1`: one that runs from each bomb it drops; runs named
@@ -24,7 +23,8 @@ whose scene or sub-mode changes to a stage's room (40-153, the scenes
 with a stage overlay), the frame of that read; and with `--every N`
 also every N frames inside a room (the boss fights' later phases), at
 least N/2 before the room's end.  A point is named for the room and the
-frame (`72:16+0`, `86:16+1500`: 1500 frames after its entry).  `--only`
+frame (`72:16+0`, `86:16+1500`: 1500 frames after its entry; a room the
+route enters again is `72:16#2+0`, its second visit).  `--only`
 takes point names (or a prefix: `86:` for every point of scene 86).
 
 Each run is headless and deterministic (PORT_SEED 0x1997, as rooms.py's;
@@ -75,14 +75,17 @@ def points(path, every=0):
             rooms.append([sc, sub, fr, vi, fr])
         rooms[-1][4] = fr
     out = []
+    visits = {}                 # a room the route enters again (2350M's) is `N:S#2`
     for sc, sub, f0, vi0, f1 in rooms:
         if sc not in OVL:
             continue
-        out.append(("%d:%d+0" % (sc, sub), f0, vi0))
+        visits[sc, sub] = visits.get((sc, sub), 0) + 1
+        room = "%d:%d" % (sc, sub) + ("#%d" % visits[sc, sub] if visits[sc, sub] > 1 else "")
+        out.append(("%s+0" % room, f0, vi0))
         if every:
             f = f0 + every
             while f + every // 2 <= f1:
-                out.append(("%d:%d+%d" % (sc, sub, f - f0), f, vi0 + (f - f0)))
+                out.append(("%s+%d" % (room, f - f0), f, vi0 + (f - f0)))
                 f += every
     return out
 
@@ -119,7 +122,7 @@ def play(a, name, frames, env):
 
 
 def one(a, name, frame, vi, seed):
-    run = "%s_%s%s" % (name.replace(":", "_").replace("+", "_"), "f" if a.flee else "s", seed)
+    run = "%s_%s%s" % (name.replace(":", "_").replace("+", "_").replace("#", "v"), "f" if a.flee else "s", seed)
     env = env_for(a, run)
     env["PORT_REPLAY_END"] = str(frame)
     env["PORT_MONKEY"] = "%s:0:0:%d" % (seed, a.flee)

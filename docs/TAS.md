@@ -315,20 +315,31 @@ pinned (0x1997, PORT_SEED). Since 2026-12-10 `emu_digest.py` sets the
 digest's `# seed` lines are those. The whole runs so (2026-12-10, jp,
 i386): **2053M's is the same at every frame**, 317 and 84,714 (the whole
 any% route, the last fight and the ending), and test.py's `jp/tas-2053M`
-is this run. **2350M's isn't yet**: the same at every frame for 317 and
-28,378, then the port hangs. That is scene 33:18 (ovl_0B_02, after Blue
-Resort's last boss, on the way to White Glacier; 2053M's port run goes
-through 33:18 after each world's boss, so it is what the 100% route
-brings there, its gold cards perhaps): at its frame 28,378 a few models' positions and a flag differ
-from the emulator's, and in that frame `func_8022FDE8` (48600.c) spins,
-its list `D_802A5578.unk7C` still holding an object while the count
-`func_8022FC90` checks (`D_802A56FC`) is 0, so it returns -1 for ever.
-A port bug, not a desync of the emulator (whose run goes on to the end);
-its fix is left, and `jp/tas-2350M` is still the clock's run. 2350M's
-route from a warp to its first stage (rooms.py's second `tas` target,
-`seg:56:16:537:206625:2350M`, as 4908M's) plays the same on the
-emulator as the movie, all 199 scene runs at the same frames to the
-ending (jp), and on the port hangs at the same place (its frame 28,662).
+is this run. **So is 2350M's**, 317 and 214,040 (the whole 100%
+route, Rainbow Palace and the other ending), since a fix to the port
+(2026-12-10, below); test.py's `jp/tas-2350M` is this run. Before it the
+port hung at the second boot's frame 28,378, in scene 33:18 (leaving
+Blue Resort's last boss, 137:16): `func_8022FDE8` (48600.c), which frees
+every object, spun because its list still held an object while the
+count `func_8022FC90` checks was 0. The boss's planks: each falling
+plank's task (ovl_13_02's func_ovl13_02_8004A8E0) asks func_8026DCAC
+for its cell with an `s32[3]`, and that function writes six words (the
+cell and the position in it). On the N64 the other three land in unused
+words of the frame; on i386 they overwrote the task's plank index, so
+the task freed its plank but cleared another's pointer (0, which the
+100% route's fight never drops), and the room's exit freed nine planks
+a second time: the count fell nine short. The digest saw nothing until
+the hang. The port gives the buffer six words (PORT_DCAC_LEN, as
+54E40.c's and 5E3F0.c's callers had), and ovl_13_02's 8004A844 and
+ovl_17_09's 80044198 (a single `s32`), the only other callers with too
+little room (docs/PORT.md, "The TAS"). On x86-64 the extra words fell
+somewhere harmless: the route below was the same there to frame 30,000
+without the fix. 2350M's route from a warp to its first stage
+(rooms.py's second `tas` target, `seg:56:16:537:206625:2350M`, as
+4908M's) plays the same on the emulator as the movie, all 199 scene
+runs at the same frames to the ending (jp), and since the fix the same
+on the port at every frame, all 213,837 (i386 and x86-64, the two
+ports' digests byte for byte).
 
 On the port (2026-11-22, jp, i386 and x86-64): **4908M plays to its end
 in sync**: the whole-game digest is the same at every frame, all 317

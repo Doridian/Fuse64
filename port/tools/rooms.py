@@ -50,8 +50,8 @@ Targets (the sets):
   2350M's "100%" route the same way (build/tas/2350M.digest.txt, test.py
   tas's), to 230000: every world's stages again for their gold cards,
   Rainbow Palace and the other ending (28:16); the emulator follows the
-  movie there scene for scene (jp, 2026-12-10), the port hangs in 33:18
-  at frame 28663 (docs/TAS.md, "On the port").
+  movie there scene for scene (jp, 2026-12-10), and the port the
+  emulator at every frame (docs/TAS.md, "On the port").
 
 `=FRAMES` after a target sets its retraces.  The emulator's digest is
 kept and reused (delete it to run the emulator again).

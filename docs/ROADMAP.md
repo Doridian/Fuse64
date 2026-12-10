@@ -397,8 +397,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       2350M's "100%" now syncs to its end on BizHawk's core, its reset
       a power cycle and each boot's seed its own core's, Mupen64 0.5's
       recompiler's (2026-12-10), and is rooms.py's second `tas` route,
-      but the port hangs on it in 33:18, so its coverage is still to
-      do: docs/TAS.md, "The .m64 movies", "On the port"),
+      the port the same on it at every frame since the plank fix; its
+      route and 762 branches (jp, seeds 1-3) run 56.3% and 61.6% of the
+      lines, Rainbow Palace 77-80%, the last bosses 63% to 81%; UBSan
+      found a flat table walk (two Blue Resort overlays' copies), fixed:
+      docs/PORT.md, "Off the route"),
       and eu and jp off the route (docs/PORT.md, "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
@@ -426,9 +429,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       since 2026-12-10 the emulator plays them with their own core's
       seeds, and both sync to their ends (docs/TAS.md). 2053M's run is
       equal on the port at every frame (317 and 84,714, to the ending);
-      2350M's to frame 28,378 of its second boot, where the port hangs
-      in scene 33:18 (a list with an object and a count of 0 in
-      48600.c's func_8022FDE8): left.
+      2350M's too (317 and 214,040, to the 100% ending), after a third
+      fix: a falling plank's task in Blue Resort's last boss gave
+      func_8026DCAC three words for its six, which overwrote the task's
+      index on i386, and the port hung in 33:18 (docs/PORT.md, "The
+      TAS").
 - [ ] **Graphics**: what the RDP draws checked against angrylion task by
       task (`gfx_ref.py`), and an OpenGL renderer beside the software one.
       Done: the HLE front end (`--renderer hle-sw`), the microcode's RDP

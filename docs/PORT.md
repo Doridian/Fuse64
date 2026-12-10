@@ -1067,8 +1067,8 @@ stage, to the last boss), so the port follows the movie itself; the
 `.m64` movies sync there too, past their reset (a power cycle) and to
 their ends, with each boot's seed as their own core gave it (since
 2026-12-10: docs/TAS.md, "The .m64 movies"), and the port follows 2053M's
-run to its end, 2350M's to a hang in its second part (a part per boot:
-docs/TAS.md, "On the port").
+run and 2350M's to their ends (a part per boot: docs/TAS.md, "On the
+port").
 
 ```
 make VERSION=jp                                    # the ELF, the plugins
@@ -1134,12 +1134,10 @@ references (`jp/tas-2053M`, `jp/tas-2350M`) are these runs. Since
 (docs/TAS.md, "The .m64 movies"), and they no longer desync in the first
 stage. Their whole runs so (jp, i386; docs/TAS.md, "On the port"):
 **2053M the same at every frame**, 317 and 84,714, to the any% ending,
-its reference (`jp/tas-2053M`) this run; **2350M the same for 317 and
-28,378, then the port hangs** in scene 33:18 (ovl_0B_02, after Blue
-Resort's last boss): at that frame a few models' positions and a flag
-differ, and `func_8022FDE8` (48600.c) loops for ever on a list that
-still holds an object while `func_8022FC90`'s count is 0. Left: that
-fix, then 2350M's reference (`jp/tas-2350M` is still the clock's run).
+its reference (`jp/tas-2053M`) this run; **2350M the same at every
+frame**, 317 and 214,040, to the 100% ending, its reference
+(`jp/tas-2350M`) this run, after the third fix below (until it the port
+hung at the second boot's frame 28,378, in scene 33:18).
 
 That 4908M run was mupen64plus 2.6.0's, desynced in the first stage. Its
 whole-game run on BizHawk's core (2026-11-22, i386 and x86-64) is **the
@@ -1152,7 +1150,7 @@ data out of the executable, 332dcc77's calls), on i386 and x86-64
 (non-ASan): both parts every frame the same, the digest's hashes and
 the save test.py's; and on 2026-12-04 (175e77b0 with #31, BizHawk's core
 built on NixOS: tools/bizhawk_core.sh), the same on i386 and x86-64. Two differences in the port's
-game code were in the way, both found by the digest's first differing
+game code were in the way (2350M's run a third, the last below), the two found by the digest's first differing
 frame, a hardware watchpoint on the port (gdb) and breakpoints on
 BizHawk's core (`tools/tas.py`'s `breaks`) on the function the
 watchpoint named:
@@ -1175,6 +1173,34 @@ watchpoint named:
   reads ZeroJump's page (word 0x40, 0, then the words at 0x10 and 0x18
   as floats). Under `TARGET_PC` the port reads them with
   `port_null_word` ("Reads through NULL").
+- **2350M, second boot's frame 28,378 (2026-12-10): the port hung in
+  33:18**, leaving Blue Resort's last boss (137:16, ovl_13_02), with
+  every frame before it the same. The exit's `func_8022FDE8` (48600.c)
+  frees every object and spun: its list held objects while the count
+  `func_8022FC90` checks (`D_802A56FC`) was 0, so each free returned -1.
+  Counting each object's allocation and free (a flag per pool entry)
+  showed the boss room's exit handler (func_ovl13_02_8004B3F0, message
+  1) freeing nine planks of the bridge (`D_ovl13_02_8004DD68[1-9]`)
+  already freed: the RDRAM of the emulator's run (`--dump`) had those
+  pointers NULL and plank 0's set, the port the reverse. Each plank
+  that falls has a task (func_ovl13_02_8004A8E0, its index the task's
+  argument) that asks 0x0D08 (func_8026DCAC) for the plank's cell with
+  an `s32 p[3]`, frees the plank and clears its pointer; func_8026DCAC
+  writes six words (its `Unk8026DCAC`, the cell and the position in it).
+  On the N64 the last three land in unused words of the 0x90-byte frame
+  (p at 0x78); on i386 clang put the index after `p`, so every task
+  cleared plank 0's pointer instead of its own (gdb: n was 0 at the
+  free, 1 at the task's start).
+  The port gives the buffer six words (`s32 p[PORT_DCAC_LEN]`, as
+  54E40.c's and 5E3F0.c's callers had). A scan of every caller of
+  func_8026DCAC and of the overlays' 0x0D08 found two more with too little
+  room: ovl_13_02's func_ovl13_02_8004A844 (`s32 p[3]`) and ovl_17_09's
+  func_ovl17_09_80044198 (one `s32`, which keeps its IDO slot: the port
+  passes a six-word buffer and copies the first). 2053M's run, which
+  fights the same boss, passed 33:18 in sync every time, and on x86-64 the extra words fell on
+  nothing the task reads (2350M's route the same to frame 30,000
+  without the fix). ASan would have reported the write; the route's
+  ASan runs ("Off the route") were 4908M's.
 
 Replays are exactly repeatable: three runs each on i386 and x86-64 give
 the same digest and save, and the two hosts' digests agree on every
@@ -1785,10 +1811,9 @@ states. Since 2026-12-10 the set has 2350M's "100%" route the same way
 tas's): every world's stages again for their gold cards, then Rainbow
 Palace and the other ending. In jp the emulator's run from the warp
 follows the movie's, every one of its 199 scene runs at the same frame
-to the ending (28:16); the port follows it, the same at every frame, to
-frame 28,662 and then hangs in scene 33:18 as the movie's replay does
-(docs/TAS.md, "On the port"), so neither its coverage nor branches from
-it are measured yet. `port/tools/route.py` (port only, no emulator)
+to the ending (28:16); the port follows it, the same at every frame,
+all 213,837 (since the plank fix of "The TAS"; docs/TAS.md, "On the
+port"). Its coverage and branches are below. `port/tools/route.py` (port only, no emulator)
 plays the route to a **branch point** and gives controller 1 to the
 monkey there:
 
@@ -1874,6 +1899,41 @@ cut for time: about two hours a set of 243 at 15 at a time). The two:
   same file's 800431C4 does.
 
 The route's digest is the emulator's after both, every frame.
+
+**2350M's route** (jp, x86-64, 2026-12-10, a coverage build of jp):
+the route alone (230,000 retraces) and random play from its 254 points
+with `--every 1000` (its room entries, each visit its own point since
+`N:S#2`, and the boss fights every 1000 frames), seeds 1, 2 and 3, 762
+runs (about an hour at 12 at a time); all exited 0. Lines run of
+151,451:
+
+| | route | + branches |
+|---|---|---|
+| total | 56.3% | 61.6% |
+| main code (src/*.c) | 68.3% | 72.1% |
+| ovl_0C (Green Garden) | 63.4% | 66.7% |
+| ovl_0D (Blue Resort) | 70.2% | 75.8% |
+| ovl_0E (Red Mountain) | 65.2% | 69.2% |
+| ovl_0F (White Glacier) | 72.6% | 81.1% |
+| ovl_10 (Black Fortress) | 56.6% | 59.9% |
+| ovl_12 (Rainbow Palace) | 77.4% | 79.8% |
+| ovl_13-15 (the last bosses) | 62.6% | 81.2% |
+
+Rainbow Palace, which 4908M's route skips, is run by the route itself
+(ovl_12_05 86%, 12_06 79%, 12_01 66%), and the branches add most in the
+last bosses (ovl_15_02 46% to 69%, 15_01 60% to 86%, 14_02 61% to 80%,
+14_01 65% to 82%, 13_01 68% to 87%) and in ovl_0A_02 (39% to 71%)
+and ovl_0B_02 (78% to 96%). Not yet run with FLEE, and not set
+against 4908M's (us's) table, which counts the room sets too. The route
+alone under ASan and UBSan (jp, x86-64, the arena,
+`PORT_SANITIZE_RECOVER`; its digest still the emulator's at every
+frame) gave one kind of report, in ovl_0D_03's func_ovl0D_03_800457F8
+(and ovl_0D_02's func_ovl0D_02_80045274 has the same code): the debris spawned at a random
+one of 11 corners, `&tbl[idx][0][r]` over a `Vec3f [3][4]`, flat on the
+N64 and on the host too, but out of the row's bounds; under `TARGET_PC`
+they index `[r / 4][r % 4]`, as ovl_0B_02's table, and the route then
+reports nothing (and is the emulator's at every frame). (The plank fix above
+came first: before it ASan would have reported its stack write.)
 
 #### Coverage
 
@@ -5250,8 +5310,10 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     skips: a goal-directed run, or 2350M's "100%" route, which since
     2026-12-10 syncs to its end on BizHawk's core, its reset a power
     cycle and each boot's seed its own core's, and is rooms.py's second
-    `tas` route, but the port hangs on it at frame 28,662, in 33:18:
-    docs/TAS.md, "On the port"); eu and jp off the route (their routes are
+    `tas` route, the port the same on it at every frame since the
+    plank fix ("The TAS"), its branches run in jp: "Off the route";
+    FLEE on it and its branches under ASan are left); eu and jp off the
+    route (their routes are
     rooms.py's `tas`, digests not kept); i386 and Windows.
   - The default build itself ("The default layout", 2026-11-27): each
     fixed-address name is an object of its own and there is no

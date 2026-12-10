@@ -13,6 +13,7 @@ extern int host_max_frames;             /* stop after so many retraces (0: never
 extern const char *host_screenshot_prefix;  /* --screenshot: PREFIX_<frame>.bmp */
 extern int host_screenshot_every;       /* ... every so many retraces (0: at the end only) */
 extern const char *host_save_dir;       /* where the EEPROM and pak files go */
+extern int host_save_dir_given;         /* --save-dir: the netplay form's settings go there too */
 
 /* the ROM: ROM to .z64's byte order, 1 if it is this build's (main.c; ERR,
    if not NULL, says why not); the ROM to load when none is given

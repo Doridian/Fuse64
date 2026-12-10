@@ -55,6 +55,7 @@ int host_gfx_hud_sides = 1;          /* (widescreen) the HUD at the sides: --no-
 const char *host_screenshot_prefix;
 int host_screenshot_every;
 const char *host_save_dir = ".";
+int host_save_dir_given;
 const char *host_input_script;
 unsigned host_vi_count;
 static int deterministic = -1;
@@ -344,6 +345,8 @@ static void usage(const char *argv0) {
             "                      and the whole state must come out the same; exits 1 if not\n"
             "  --netplay SPEC      an online match (rollback or lockstep over WebRTC; docs/PORT.md, \"Netplay\"):\n"
             "                      room=NAME,server=ws://HOST:PORT,players=N,player=K|auto,delay=D,rollback=W,...\n"
+            "                      (no room= in a window: the lobby screen's form asks for the room and server)\n"
+            "  --online            an online match, the room, the server and a name from the window's form\n"
             "  --ctx-check         check the threads' context switch and a restore of its stacks (no ROM)\n"
             "  --vi-raw            show the color image as it is, without the VI's filters\n"
             "  --scale N           gl-fast's internal resolution, N times the N64's (1 to 8; with a window and\n"
@@ -639,7 +642,7 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(a, "--save-dir") && i + 1 < argc) {
             host_save_dir = argv[++i];
-            save_dir_given = 1;
+            save_dir_given = host_save_dir_given = 1;
         }
         else if (!strcmp(a, "--wav") && i + 1 < argc)
             host_wav_path = argv[++i];
@@ -653,6 +656,12 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(a, "--players") && i + 1 < argc)
             host_players = atoi(argv[++i]);
+        else if (!strcmp(a, "--online")) {
+            /* (an online match, the room and the server from the lobby screen's form) */
+            netplay_mode = "netplay";
+            netplay_spec = "";
+            deterministic = 1;
+        }
         else if ((!strcmp(a, "--loopback") || !strcmp(a, "--rollback-test") || !strcmp(a, "--netplay")) &&
                  i + 1 < argc) {
             netplay_mode = a + 2;

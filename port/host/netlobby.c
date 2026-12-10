@@ -432,6 +432,9 @@ int nm_lobby(void) {
     memset(&me, 0, sizeof me);
     memset(&cur, 0, sizeof cur);
     memset(&shown, 0xFF, sizeof shown);
+    /* (again after the form, the lobby left: nothing of the last time) */
+    ctl_want = -2, ctl_ready = -1, ctl_start = 0;
+    take_refused = 0;
     nm_compat_self(&me.c);
     me.want = opt.want;
     me.ready = opt.ready;
@@ -706,6 +709,7 @@ int nm_lobby(void) {
         if (opt.wait && now - start > opt.wait * 1000.0) {
             host_log("netplay: no match after %d s\n", opt.wait);
             nm_screen_status(2, "no match after %d s", opt.wait);
+            opt.gave_up = 1;
             status = 3;
             break;
         }

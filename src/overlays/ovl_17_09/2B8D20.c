@@ -399,6 +399,10 @@ void func_ovl17_09_80044198(void) {
                  * fill. Not inlined calls: two calls of any of the empty statics give 8 bytes
                  * below cell and a stub before 8004412C, where the original has none */
     s32 cell;
+#ifdef TARGET_PC
+    s32 cellOut[PORT_DCAC_LEN]; /* func_8026DCAC writes six words (cell's and the N64
+                                 * frame's next five); the port keeps the first */
+#endif
     s32 last0;
     s32 last1;
 
@@ -429,12 +433,14 @@ void func_ovl17_09_80044198(void) {
         D_ovl17_09_800462DC[1].unk0->unk40->unk10 -= 0.21666667f;
         D_ovl17_09_80046570 += 0.23f;
         D_ovl17_09_80046574 -= 0.23f;
-        func_ovl17_09_80044FE0(D_ovl17_09_80046570 - 100.0f, 0.0f, 1500.0f, &cell, 2);
+        func_ovl17_09_80044FE0(D_ovl17_09_80046570 - 100.0f, 0.0f, 1500.0f, PORT_HOST(&cell, cellOut), 2);
+        PORT_ONLY(cell = cellOut[0];)
         if (cell != last0) {
             last0 = cell;
             func_ovl17_09_80044FD0(cell, 0, 9, cell, 5, 0x15, 0x1800);
         }
-        func_ovl17_09_80044FE0(D_ovl17_09_80046574 + 100.0f, 0.0f, 1500.0f, &cell, 2);
+        func_ovl17_09_80044FE0(D_ovl17_09_80046574 + 100.0f, 0.0f, 1500.0f, PORT_HOST(&cell, cellOut), 2);
+        PORT_ONLY(cell = cellOut[0];)
         if (cell != last1) {
             last1 = cell;
             func_ovl17_09_80044FD0(cell, 0, 9, cell, 5, 0x15, 0x1800);

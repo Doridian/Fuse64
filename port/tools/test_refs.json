@@ -298,9 +298,9 @@
   "eeprom": "c1f50edcc3c44ef777dd4758f1cef3537339db88"
  },
  "jp/tas-2350M": {
-  "digest": "6fb07f63a261357ae12a037a999760b3fec3dbc8",
-  "digest_pools": "db375e368881e21ebbeb9ed224485d752fe178a8",
-  "eeprom": "1487c36ac3a482c70c4920a706b039b5226617bc"
+  "digest": "c0166f7c8054b6dbd88f39ea9e37282103aa6221",
+  "digest_pools": "028e73098b9cad3bd4def2a9614350965b552967",
+  "eeprom": "4b8c8133a4a88073978c1b75e8d2514a9bb7c40f"
  },
  "jp/tas-4908M": {
   "digest": "f74583b02e750fc770e00da29fe43888650c6c16",

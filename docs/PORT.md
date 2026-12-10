@@ -1067,8 +1067,8 @@ stage, to the last boss), so the port follows the movie itself; the
 `.m64` movies sync there too, past their reset (a power cycle) and to
 their ends, with each boot's seed as their own core gave it (since
 2026-12-10: docs/TAS.md, "The .m64 movies"), and the port follows 2053M's
-run to its end, 2350M's to a hang in its second part (a part per boot:
-docs/TAS.md, "On the port").
+run and 2350M's to their ends (a part per boot: docs/TAS.md, "On the
+port").
 
 ```
 make VERSION=jp                                    # the ELF, the plugins
@@ -1134,12 +1134,10 @@ references (`jp/tas-2053M`, `jp/tas-2350M`) are these runs. Since
 (docs/TAS.md, "The .m64 movies"), and they no longer desync in the first
 stage. Their whole runs so (jp, i386; docs/TAS.md, "On the port"):
 **2053M the same at every frame**, 317 and 84,714, to the any% ending,
-its reference (`jp/tas-2053M`) this run; **2350M the same for 317 and
-28,378, then the port hangs** in scene 33:18 (ovl_0B_02, after Blue
-Resort's last boss): at that frame a few models' positions and a flag
-differ, and `func_8022FDE8` (48600.c) loops for ever on a list that
-still holds an object while `func_8022FC90`'s count is 0. Left: that
-fix, then 2350M's reference (`jp/tas-2350M` is still the clock's run).
+its reference (`jp/tas-2053M`) this run; **2350M the same at every
+frame**, 317 and 214,040, to the 100% ending, its reference
+(`jp/tas-2350M`) this run, after the third fix below (until it the port
+hung at the second boot's frame 28,378, in scene 33:18).
 
 That 4908M run was mupen64plus 2.6.0's, desynced in the first stage. Its
 whole-game run on BizHawk's core (2026-11-22, i386 and x86-64) is **the
@@ -1152,7 +1150,7 @@ data out of the executable, 332dcc77's calls), on i386 and x86-64
 (non-ASan): both parts every frame the same, the digest's hashes and
 the save test.py's; and on 2026-12-04 (175e77b0 with #31, BizHawk's core
 built on NixOS: tools/bizhawk_core.sh), the same on i386 and x86-64. Two differences in the port's
-game code were in the way, both found by the digest's first differing
+game code were in the way (2350M's run a third, the last below), the two found by the digest's first differing
 frame, a hardware watchpoint on the port (gdb) and breakpoints on
 BizHawk's core (`tools/tas.py`'s `breaks`) on the function the
 watchpoint named:
@@ -1175,6 +1173,34 @@ watchpoint named:
   reads ZeroJump's page (word 0x40, 0, then the words at 0x10 and 0x18
   as floats). Under `TARGET_PC` the port reads them with
   `port_null_word` ("Reads through NULL").
+- **2350M, second boot's frame 28,378 (2026-12-10): the port hung in
+  33:18**, leaving Blue Resort's last boss (137:16, ovl_13_02), with
+  every frame before it the same. The exit's `func_8022FDE8` (48600.c)
+  frees every object and spun: its list held objects while the count
+  `func_8022FC90` checks (`D_802A56FC`) was 0, so each free returned -1.
+  Counting each object's allocation and free (a flag per pool entry)
+  showed the boss room's exit handler (func_ovl13_02_8004B3F0, message
+  1) freeing nine planks of the bridge (`D_ovl13_02_8004DD68[1-9]`)
+  already freed: the RDRAM of the emulator's run (`--dump`) had those
+  pointers NULL and plank 0's set, the port the reverse. Each plank
+  that falls has a task (func_ovl13_02_8004A8E0, its index the task's
+  argument) that asks 0x0D08 (func_8026DCAC) for the plank's cell with
+  an `s32 p[3]`, frees the plank and clears its pointer; func_8026DCAC
+  writes six words (its `Unk8026DCAC`, the cell and the position in it).
+  On the N64 the last three land in unused words of the 0x90-byte frame
+  (p at 0x78); on i386 clang put the index after `p`, so every task
+  cleared plank 0's pointer instead of its own (gdb: n was 0 at the
+  free, 1 at the task's start).
+  The port gives the buffer six words (`s32 p[PORT_DCAC_LEN]`, as
+  54E40.c's and 5E3F0.c's callers had). A scan of every caller of
+  func_8026DCAC and of the overlays' 0x0D08 found two more with too little
+  room: ovl_13_02's func_ovl13_02_8004A844 (`s32 p[3]`) and ovl_17_09's
+  func_ovl17_09_80044198 (one `s32`, which keeps its IDO slot: the port
+  passes a six-word buffer and copies the first). 2053M's run, which
+  fights the same boss, passed 33:18 in sync every time, and on x86-64 the extra words fell on
+  nothing the task reads (2350M's route the same to frame 30,000
+  without the fix). ASan would have reported the write; the route's
+  ASan runs ("Off the route") were 4908M's.
 
 Replays are exactly repeatable: three runs each on i386 and x86-64 give
 the same digest and save, and the two hosts' digests agree on every

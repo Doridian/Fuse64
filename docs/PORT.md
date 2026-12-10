@@ -2784,6 +2784,32 @@ ASan) and eu's seed 1 didn't run. i386 against x86-64
 (`stages.py cmp`): the same hashes, every retrace, in the stage runs the
 x86-64 build finished (us 24 whole and 13 in part, eu 10 and 6).
 
+The 2026-12-10 runs (on 60d45925, `--renderer hle-sw`, x86-64 check
+builds and i386 ASan and UBSan with the arena, `PORT_GL=OFF`) took up
+what those left. Every run went to its end with no report and no
+scatter line, and nothing needed a fix:
+
+| build | test.py's 7 | 78 stage runs | monkey (of 238) |
+|---|---|---|---|
+| jp, check build, seed 1 | 7 | 78 | |
+| jp, i386, ASan and UBSan | 7 | | 238 |
+| us, check build, seed 1 | | | attract, and 43 of the 129 past the first 109 |
+| us, check build, seed 2 | | | attract, and 25 of the 75 past the first 163 |
+| us, check build, seed 3 | | | attract, and 47 of the 139 past the first 99 |
+| eu, i386, ASan and UBSan | | | 80 of the 159 past the first 79 |
+
+The scenarios gave the references. "Past the first N" is stages.py's
+order for the 78 targets, seeds 1-3 and `--extra` (the attract run, the
+menus' three, then each target's three seeds; the earlier sweep ran
+them in that order), and a sample is every second (eu) or third (us)
+run of it, to keep each set within about two hours
+(`scratch/sweep-20261210/slice.py` in the main checkout, not committed). The
+attract run, given `--timeout 14400`, took about 95 minutes in each
+check build beside about 35 other runs, all 30000 retraces, with the
+same hashes in the three seeds. Left: the rest of those samples (us
+seed 1 86 runs, seed 2 50, seed 3 92; eu i386 79), eu's check build
+seed 1, and eu's seeds 2 and 3 past their 96.
+
 **Every room** (us, 2026-11-27, check build seed 1): `rooms.py run` gives
 the port `PORT_SCATTER_OUT` (`OUT/<tag>.scat`), so the check build
 replays the census's 286 entries, the extras and the room monkey's 248
@@ -5174,7 +5200,8 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   with no report. On 2026-11-21 both ran all of them (238 with
   `--extra`) in us, eu and jp, with no report ("The scattered layout").
   On i386 under ASan and UBSan (2026-11-22) us ran all 238 and eu 79,
-  with no report; jp's are left.
+  with no report; on 2026-12-10 jp ran all 238 and eu 80 more (every
+  second of the rest), with no report ("The scattered layout").
   Coverage went from 51.6% to 56.6% of the lines; the stage overlays
   gained little, since what they don't run is behind the room's
   progress. Both a monkey that keeps away from its own bombs and one
@@ -5193,10 +5220,15 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   seeds 1, 2 and 3 and eu and jp with seed 1 (2026-11-21, all 238);
   after the overlays' .bss split (2026-11-22) us with seeds 1, 2 and 3
   and eu with 2 and 3, the monkey's in part (99 to 163 of 238). Every
-  name has a size now (`D_802AD0E0` its room). Left:
-  - jp after the .bss split (the check build, i386 ASan), and the
-    monkey's runs the 2026-11-22 sweep didn't reach (the table in "The
-    scattered layout"), with a longer `--timeout` for the attract run.
+  name has a size now (`D_802AD0E0` its room). jp after the split
+  (2026-12-10: the check build, seed 1, test.py's 7 and the 78 stage
+  runs; i386 ASan and UBSan, the 7 and the monkey's 238) reports
+  nothing, and so do us's check builds' attract runs (seeds 1-3, with a
+  longer `--timeout`) and a third of the monkey runs the 2026-11-22
+  sweep didn't reach (115 of 343). Left:
+  - The rest of the unreached monkey runs (us's check builds 228, eu's
+    seeds 2 and 3 142 each, eu's seed 1 all; the table in "The
+    scattered layout").
   - The overlays' .bss: 19 groups of two or three names the code reaches
     one from another keep the N64's order.
   - A walk that ends at a name placed before it runs once and shows

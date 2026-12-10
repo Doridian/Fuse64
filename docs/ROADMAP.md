@@ -469,10 +469,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       maps, the stored tables and the sound (WAVs, VADPCM encoded again
       in C bit for bit as tools/assetlib/bm64sound.py does) too;
       `NAME.hd.png` textures k times as large drawn by gl-fast scaled,
-      `--no-hd-textures`; us's quick tier from the pack the ROM's;
-      the sequences from MIDI files and the voice scripts from text too;
-      docs/PORT.md, "Resource packs"). Left: the page's pack upload, eu's
-      and jp's quick tier from their packs on the port.
+      `--no-hd-textures`; the quick tier from us's, eu's and jp's packs
+      the ROM's; the sequences from MIDI files and the voice scripts from
+      text too; the page's pack (its file picker, `?pack=URL`, kept in
+      IndexedDB) and the native ROM finder's; docs/PORT.md, "Resource
+      packs"). Left: a pack without the code (DozerEncore's `--no-code`).
 - [ ] **Hosts and packages**: every host in docs/PORT.md's "Status",
       a real Mac, packages, a hosted page; no binary published while it
       carries the ROM's data (the executable and the `.wasm` take it from

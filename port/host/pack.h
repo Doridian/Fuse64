@@ -16,6 +16,7 @@
 /* ---- pack.c ---------------------------------------------------------------- */
 
 int pack_is_pack(const char *path);         /* a zip, or a directory with pack.yaml */
+int pack_is_ours(const char *path);         /* and this build's version's (format 1) */
 /* the ROM image the pack makes (malloc'd); *edited: 1 if it isn't the ROM
    the pack was made from */
 uint8_t *pack_build_rom(const char *path, uint32_t *size, int *edited);

@@ -293,9 +293,9 @@
   "wav": "98b860a2003417f2e937db7cbf954ac4ed7e715a"
  },
  "jp/tas-2053M": {
-  "digest": "3e3d6f9ee70c870fd347491b6ef37ea845765a5f",
-  "digest_pools": "19fb27165b2b12ee738f17f48c9e31c6cee2352c",
-  "eeprom": "1487c36ac3a482c70c4920a706b039b5226617bc"
+  "digest": "9b899cead85377b9ad81ef60f1ed3df3bb99eb26",
+  "digest_pools": "0643ec802d11c0e11257e5630fad1a42f70129af",
+  "eeprom": "c1f50edcc3c44ef777dd4758f1cef3537339db88"
  },
  "jp/tas-2350M": {
   "digest": "6fb07f63a261357ae12a037a999760b3fec3dbc8",

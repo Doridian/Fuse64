@@ -46,7 +46,12 @@ Targets (the sets):
   frame relative to its frame 541 (part 1), with its generator and its
   stage words set there (emu_digest.py --segment), to 150000 retraces:
   every stage and boss of the route, the ending (28:17) and its credits.
-  It follows the movie in us and eu too.
+  It follows the movie in us and eu too.  seg:56:16:537:206625:2350M,
+  2350M's "100%" route the same way (build/tas/2350M.digest.txt, test.py
+  tas's), to 230000: every world's stages again for their gold cards,
+  Rainbow Palace and the other ending (28:16); the emulator follows the
+  movie there scene for scene (jp, 2026-12-10), the port hangs in 33:18
+  at frame 28663 (docs/TAS.md, "On the port").
 
 `=FRAMES` after a target sets its retraces.  The emulator's digest is
 kept and reused (delete it to run the emulator again).
@@ -88,7 +93,7 @@ for _i, _s in enumerate(range(144, 154)):
 BATTLE = range(144, 154)
 EXTRA = ["28:16=70000", "28:17=70000", "29:16=20000", "attract=30000", "21:16=8000", "22:16=6000",
          "23:16=20000", "24:16=6000", "155:16=6000"]
-TAS_ROUTE = ["seg:56:16:541:73577=150000"]
+TAS_ROUTE = ["seg:56:16:541:73577=150000", "seg:56:16:537:206625:2350M=230000"]
 OVLS = ["20:16=6000", "menu:pak=3000", "menu:options=4000", "menu:options@m1=8000", "menu:options@m2=8000",
         "menu:custom=4000", "menu:custom@m1=8000", "menu:custom@m2=8000",
         "37:16", "37:16@m1", "38:16", "38:16@m1"]
@@ -262,10 +267,11 @@ def one(a, tok):
     v = a.ver
     tok, _, nframes = tok.partition("=")
     seg = None
-    if tok.startswith("seg:"):      # seg:N:S:FROM:TO: 4908M's run from its frame FROM (to TO)
-        _, n, sub, f0, f1 = tok.split(":")
-        seg = (int(f0), int(f1))
-        tok = f"{n}:{sub}@seg{f0}"
+    if tok.startswith("seg:"):      # seg:N:S:FROM:TO[:MOVIE]: a movie's run (4908M's) from its frame FROM (to TO)
+        _, n, sub, f0, f1, *movie = tok.split(":")
+        movie = movie[0] if movie else "4908M"
+        seg = (int(f0), int(f1), os.path.join(ROOT, "build/tas/%s.digest.txt" % movie))
+        tok = f"{n}:{sub}@seg{f0}" + ("" if movie == "4908M" else "_" + movie)
         nframes = nframes or str(1300 + int((seg[1] - seg[0]) * 1.2) + 400)
     warp, _, kind = tok.partition("@")
     tag = tok.replace(":", "_").replace("@", "_")
@@ -304,7 +310,7 @@ def one(a, tok):
     cmd += ["--warp", warp] if warp else []
     cmd += ["--input", inp] if inp else []
     cmd += ["--eeprom", eep] if eep else []
-    cmd += ["--segment", "%s:1:%d:st" % (TAS, seg[0])] if seg else []
+    cmd += ["--segment", "%s:1:%d:st" % (seg[2], seg[0])] if seg else []
     if not os.path.exists(emu) or os.path.getsize(emu) == 0:
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=a.emu_timeout)

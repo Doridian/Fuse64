@@ -1064,10 +1064,10 @@ on the port (jp), as DozerEncore's TAS is ("Replaying it on the port" in
 its docs/PORT.md), through the digest's pads by frame. 4908M's emulator
 run is BizHawk 2.8's own core's, which plays the movie to its end (every
 stage, to the last boss), so the port follows the movie itself; the
-`.m64` movies sync there too, past their reset (a power cycle) and on
-through the stages, with each boot's seed as their own core gave it
-(since 2026-12-10, as far as checked: docs/TAS.md, "The .m64 movies"),
-and the port follows those emulator runs (2350M's two boots as parts:
+`.m64` movies sync there too, past their reset (a power cycle) and to
+their ends, with each boot's seed as their own core gave it (since
+2026-12-10: docs/TAS.md, "The .m64 movies"), and the port follows 2053M's
+run to its end, 2350M's to a hang in its second part (a part per boot:
 docs/TAS.md, "On the port").
 
 ```
@@ -1132,11 +1132,14 @@ same**: 2053M's 317 and 84,562, 2350M's 317 and 221,182; the test's
 references (`jp/tas-2053M`, `jp/tas-2350M`) are these runs. Since
 2026-12-10 the emulator plays them with the seeds of their own core
 (docs/TAS.md, "The .m64 movies"), and they no longer desync in the first
-stage; the port follows 2350M's first 15,000 retraces with them (jp,
-i386: 317 and 13,250 frames the same, through the first stage cleared
-and played again), but the whole runs and the references from them are
-still to be made (the digests in build/tas/ removed, `test.py tas ...
---save`).
+stage. Their whole runs so (jp, i386; docs/TAS.md, "On the port"):
+**2053M the same at every frame**, 317 and 84,714, to the any% ending,
+its reference (`jp/tas-2053M`) this run; **2350M the same for 317 and
+28,378, then the port hangs** in scene 33:18 (ovl_0B_02, after Blue
+Resort's last boss): at that frame a few models' positions and a flag
+differ, and `func_8022FDE8` (48600.c) loops for ever on a list that
+still holds an object while `func_8022FC90`'s count is 0. Left: that
+fix, then 2350M's reference (`jp/tas-2350M` is still the clock's run).
 
 That 4908M run was mupen64plus 2.6.0's, desynced in the first stage. Its
 whole-game run on BizHawk's core (2026-11-22, i386 and x86-64) is **the
@@ -1777,8 +1780,17 @@ A warp enters a room as nothing before it has left it: no switch
 pressed, no door open, a boss in its first phase. 4908M's route
 (rooms.py's `tas`: the movie's pads from a warp to 56:16, in us, eu and
 jp) plays every stage and boss of the any% route, so it reaches those
-states; `port/tools/route.py` (port only, no emulator) plays the route
-to a **branch point** and gives controller 1 to the monkey there:
+states. Since 2026-12-10 the set has 2350M's "100%" route the same way
+(`seg:56:16:537:206625:2350M`, from build/tas/2350M.digest.txt, test.py
+tas's): every world's stages again for their gold cards, then Rainbow
+Palace and the other ending. In jp the emulator's run from the warp
+follows the movie's, every one of its 199 scene runs at the same frame
+to the ending (28:16); the port follows it, the same at every frame, to
+frame 28,662 and then hangs in scene 33:18 as the movie's replay does
+(docs/TAS.md, "On the port"), so neither its coverage nor branches from
+it are measured yet. `port/tools/route.py` (port only, no emulator)
+plays the route to a **branch point** and gives controller 1 to the
+monkey there:
 
 ```
 port/tools/route.py points ROUTE [--every N]                  # the branch points
@@ -1786,7 +1798,7 @@ port/tools/route.py run BUILD OUT ROUTE [--seeds 1,2,3] [--every N] [--flee 1] [
 ```
 
 - ROUTE is the route's digest: rooms.py's `OUT/56_16_seg541.emu.txt`
-  (the emulator's, from `--set tas`), or the port's own digest of that
+  (the emulator's, from `--set tas`; 2350M's `56_16_seg537_2350M.emu.txt`), or the port's own digest of that
   replay (the same pads). The run replays it (`--replay`, `PORT_WARP=56:16`,
   story.<v>.eep, PORT_SEED 0x1997, PORT_NO_DRAW) with
   `PORT_REPLAY_END=FRAME` (input.c: the last part ends before that
@@ -5204,9 +5216,10 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     Left: what neither the any% route nor random play reaches (Rainbow
     Palace's later rooms, the switches, paths and boss phases a TAS
     skips: a goal-directed run, or 2350M's "100%" route, which since
-    2026-12-10 syncs on BizHawk's core, its reset a power cycle and each
-    boot's seed its own core's, as far as checked (eleven stages), but
-    has no route yet: docs/TAS.md, "The .m64 movies"); eu and jp off the route (their routes are
+    2026-12-10 syncs to its end on BizHawk's core, its reset a power
+    cycle and each boot's seed its own core's, and is rooms.py's second
+    `tas` route, but the port hangs on it at frame 28,662, in 33:18:
+    docs/TAS.md, "On the port"); eu and jp off the route (their routes are
     rooms.py's `tas`, digests not kept); i386 and Windows.
   - The default build itself ("The default layout", 2026-11-27): each
     fixed-address name is an object of its own and there is no

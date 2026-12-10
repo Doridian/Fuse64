@@ -11,8 +11,8 @@ MOVIE is a known movie's id (`tas.py fetch` lists them and downloads one
 into build/tas/movies/ if it isn't there) or a path to a .bk2 or .m64.
 docs/TAS.md has the details, and how far the movies sync: 4908M to its
 end on BizHawk's own core (--bizhawk build/tas/bizhawk/dist, built by
-tools/bizhawk_core.sh), the .m64 movies there too with each boot's seed
-as their own core gave it (MOVIES' "seeds", --seeds), as far as checked.
+tools/bizhawk_core.sh), the .m64 movies there too, to their ends, with
+each boot's seed as their own core gave it (MOVIES' "seeds", --seeds).
 
 The movie's input is played by tools/src/m64p_inputscript.c, by frame
 (BizHawk's .bk2: one line per VI, BizHawk's first two VIs before it) or by
@@ -96,7 +96,10 @@ MOVIES = {
         # core (docs/TAS.md, "The .m64 movies"): the clock's, as that core
         # times the boot; BizHawk's core times it otherwise (119457098, 55725016)
         "seeds": [119457058, 55724768],
-        "stage_times": [1473, 338, 2161, 3268, 3859, 448, 4206, 2559, 7536, 459, 4136],
+        # BizHawk's core with these seeds, to the movie's end in the last
+        # boss's fight (ovl_10_13, where the timer starts over once: 426)
+        "stage_times": [1473, 338, 2161, 3268, 3859, 448, 4206, 2559, 7536, 459, 4136, 2196, 3858, 434,
+                        5164, 1881, 6783, 1384, 8439, 426],
     },
     "2350M": {
         "page": "https://tasvideos.org/2350M",
@@ -105,7 +108,12 @@ MOVIES = {
         "file": "zvsp-bomberman64-100p.m64",
         "sha1": "9019259d65f004a73fb11ae2256175e390e15a31",
         "seeds": [119457058, 55724768],     # as 2053M's
-        "stage_times": [1428, 11669, 1071, 8539, 5959, 138, 13949, 3589, 1068, 13619, 3036],
+        # to the movie's end in Rainbow Palace's last fight (ovl_12_05,
+        # 2026-12-10); 1428, 11669, 13619 and 3036 as its encode's clear
+        # screens show them
+        "stage_times": [1428, 11669, 1071, 8539, 5959, 138, 13949, 3589, 1068, 13619, 3036, 3684, 11218,
+                        7171, 1068, 8806, 2578, 14554, 3616, 1064, 11411, 4774, 2319, 14344, 1386, 20506,
+                        7574, 408, 1498, 7856, 2071, 10121, 206],
     },
 }
 

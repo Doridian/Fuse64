@@ -388,11 +388,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       fixed; after them the 243 branch runs (seeds 1-3) report nothing
       under ASan and UBSan or the scattered check (seed 1). Left: what neither the any% route nor random play reaches
       (Rainbow Palace's later rooms, the paths and phases a TAS skips;
-      2350M's "100%" now syncs on BizHawk's core, its reset a power
-      cycle and each boot's seed its own core's, Mupen64 0.5's
-      recompiler's (2026-12-10: its first eleven stages checked), but
-      the whole run and a route from it, so its coverage, are still to
-      do: docs/TAS.md, "The .m64 movies"),
+      2350M's "100%" now syncs to its end on BizHawk's core, its reset
+      a power cycle and each boot's seed its own core's, Mupen64 0.5's
+      recompiler's (2026-12-10), and is rooms.py's second `tas` route,
+      but the port hangs on it in 33:18, so its coverage is still to
+      do: docs/TAS.md, "The .m64 movies", "On the port"),
       and eu and jp off the route (docs/PORT.md, "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
@@ -418,8 +418,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       "The TAS"). The `.m64` movies' emulator runs with the clock's
       seeds (which desync in the first stage) are equal at every frame;
       since 2026-12-10 the emulator plays them with their own core's
-      seeds, which sync (docs/TAS.md), and the whole runs on the port
-      are to do again.
+      seeds, and both sync to their ends (docs/TAS.md). 2053M's run is
+      equal on the port at every frame (317 and 84,714, to the ending);
+      2350M's to frame 28,378 of its second boot, where the port hangs
+      in scene 33:18 (a list with an object and a count of 0 in
+      48600.c's func_8022FDE8): left.
 - [ ] **Graphics**: what the RDP draws checked against angrylion task by
       task (`gfx_ref.py`), and an OpenGL renderer beside the software one.
       Done: the HLE front end (`--renderer hle-sw`), the microcode's RDP

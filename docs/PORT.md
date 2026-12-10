@@ -1811,10 +1811,9 @@ states. Since 2026-12-10 the set has 2350M's "100%" route the same way
 tas's): every world's stages again for their gold cards, then Rainbow
 Palace and the other ending. In jp the emulator's run from the warp
 follows the movie's, every one of its 199 scene runs at the same frame
-to the ending (28:16); the port follows it, the same at every frame, to
-frame 28,662 and then hangs in scene 33:18 as the movie's replay does
-(docs/TAS.md, "On the port"), so neither its coverage nor branches from
-it are measured yet. `port/tools/route.py` (port only, no emulator)
+to the ending (28:16); the port follows it, the same at every frame,
+all 213,837 (since the plank fix of "The TAS"; docs/TAS.md, "On the
+port"). Its coverage and branches are below. `port/tools/route.py` (port only, no emulator)
 plays the route to a **branch point** and gives controller 1 to the
 monkey there:
 
@@ -1900,6 +1899,41 @@ cut for time: about two hours a set of 243 at 15 at a time). The two:
   same file's 800431C4 does.
 
 The route's digest is the emulator's after both, every frame.
+
+**2350M's route** (jp, x86-64, 2026-12-10, a coverage build of jp):
+the route alone (230,000 retraces) and random play from its 254 points
+with `--every 1000` (its room entries, each visit its own point since
+`N:S#2`, and the boss fights every 1000 frames), seeds 1, 2 and 3, 762
+runs (about an hour at 12 at a time); all exited 0. Lines run of
+151,451:
+
+| | route | + branches |
+|---|---|---|
+| total | 56.3% | 61.6% |
+| main code (src/*.c) | 68.3% | 72.1% |
+| ovl_0C (Green Garden) | 63.4% | 66.7% |
+| ovl_0D (Blue Resort) | 70.2% | 75.8% |
+| ovl_0E (Red Mountain) | 65.2% | 69.2% |
+| ovl_0F (White Glacier) | 72.6% | 81.1% |
+| ovl_10 (Black Fortress) | 56.6% | 59.9% |
+| ovl_12 (Rainbow Palace) | 77.4% | 79.8% |
+| ovl_13-15 (the last bosses) | 62.6% | 81.2% |
+
+Rainbow Palace, which 4908M's route skips, is run by the route itself
+(ovl_12_05 86%, 12_06 79%, 12_01 66%), and the branches add most in the
+last bosses (ovl_15_02 46% to 69%, 15_01 60% to 86%, 14_02 61% to 80%,
+14_01 65% to 82%, 13_01 68% to 87%) and in ovl_0A_02 (39% to 71%)
+and ovl_0B_02 (78% to 96%). Not yet run with FLEE, and not set
+against 4908M's (us's) table, which counts the room sets too. The route
+alone under ASan and UBSan (jp, x86-64, the arena,
+`PORT_SANITIZE_RECOVER`; its digest still the emulator's at every
+frame) gave one kind of report, in ovl_0D_03's func_ovl0D_03_800457F8
+(and ovl_0D_02's func_ovl0D_02_80045274 has the same code): the debris spawned at a random
+one of 11 corners, `&tbl[idx][0][r]` over a `Vec3f [3][4]`, flat on the
+N64 and on the host too, but out of the row's bounds; under `TARGET_PC`
+they index `[r / 4][r % 4]`, as ovl_0B_02's table, and the route then
+reports nothing (and is the emulator's at every frame). (The plank fix above
+came first: before it ASan would have reported its stack write.)
 
 #### Coverage
 
@@ -5276,8 +5310,10 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     skips: a goal-directed run, or 2350M's "100%" route, which since
     2026-12-10 syncs to its end on BizHawk's core, its reset a power
     cycle and each boot's seed its own core's, and is rooms.py's second
-    `tas` route, but the port hangs on it at frame 28,662, in 33:18:
-    docs/TAS.md, "On the port"); eu and jp off the route (their routes are
+    `tas` route, the port the same on it at every frame since the
+    plank fix ("The TAS"), its branches run in jp: "Off the route";
+    FLEE on it and its branches under ASan are left); eu and jp off the
+    route (their routes are
     rooms.py's `tas`, digests not kept); i386 and Windows.
   - The default build itself ("The default layout", 2026-11-27): each
     fixed-address name is an object of its own and there is no

@@ -397,8 +397,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       2350M's "100%" now syncs to its end on BizHawk's core, its reset
       a power cycle and each boot's seed its own core's, Mupen64 0.5's
       recompiler's (2026-12-10), and is rooms.py's second `tas` route,
-      but the port hangs on it in 33:18, so its coverage is still to
-      do: docs/TAS.md, "The .m64 movies", "On the port"),
+      the port the same on it at every frame since the plank fix; its
+      route and 762 branches (jp, seeds 1-3) run 56.3% and 61.6% of the
+      lines, Rainbow Palace 77-80%, the last bosses 63% to 81%; UBSan
+      found a flat table walk (two Blue Resort overlays' copies), fixed:
+      docs/PORT.md, "Off the route"),
       and eu and jp off the route (docs/PORT.md, "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.

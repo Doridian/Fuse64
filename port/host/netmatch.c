@@ -22,8 +22,9 @@
  *
  * SPEC is key=value pairs separated by commas:
  *   room=NAME     the room (a matchbox room: the path; or the whole url, ws://...);
- *                 room=new: a new room, its code made up (5 letters and digits) and logged
- *   server=URL    the signaling server (default ws://127.0.0.1:3536)
+ *                 room=new: a new room, its code made up (5 letters and digits) and logged;
+ *                 none, in a window: the lobby screen's form asks (netscreen.c; --online)
+ *   server=URL    the signaling server (default ws://127.0.0.1:3536; the form: the last one)
  *   players=N     the players, one a peer (1 to 4); without it, the lobby (netlobby.c)
  *                 decides them: the host starts the match with the peers in the room
  *   player=K|auto this peer's player, 1 to N, or auto (default): by the
@@ -120,7 +121,7 @@ unsigned nm_cpu_from[NS_MAXP] = { ~0u, ~0u, ~0u, ~0u };
 static int init_status;         /* the lobby's, before the boot: the run's then */
 
 /* a room's code (room=new): 5 of 32 letters and digits, none to mistake for another */
-static void new_code(char *out) {
+void nm_new_code(char *out) {
     static const char a[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     unsigned char r[5] = { 0 };
     FILE *f = fopen("/dev/urandom", "rb");
@@ -138,12 +139,15 @@ static void new_code(char *out) {
     out[5] = 0;
 }
 
+static int live_spec;           /* pads=, before a spectator's */
+
 static void parse(const char *spec) {
     static char buf[2048];
-    char server[256] = "ws://127.0.0.1:3536", *p, *next;
+    char *server = opt.server, *p, *next;
     int ice_set = 0, players_set = 0;
     char *room = opt.room;
     room[0] = 0;
+    snprintf(server, sizeof opt.server, "%s", NM_SERVER);
     opt.players = 2;
     opt.player = 0;
     opt.delay = 3;
@@ -172,7 +176,7 @@ static void parse(const char *spec) {
         if (!strcmp(p, "room"))
             snprintf(room, sizeof opt.room, "%s", v);
         else if (!strcmp(p, "server"))
-            snprintf(server, sizeof server, "%s", v);
+            snprintf(server, sizeof opt.server, "%s", v);
         else if (!strcmp(p, "players"))
             opt.players = atoi(v), players_set = 1;
         else if (!strcmp(p, "player"))
@@ -221,7 +225,7 @@ static void parse(const char *spec) {
         else if (!strcmp(p, "watch"))
             opt.watch = atoi(v);
         else if (!strcmp(p, "ready"))
-            opt.ready = atoi(v);
+            opt.ready = atoi(v), opt.ready_set = 1;
         else if (!strcmp(p, "start"))
             opt.start = atoi(v);
         else if (!strcmp(p, "name"))
@@ -247,18 +251,31 @@ static void parse(const char *spec) {
     }
     if (!ice_set)
         opt.ice[opt.nice++] = "stun:stun.l.google.com:19302";
-    if (!room[0])
-        host_fatal("--netplay: room=NAME (the room every peer of the match joins), or room=new");
+    opt.lobby = !players_set;
+    live_spec = opt.live;
+    if (!room[0]) {
+        /* (in a window the lobby screen's form asks for it: netscreen.c) */
+        if (!opt.screen || !nm_form_able())
+            host_fatal("--netplay: room=NAME (the room every peer of the match joins), or room=new");
+        opt.form = 1;
+        if (!opt.ready_set)
+            opt.ready = 0;      /* (as the page's form: ready by hand) */
+    }
+}
+
+/* the room, the server and the role, given or from the form: the url, the checks */
+static void settle(const char *spec) {
+    char *room = opt.room, *server = opt.server;
     if (!strcmp(room, "new")) {
-        new_code(room);
+        nm_new_code(room);
         opt.host = 1;
         host_log("netplay: a new room, its code %s (the others join with room=%s)\n", room, room);
     }
     if (opt.want == NM_WATCH)
         opt.watch = 1;
+    opt.live = live_spec;
     if (opt.watch)
         opt.want = NM_WATCH, opt.live = 0;
-    opt.lobby = !players_set;
     if (strstr(room, "://"))
         snprintf(opt.url, sizeof opt.url, "%s", room);
     else
@@ -283,8 +300,20 @@ void host_netmatch_init(const char *spec) {
     host_netplay_active = 1;
     for (int i = 0; i < NS_MAXP; i++)
         nm_cpu_from[i] = ~0u;
-    if (opt.lobby)
+    for (;;) {
+        /* (no room given, a window: the form, and back to it when the lobby is left or
+           refuses; the window's quit ends the run) */
+        if (opt.form && nm_form()) {
+            init_status = 3;
+            break;
+        }
+        settle(spec);
+        if (!opt.lobby)
+            break;
         init_status = nm_lobby();
+        if (!init_status || !opt.form || opt.gave_up || host_quit_requested())
+            break;
+    }
     if (host_players < opt.players)
         host_players = opt.players;
     host_eeprom_blank = !opt.save_own;

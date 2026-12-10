@@ -80,7 +80,12 @@ logged), in lockstep and with rollback.  Then the lobby screen
 (port/host/netscreen.c): a host in a window of SDL's dummy driver
 (nothing shown) chooses player 2, ready and the start with scripted keys
 and a game controller's buttons, a headless player joins; the host must
-be player 2, both hashes the same (skipped where there is no window).
+be player 2, both hashes the same (skipped where there is no window);
+and its form (no room= given): two peers in windows type the room's
+code, the host its name with keys, the other on the on-screen keyboard
+with a controller's buttons, Host and Join, the second Leaves the lobby
+back to the form and Joins again; the names in the roster, both hashes
+the same, the form's choices kept in --save-dir's netplay.txt.
 --rtc names the builds whose
 processes play the WebRTC and lobby matches instead, peer k of each match
 the k-th of them round robin, the references still the first BUILD's
@@ -643,12 +648,12 @@ def webrtc(builds, rom, script, env, tmp, qemu=None, timeout=300):
             sp = "room=SCRN2,server=ws://127.0.0.1:%d,ice=none,wait=30,pace=0,frames=300,seed=2" % port
             wenv = dict(env, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
                         PORT_LOBBY_KEYS="@2 pad-right right ok pad-down pad-a down ok", PORT_LOBBY_SHOT=shots)
-            host = subprocess.Popen(exe_of(build, qemu) + ["--renderer", "soft", "--save-dir", save[0], "--netplay",
+            host = subprocess.Popen(peer_exe(0) + ["--renderer", "soft", "--save-dir", save[0], "--netplay",
                                     sp + ",host=1,ready=0,name=Host,hashes=" + hashes[0], rom],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=wenv,
                                     stdin=subprocess.DEVNULL)
             time.sleep(0.5)
-            peer = subprocess.Popen(exe_of(build, qemu) + ["--headless", "--save-dir", save[1], "--input", script,
+            peer = subprocess.Popen(peer_exe(0) + ["--headless", "--save-dir", save[1], "--input", script,
                                     "--netplay", sp + ",hashes=" + hashes[1], rom], stdout=subprocess.DEVNULL,
                                     stderr=subprocess.PIPE, text=True, env=env, stdin=subprocess.DEVNULL)
             errs, codes = [], []
@@ -680,6 +685,67 @@ def webrtc(builds, rom, script, env, tmp, qemu=None, timeout=300):
                             "the hashes the same; %d pictures of the screen" % (got[0].count("\n"), n)))
 
         screen()
+
+        def form():
+            """the lobby screen's form (netscreen.c), no room= given: two peers in windows (SDL's
+            dummy driver) type the room's code; the host its name with keys and Host, the other
+            its name on the on-screen keyboard with a game controller's buttons and Join, then
+            Leave from the lobby, back to the form, Join again; ready, the host's start=2; both
+            hashes the same, the names in the roster and the form's choices kept in --save-dir"""
+            import time
+            name = "lobby form"
+            save = [os.path.join(tmp, "save-form-%d" % k) for k in range(2)]
+            hashes = [os.path.join(tmp, "form-%d.txt" % k) for k in range(2)]
+            for d in save:
+                os.makedirs(d, exist_ok=True)
+            sp = "server=ws://127.0.0.1:%d,ice=none,wait=30,pace=0,frames=300,seed=2" % port
+            keys = ["text:FORM2 tab tab tab text:Hosty ok left ok @2 ready",
+                    "text:FORM2 pad-down pad-down pad-down pad-a pad-down pad-right pad-right pad-a pad-down "
+                    "pad-down pad-right pad-a pad-b pad-a pad-start pad-start @2 down down down ok +300 pad-start "
+                    "@2 pad-y"]
+            procs = []
+            for k in range(2):
+                if k:
+                    time.sleep(0.5)
+                wenv = dict(env, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PORT_LOBBY_KEYS=keys[k])
+                procs.append(subprocess.Popen(peer_exe(0) + ["--renderer", "soft", "--save-dir", save[k]] +
+                                              (["--input", script] if k else []) +
+                                              ["--netplay", sp + (",start=2" if not k else "") + ",hashes=" +
+                                               hashes[k], rom], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                              text=True, env=wenv, stdin=subprocess.DEVNULL))
+            errs, codes = [], []
+            for p in procs:
+                try:
+                    _, e = p.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    _, e = p.communicate()
+                    e += "\n(timed out)"
+                errs.append(e)
+                codes.append(p.returncode)
+            if "the lobby screen's form (" not in errs[0]:
+                out.append((name, True, "skipped: no window here (%s)" % next(
+                    (l for l in errs[0].splitlines() if l.startswith("SDL")), "a build without SDL")))
+                return
+            got = [open(h).read() if os.path.exists(h) else "" for h in hashes]
+            kept = open(os.path.join(save[1], "netplay.txt")).read() if os.path.exists(
+                os.path.join(save[1], "netplay.txt")) else ""
+            if codes != [0, 0]:
+                out.append((name, False, "exits %s: %s" % (codes, "\n".join(e[-600:] for e in errs))))
+            elif "player 1 Hosty" not in errs[1] or "player 2 Pq" not in errs[0]:
+                out.append((name, False, "the names aren't in the roster: " + errs[0][-600:]))
+            elif errs[1].count("netplay: the form: room FORM2, server ws://127.0.0.1:%d, joining as Pq" % port) != 2:
+                out.append((name, False, "the peer didn't join, leave and join again: " + errs[1][-600:]))
+            elif not got[0] or got[0] != got[1]:
+                out.append((name, False, "the hashes differ"))
+            elif "room=FORM2\nserver=ws://127.0.0.1:%d\nname=Pq\n" % port not in kept:
+                out.append((name, False, "the form's choices weren't kept: %r" % kept))
+            else:
+                out.append((name, True, "the keys, the on-screen keyboard and the buttons chose the room, the names, "
+                            "Host and Join (and Join again after Leave); %d frames, the hashes the same" %
+                            got[0].count("\n")))
+
+        form()
         # player 1 (the host's slot) leaving: battle's screens between rounds take every
         # controller, so the others press through them; outside battle (the mode menu)
         # controller 1 is the lowest-numbered player's still in (port/src/netcpu.c)

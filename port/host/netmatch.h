@@ -14,6 +14,7 @@
 #define NM_MAX_ICE 8
 #define NM_ID 40                /* a signaling server's id, at most (matchbox's: a UUID, 36) */
 #define NM_NAME 16
+#define NM_SERVER "ws://127.0.0.1:3536"  /* the signaling server when none is given (signal_server.py's) */
 #define NM_MAX_ENTRIES 16       /* the lobby's peers (NT_MAX_LINKS + 1 at most are reachable) */
 
 /* a lobby entry's slot besides a player's 0-3 */
@@ -22,7 +23,7 @@
 #define NM_WAIT 0xFE            /* waiting for a free slot (the lobby is full) */
 
 typedef struct {
-    char url[512], room[256];
+    char url[512], room[256], server[256];
     int players, player, delay, nice, save_own, live, frames, wait, pace, draw, loss, log;
     unsigned seed, from;
     const char *ice[NM_MAX_ICE];
@@ -35,6 +36,9 @@ typedef struct {
     int script, die_decide, die_lobby;                 /* (a check) this peer plays --input's script, whatever its player */
     char name[NM_NAME + 1];
     int screen, overlay;        /* a window's lobby screen (default 1), the match's overlay (default 0) */
+    int form;                   /* no room= given, a window: the lobby screen's form asks (netscreen.c) */
+    int ready_set;              /* ready= given */
+    int gave_up;                /* the lobby: no match after wait= (not back to the form) */
 } NmOpt;
 
 extern NmOpt nm_opt;
@@ -92,6 +96,15 @@ int nm_screen_begin(void);
 int nm_screen_tick(const NmLobbyView *v);
 void nm_screen_status(int kind, const char *fmt, ...);
 void nm_screen_end(int status, const NmLobbyView *v);
+/* the form before the lobby (netscreen.c), in a window when no room= was
+   given: the room's code, the server, the name, and Host, Join or Watch
+   into nm_opt (room, server, name, host, watch); 0, or 1: the window's
+   quit.  nm_form_able: there is a window for it */
+int nm_form_able(void);
+int nm_form(void);
+/* a room's code made up (room=new, the form's New room): 5 of 32 letters
+   and digits, none to mistake for another; out: 6 bytes */
+void nm_new_code(char *out);
 /* the match's overlay (netscreen.c): these lines over the picture (n 0: none) */
 void nm_overlay(const char *const *lines, int n);
 

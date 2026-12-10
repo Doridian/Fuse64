@@ -371,6 +371,7 @@ framebuffers come out the same after a rollback too).
 | lobby cpu | three players and a spectator, unpaced lockstep; player 3 killed at frame 1500 (`die=`): the CPU's from frame 1502, the other players' and the spectator's hashes the same, "the CPU's now" on each |
 | lobby cpu rollback | the same with delay 0, rollback 8, 20 ms of latency: the frames played ahead from F played again; F 1492-1493 |
 | lobby screen | a host in a window (SDL's dummy driver, soft) driven through the lobby screen by `PORT_LOBBY_KEYS` (a controller's d-pad right and the right key to "2", Enter; the d-pad down and A for Ready; down and Enter for Start) and a headless player: the host is player 2, 300 frames with the same hashes, 12 pictures of the screen written (`PORT_LOBBY_SHOT`); skipped without a window |
+| lobby form | two peers in windows without `room=`: the form (`PORT_LOBBY_KEYS`' `text:` types): the host types the room's code and its name, Host; the other types the code and its name on the on-screen keyboard with a controller's buttons (A, the d-pad, B to delete, Start), Join; it Leaves the lobby, is back in the form and Joins again; the names in the roster, 300 frames with the same hashes, the choices in `--save-dir`'s `netplay.txt` |
 | lobby cpu rounds | player 1 (the host's slot) killed at frame 1500, in the first round; 9000 frames: 4 rounds and 3 result screens after it, the other two players pressing through, every hash the same, the spectator's too |
 | lobby cpu menus | player 1 killed at frame 650, in the mode menu; player 2 plays the menus' script (`script=1`) from controller 1's place: the first arena at 1230 as with player 1, then 2 rounds |
 | lobby two leave | four players and a spectator, lockstep, 20% dropped: players 3 and 4 killed at frames 1500 and 1501, both the CPU's on every peer, the hashes the same |
@@ -589,7 +590,25 @@ that many.
   game's pictures), shown by video.c at 4:3 whatever the renderer: SDL's
   renderer (soft, hle-sw, gl read back) or the window's OpenGL context
   (gl, gl-fast: gfx_gl.c's `gfx_gl_picture`, a blit of a texture of its
-  own), scaled to the window, pillarboxed when it is wider. **On the
+  own), scaled to the window, pillarboxed when it is wider. **Its
+  form**: with no `room=` on the command line (`--netplay` without it,
+  or `--online`), a window asks first, as the page's Online match form
+  does: the room's code (New room makes one up; Host with none does
+  too), the signaling server (the command line's `server=`, else the
+  last one, else `ws://127.0.0.1:3536`, signal_server.py's; the page has
+  none by default, only a placeholder), a name, then Host, Join or
+  Watch, checked as the page checks them (letters, digits, - and _; a
+  `ws://` or `wss://` address). The keyboard types in the fields (Tab or
+  the arrows move, Enter goes on, Backspace, Ctrl+V pastes); a
+  controller opens an on-screen keyboard with A on a field (the d-pad
+  moves, A types, B deletes, Start closes it), and Start anywhere else
+  chooses Host, Join or Watch. The room, the server and the name are kept
+  in `netplay.txt` beside the ROM's choice (the player's data directory,
+  or `--save-dir`'s), as the page keeps them in `localStorage`. Ready
+  starts off, as on the page. Leave in the lobby, or a refusal, comes
+  back to the form; `wait=` running out ends the run. Like the rest, the
+  form is the port's alone: nothing of it reaches the game, and the match
+  starts from the same boot. **On the
   page**, the Online match form (room code, New room, the server, a name;
   Host, Join, Watch) and then the lobby under the picture: who is in,
   each one's player and readiness, "Play as" (any, 1-4, a spectator),
@@ -815,8 +834,8 @@ KiB, only drawn), the sbrk arena to a high-water mark.
   Windows"), not CI's MSYS2 package itself, nor on Windows.
 - **Phase 5's rough edges**: a spectator can't watch from the middle
   without the replay (no snapshot), nor be drawn while it catches up;
-  the lobby screen has no name entry (`name=`) and no server or room
-  form (the command line's); no chat.
+  the lobby screen's form doesn't take the page's other keys (ICE
+  servers, `players=`: the command line's still); no chat.
 - **Phase 4's rough edges**: the macOS package's rollback is run by
   nobody yet (CI's `--ctx-check` runs its switch; Windows x64's runs
   under wine: "WebRTC on Windows");

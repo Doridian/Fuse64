@@ -303,7 +303,20 @@ and the others join it by its code (docs/NETPLAY.md, "The lobby"):
 fuse64 --netplay room=new,server=ws://HOST:3536 baserom.us.z64        # logs the room's code
 fuse64 --netplay room=CODE,server=ws://HOST:3536 baserom.us.z64       # each other player
 fuse64 --netplay room=CODE,server=ws://HOST:3536,watch=1 baserom.us.z64  # a spectator
+fuse64 --online baserom.us.z64                                        # the window's form asks
 ```
+
+In a window, without `room=` (`--online`, or `--netplay` with other keys
+but no room), the lobby screen's form asks first, the page's Online match
+form natively: the room's code (New room makes one up), the signaling
+server (`server=`, else the last one, else `ws://127.0.0.1:3536`), a
+name, then Host, Join or Watch. Keys type in it (Tab and the arrows
+move, Enter goes on, Ctrl+V pastes), a controller's A on a field opens
+an on-screen keyboard; Escape quits. The last room, server and name are
+kept in `netplay.txt` in the player's data directory (where
+`rom-path.<v>.txt` is: "Packages"), or `--save-dir`'s; Leave in the
+lobby, or a refusal, comes back to the form. Headless, `room=` is still
+needed.
 
 The log shows the roster as it changes; on a terminal the lobby takes
 `ready`, `wait`, `slot N`, `slot any`, `watch` and `start` (the host's,
@@ -335,16 +348,18 @@ CPU; when it was player 1, the menus that read controller 1 alone (the
 mode menu, say) take the lowest-numbered player's pad still in, while
 battle's screens between rounds take every player's anyway.
 For the tests, `PORT_LOBBY_KEYS="TOKEN ..."` pushes window events into
-the lobby screen (keys `up`, `down`, `left`, `right`, `ok`, `ready`,
-`start`, `copy`, `any`, `watch`, `1`-`4`, `esc`; a controller's `pad-a`,
-`pad-y`, `pad-start`, `pad-back`, `pad-up`... ; `@N` waits for N in the
-roster, `+MS` for MS ms), `PORT_LOBBY_SHOT=PREFIX` writes the window as
+the lobby screen and its form, one script for both (keys `up`, `down`,
+`left`, `right`, `ok`, `ready`, `start`, `copy`, `any`, `watch`, `1`-`4`,
+`esc`, `tab`, `bksp`; a controller's `pad-a`, `pad-b`, `pad-y`,
+`pad-start`, `pad-back`, `pad-up`... ; `text:ABC` types ABC, no spaces or
+commas; `@N` waits for N in the roster, `+MS` for MS ms), `PORT_LOBBY_SHOT=PREFIX` writes the window as
 presented each time the screen changes (`PREFIX_NN.bmp`),
 `PORT_LOBBY_HOLD=MS` shortens a refusal's 10 s, and
 `PORT_WINDOW_SHOT=N:FILE` writes the window at retrace N (the game's
 picture with the overlay). With SDL's `dummy` video driver (soft) or
 `offscreen` (EGL: gl and gl-fast too) nothing is shown; `test.py
-netplay`'s "lobby screen" runs a host so.
+netplay`'s "lobby screen" runs a host so, and its "lobby form" two peers
+through the form.
 With `players=N` there is no lobby: each player runs
 
 ```

@@ -388,10 +388,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       fixed; after them the 243 branch runs (seeds 1-3) report nothing
       under ASan and UBSan or the scattered check (seed 1). Left: what neither the any% route nor random play reaches
       (Rainbow Palace's later rooms, the paths and phases a TAS skips;
-      2350M's "100%" now syncs through its reset, a power cycle, on
-      BizHawk's core, and the port follows it, but it desyncs in the
-      first stage, so no route and no coverage from it yet: docs/TAS.md,
-      "The .m64 movies"),
+      2350M's "100%" now syncs on BizHawk's core, its reset a power
+      cycle and each boot's seed its own core's, Mupen64 0.5's
+      recompiler's (2026-12-10: its first eleven stages checked), but
+      the whole run and a route from it, so its coverage, are still to
+      do: docs/TAS.md, "The .m64 movies"),
       and eu and jp off the route (docs/PORT.md, "What's left").
 - [x] **The gameplay digest equal to the emulator's** in every scene of
       every version; uninitialised reads given what the N64 leaves there.
@@ -414,8 +415,11 @@ docs/PORT.md), for accuracy and fidelity alike:
       and the movie's last input (i386 and x86-64), after two fixes: a
       push in White Glacier undone on little-endian hosts (an `s64` from
       two words) and a read through NULL in Black Fortress (docs/PORT.md,
-      "The TAS"). The `.m64` movies' emulator runs (not synced past their
-      reset) are equal at every frame.
+      "The TAS"). The `.m64` movies' emulator runs with the clock's
+      seeds (which desync in the first stage) are equal at every frame;
+      since 2026-12-10 the emulator plays them with their own core's
+      seeds, which sync (docs/TAS.md), and the whole runs on the port
+      are to do again.
 - [ ] **Graphics**: what the RDP draws checked against angrylion task by
       task (`gfx_ref.py`), and an OpenGL renderer beside the software one.
       Done: the HLE front end (`--renderer hle-sw`), the microcode's RDP

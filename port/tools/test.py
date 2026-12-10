@@ -736,7 +736,8 @@ def tas(build, movie, emu_digest=None, qemu=None, draw=False, timeout=7200):
         cmd = [sys.executable, os.path.join(ROOT, "port/tools/emu_digest.py"), "jp", emu_digest + ".tmp",
                "--movie", movie]
         # BizHawk's movies on BizHawk's own core (tools/bizhawk_core.sh),
-        # where 4908M syncs, with the clock's seeds (docs/TAS.md)
+        # where they sync, with the clock's seeds (the .m64 movies with
+        # their own core's, tools/tas.py's MOVIES "seeds"; docs/TAS.md)
         if movie in TAS_BIZHAWK:
             dist = os.path.join(ROOT, "build/tas/bizhawk/dist")
             if not os.path.exists(os.path.join(dist, "libmupen64plus.so.2")):

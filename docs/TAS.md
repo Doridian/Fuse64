@@ -8,9 +8,11 @@ system's mupen64plus 2.6.0, or on BizHawk 2.8's own core (`--bizhawk`),
 with our two plugins. **The current any%, 4908M, syncs to its end on
 BizHawk's core**: all of its 19 stages, the stage times its encode shows,
 to the last boss's fight (below). On 2.6.0 it desyncs in its first stage.
-The two `.m64` movies sync on BizHawk's core through their reset (a power
-cycle, not the reset button) and the menus into the first stage, and
-desync there (below, "The .m64 movies").
+The two `.m64` movies sync on BizHawk's core too, played with their reset
+as a power cycle (not the reset button) and each boot's seed as Mupen64
+0.5's dynamic recompiler, the core they were made on, gives it (`tas.py`
+sets it where the game seeds its generator): checked through their first
+eleven stages, 2350M's against its encode (below, "The .m64 movies").
 
 ```
 tools/tas.py fetch                       # download the movies into build/tas/movies/
@@ -192,30 +194,72 @@ movie reset (v8, "reset v2") is a power cycle, not a soft reset
 (Mupen64 0.5 closes the ROM and starts it again; no PRE-NMI, no wipe, the
 EEPROM file kept). Played as BizHawk's hard reset (2026-12-04), both
 movies sync through the second boot, the title, file select and world
-select into the first stage (2053M's `ovl_0D_01` at VI 1275), and desync
-in it: the stage isn't cleared and the run goes back
-to the world select (2053M at poll 4869, 2350M's frame 3969 after the
-reset) and on into the attract loop.
+select into the first stage (2053M's `ovl_0D_01` at VI 1275).
 
-The seed isn't why. BizHawk's core gives 119,457,098 at power-on and
-55,725,016 after the power cycle (inverted from the generator's table at
-its first read). Mupen64 0.5 re-recording's own core, the one the movies
-were made on (the 2013 import of its source, mupen64-rr-lua's first
-commit, built for i386 Linux with a headless front end playing the
-`.m64` by read and restarting the ROM at 0xC000; no video, audio or RSP
-plugin), gives the same two seeds on its pure and cached interpreters,
-and its run is the same as BizHawk's at every one of its first 1000
-reads (scene, sub-mode, frame, the generator's index; the VI count
-after the restart one less), through the power cycle and 141 reads into
-the first stage. Ruled out on BizHawk's core (the stage-1 run the same
-with each): mupen64-rr's duplicate interrupt events kept, SP_STATUS 0x303
-on the RSP's interrupt, its audio interface without the DMA delay,
-osMemSize rewritten on every early DMA, and an SP and a DP interrupt
-after every graphics task. Left: where in the first stage the two cores
-part (Mupen64 0.5's run past its 1000th read, with an RSP plugin like
-the movie's: the 0.5 run's own timing of the audio and graphics tasks
-is the likeliest difference), so the movies give no route past 4908M's
-yet.
+**The seed is what was left** (2026-12-10). The stage's enemies and
+crates come from the generator, which the game seeds from the clock at
+each boot (above, "The seed"), and Mupen64 0.5 times the boot a little
+differently on its dynamic recompiler (its default core, `[CPU] Core=1`,
+and the one these movies were made on) than on its interpreters, which time it as
+BizHawk's core does:
+
+| core | power-on | after the power cycle |
+| --- | --- | --- |
+| BizHawk 2.8's (its cached interpreter and its recompiler), Mupen64 0.5's interpreters | 119,457,098 | 55,725,016 |
+| Mupen64 0.5's dynamic recompiler | 119,457,058 | 55,724,768 |
+
+(Both movies' boots are the same, so are their seeds.) With the
+recompiler's seeds the first stage is cleared in 1428 (2350M), the time
+its encode's clear screen shows, and both movies go on through the
+stages; with the clock's, BizHawk's core plays the same input into a
+stage laid out otherwise, which isn't cleared, and the run goes back to
+the world select (2053M at poll 4869, 2350M's frame 3969 after the
+reset) and on into the attract loop. Nothing else of the recompiler's
+timing matters to these runs: Mupen64 0.5's interpreter with the
+recompiler's seeds set at the seeding gives the recompiler's run at
+every one of 60,000 reads (the same game frame at each read, scene,
+sub-mode, generator, stage timer; only the VI counts at some reads one
+apart). So `tas.py` (and `emu_digest.py --movie`) sets each boot's seed
+to the recompiler's (MOVIES' `seeds`, a breakpoint on the seeding,
+78CA0.c's func_8025E6A4, setting a0; `--seeds clock` leaves the clock's).
+How far it is checked, BizHawk's core with the movies' seeds:
+
+- 2053M (40,000 reads on Mupen64 0.5's recompiler, 42,000 VIs on
+  BizHawk's core): the stage times 1473 338 2161 3268 3859 448 4206 2559
+  7536 459 4136, the any% route as 4908M's (its own 1431 316 1911 2329
+  ...: a slower movie).
+- 2350M (60,000 reads, 40,000 VIs): 1428 11669 1071 8539 5959 138 13949
+  3589 1068 13619 3036; 1428 (Blue Resort's first stage), 11669 (the
+  same stage again, for its gold cards), 13619 and 3036 as its encode's
+  clear screens show them.
+
+`MOVIES` has these as the movies' `stage_times`, the first eleven only:
+the whole movies are left to run (`tas.py run 2350M baserom.jp.z64
+--bizhawk build/tas/bizhawk/dist`; the breakpoint turns the core's
+debugger on, which is slower), and then their routes past 4908M's (the
+100% route's gold cards and Rainbow Palace).
+
+How it was found: Mupen64 0.5 re-recording's own core (the 2013 import
+of its source, mupen64-rr-lua's first commit, built for i386 Linux with
+a headless front end playing the `.m64` by read and restarting the ROM
+at 0xC000; no video, audio or RSP plugin: the core's own task timing)
+matched BizHawk's core, seeds and all, on its interpreters, at every
+one of 4603 reads into the desync. Its dynamic recompiler hadn't run on
+a modern Linux (its code buffers come from malloc, which isn't
+executable, and its calls into C leave the stack unaligned for SSE):
+made executable and built with `-mstackrealign`, it gave the other
+seeds and cleared the stage. Its count is 1332 behind the interpreter's
+at the boot's first PI DMA (the same first VI), so its seed is too. The
+plugins turned out not to matter (the run without them shows the
+encode's times, and that core's plugins can't raise interrupts: its
+`CheckInterrupts` is a no-op); ruled out on BizHawk's
+core before that (the stage-1 run the same with each): mupen64-rr's
+duplicate interrupt events kept, SP_STATUS 0x303 on the RSP's interrupt,
+its audio interface without the DMA delay, osMemSize rewritten on every
+early DMA, and an SP and a DP interrupt after every graphics task.
+BizHawk's core's own recompiler (mupen64plus's x86-64 one, built without
+`NO_ASM`) plays the same as its interpreter, the clock's seeds and all.
+(The harness isn't in the tree: it builds Mupen64 0.5's source.)
 
 ## As a validation run
 
@@ -249,7 +293,12 @@ switch within a run, so test.py replays them a part per run
 (PORT_REPLAY_PART, on the save the part before wrote), and both boots of
 each are the same at every frame: 2053M's 317 and 84,562, 2350M's 317 and
 221,182 (jp, x86-64). Until then they were 2.6.0's runs with the seed
-pinned (0x1997, PORT_SEED).
+pinned (0x1997, PORT_SEED). Since 2026-12-10 `emu_digest.py` sets the
+`.m64` movies' seeds to their own core's ("The .m64 movies"), and the
+digest's `# seed` lines are those. 2350M's first 15,000 VIs so (90
+seconds, with the debugger on) replay on the port the same at every
+frame, 317 and 13,250 (jp, i386); the references of the whole runs are
+still the clock's runs (test.py's `jp/tas-2053M`, `jp/tas-2350M`).
 
 On the port (2026-11-22, jp, i386 and x86-64): **4908M plays to its end
 in sync**: the whole-game digest is the same at every frame, all 317

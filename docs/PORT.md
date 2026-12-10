@@ -1047,9 +1047,11 @@ on the port (jp), as DozerEncore's TAS is ("Replaying it on the port" in
 its docs/PORT.md), through the digest's pads by frame. 4908M's emulator
 run is BizHawk 2.8's own core's, which plays the movie to its end (every
 stage, to the last boss), so the port follows the movie itself; the
-`.m64` movies sync past their reset (a power cycle) on BizHawk's core but
-desync in the first stage, and the port follows those emulator runs
-(2350M's two boots as parts: docs/TAS.md, "On the port").
+`.m64` movies sync there too, past their reset (a power cycle) and on
+through the stages, with each boot's seed as their own core gave it
+(since 2026-12-10, as far as checked: docs/TAS.md, "The .m64 movies"),
+and the port follows those emulator runs (2350M's two boots as parts:
+docs/TAS.md, "On the port").
 
 ```
 make VERSION=jp                                    # the ELF, the plugins
@@ -1065,7 +1067,8 @@ port/tools/emu_digest.py jp emu.txt --movie 4908M  # what test.py does once (bui
   movies too, which sync further there), 4908M in about seven minutes,
   with the seed the clock gives, which the movie needs: a breakpoint on the generator's seeding (78CA0.c's
   `func_8025E6A4`, the core's debugger) records each boot's as `# seed N`
-  in its part, and `--replay` seeds that boot with it (input.c,
+  in its part (for the `.m64` movies it first sets the one their own
+  core's clock gave, tas.py's MOVIES "seeds"), and `--replay` seeds that boot with it (input.c,
   digest.c's `port_seed`; PORT_SEED, if set, still wins, so test.py
   leaves it out for such a digest).
 - **The power cycle.** A `.m64`'s reset (sample 0xC000) is mupen64-rr's
@@ -1109,7 +1112,14 @@ the hard file saved, the second boot's title, file select and world
 select and the first stage (scene 56), where they desync, then the
 attract loop. Replayed a part per run (jp, x86-64), **every frame the
 same**: 2053M's 317 and 84,562, 2350M's 317 and 221,182; the test's
-references (`jp/tas-2053M`, `jp/tas-2350M`) are these runs.
+references (`jp/tas-2053M`, `jp/tas-2350M`) are these runs. Since
+2026-12-10 the emulator plays them with the seeds of their own core
+(docs/TAS.md, "The .m64 movies"), and they no longer desync in the first
+stage; the port follows 2350M's first 15,000 retraces with them (jp,
+i386: 317 and 13,250 frames the same, through the first stage cleared
+and played again), but the whole runs and the references from them are
+still to be made (the digests in build/tas/ removed, `test.py tas ...
+--save`).
 
 That 4908M run was mupen64plus 2.6.0's, desynced in the first stage. Its
 whole-game run on BizHawk's core (2026-11-22, i386 and x86-64) is **the
@@ -5157,8 +5167,9 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
     Left: what neither the any% route nor random play reaches (Rainbow
     Palace's later rooms, the switches, paths and boss phases a TAS
     skips: a goal-directed run, or 2350M's "100%" route, which since
-    2026-12-04 syncs past its reset, a power cycle, but desyncs in the
-    first stage on BizHawk's core, so no route yet: docs/TAS.md, "The .m64 movies"); eu and jp off the route (their routes are
+    2026-12-10 syncs on BizHawk's core, its reset a power cycle and each
+    boot's seed its own core's, as far as checked (eleven stages), but
+    has no route yet: docs/TAS.md, "The .m64 movies"); eu and jp off the route (their routes are
     rooms.py's `tas`, digests not kept); i386 and Windows.
   - The default build itself ("The default layout", 2026-11-27): each
     fixed-address name is an object of its own and there is no

@@ -11,7 +11,8 @@ MOVIE is a known movie's id (`tas.py fetch` lists them and downloads one
 into build/tas/movies/ if it isn't there) or a path to a .bk2 or .m64.
 docs/TAS.md has the details, and how far the movies sync: 4908M to its
 end on BizHawk's own core (--bizhawk build/tas/bizhawk/dist, built by
-tools/bizhawk_core.sh), the others not past their reset.
+tools/bizhawk_core.sh), the .m64 movies there too with each boot's seed
+as their own core gave it (MOVIES' "seeds", --seeds), as far as checked.
 
 The movie's input is played by tools/src/m64p_inputscript.c, by frame
 (BizHawk's .bk2: one line per VI, BizHawk's first two VIs before it) or by
@@ -91,6 +92,11 @@ MOVIES = {
         "zip_sha1": "4cb14f8fd1f33bbe728830fb9d833e11242d29bd",
         "file": "nahoc-bomberman64.m64",
         "sha1": "ccff1361a6e0542df4e907b35407b137c0bedb09",
+        # each boot's seed on Mupen64 0.5's dynamic recompiler, the movie's
+        # core (docs/TAS.md, "The .m64 movies"): the clock's, as that core
+        # times the boot; BizHawk's core times it otherwise (119457098, 55725016)
+        "seeds": [119457058, 55724768],
+        "stage_times": [1473, 338, 2161, 3268, 3859, 448, 4206, 2559, 7536, 459, 4136],
     },
     "2350M": {
         "page": "https://tasvideos.org/2350M",
@@ -98,6 +104,8 @@ MOVIES = {
         "zip_sha1": "f873b56911c2770ca522857fe5a84f7b08b07482",
         "file": "zvsp-bomberman64-100p.m64",
         "sha1": "9019259d65f004a73fb11ae2256175e390e15a31",
+        "seeds": [119457058, 55724768],     # as 2053M's
+        "stage_times": [1428, 11669, 1071, 8539, 5959, 138, 13949, 3589, 1068, 13619, 3036],
     },
 }
 
@@ -105,6 +113,9 @@ MOVIES = {
 # struct's label (us's name, as every version has), its offset in it, and
 # its address in the original jp ROM; a build's ELF gives it elsewhere.
 STAGE_TIMER = ("D_802AC610", 0x30, 0x802AB870)
+# The generator's seeding (78CA0.c, a0 the seed: main_code's init gives it
+# the clock, osGetTime()): us's name and its address in the original jp ROM.
+SEED_FN = ("func_8025E6A4", 0x8025E414)
 
 
 def sha1(data):
@@ -486,9 +497,34 @@ def timer_address(rom, rom_sha1, elf=None):
     return STAGE_TIMER[2] if rom_sha1 == JP_SHA1 else None
 
 
+def seed_address(rom, rom_sha1, elf=None):
+    """The seeding function's address in this ROM (as timer_address)."""
+    if elf is None and rom_sha1 != JP_SHA1:
+        guess = Path(rom).with_suffix(".elf")
+        elf = guess if guess.exists() else None
+    if elf:
+        return elf_symbol(elf, SEED_FN[0])
+    return SEED_FN[1] if rom_sha1 == JP_SHA1 else None
+
+
+def seed_hook(seen, pinned=None):
+    """A BizHawkSession breakpoint for the seeding function: each boot's
+    seed (a0) appended to seen (which its reader may empty), after it is
+    set to pinned[boot] if given."""
+    boots = [0]
+
+    def at_seed(emu):
+        a0 = ctypes.c_int64.from_address(emu.core.DebugGetCPUDataPtr(2) + 8 * 4)
+        if pinned and boots[0] < len(pinned):
+            a0.value = pinned[boots[0]]
+        boots[0] += 1
+        seen.append(a0.value & 0xFFFFFFFF)
+    return at_seed
+
+
 def play(movie, rom, frames=None, offset=2, vi="bizhawk", raw=True, eeprom=0x00, dp=1,
          elf=None, settings_md5=JP_MD5, bizhawk=None, dumps=(), dump_dir=None, hook=None,
-         quiet=True, log=None, breaks=None, m64_reset="hard"):
+         quiet=True, log=None, breaks=None, m64_reset="hard", seeds=None):
     """Run the movie on the ROM; returns the report (a dict).
 
     offset: a poll during VI n reads movie frame n - offset (BizHawk
@@ -498,7 +534,9 @@ def play(movie, rom, frames=None, offset=2, vi="bizhawk", raw=True, eeprom=0x00,
     BizHawk's input plugin.  eeprom: the byte a blank EEPROM is filled with
     (BizHawk's is zeros; None for the core's, 0xFF).  dp: the RDP interrupt
     (m64p_vicount.c).  bizhawk: a directory with BizHawk's own core instead
-    (tools/bizhawk_core.sh); breaks: its breakpoints (BizHawkSession)."""
+    (tools/bizhawk_core.sh); breaks: its breakpoints (BizHawkSession).
+    seeds: each boot's seed, set where the game seeds its generator (on
+    BizHawk's core), instead of the clock's (MOVIES' "seeds")."""
     rom_data = Path(rom).read_bytes()
     rom_sha1 = sha1(rom_data)
     ovl = Overlays(rom_data)
@@ -516,6 +554,15 @@ def play(movie, rom, frames=None, offset=2, vi="bizhawk", raw=True, eeprom=0x00,
                 sys.exit("couldn't find the core's VI clock to set BizHawk's frame length")
             ctypes.c_uint32.from_address(at).value = VI_CLOCK_BIZHAWK
 
+    seen = []
+    if seeds:
+        # (a breakpoint: the core's debugger on, which is slower)
+        at = seed_address(rom, rom_sha1, elf)
+        if not bizhawk:
+            sys.exit("pinned seeds need BizHawk's core (--bizhawk)")
+        if at is None:
+            sys.exit(f"{rom}: the seeding function's address isn't known (--elf)")
+        breaks = {**(breaks or {}), at: seed_hook(seen, seeds)}
     if bizhawk:
         emu = BizHawkSession(bizhawk, rom, {"R4300Emulator": movie.interpreter,
                                             "DisableExtraMem": config["DisableExtraMem"]},
@@ -592,6 +639,7 @@ def play(movie, rom, frames=None, offset=2, vi="bizhawk", raw=True, eeprom=0x00,
         "settings": {"offset": offset, "vi": vi, "raw": raw, "eeprom": eeprom, "dp": dp,
                      "core": "bizhawk" if bizhawk else "mupen64plus 2.6.0"},
         "polls": st["polls"], "timer_end": st["timer"] if timer is not None else None,
+        "seeds": seen, "seeds_pinned": bool(seeds),
         "events": events, "lag": lag,
     }
 
@@ -606,11 +654,14 @@ def summary(rep, expected=None):
                f"the stage timer at the end: {rep.get('timer_end')}")
     if expected:
         got = [e[2] for e in stages]
-        ok = got[:len(expected)] == expected
-        out.append(f"  the movie's own first stage times {expected}: "
-                   f"{'matched' if ok else 'NOT matched (desynced)'}")
+        n = min(len(got), len(expected))
+        verdict = ("NOT matched (desynced)" if got[:n] != expected[:n] else "matched" if n == len(expected)
+                   else f"matched as far as the run goes ({n} of {len(expected)})")
+        out.append(f"  the movie's own first stage times {expected}: {verdict}")
     last = [e for e in ev if e[1] == "overlay"][-1:] or [[0, "overlay", None]]
     out.append(f"  last overlay {last[0][2]} from VI {last[0][0]}")
+    if rep.get("seeds"):
+        out.append(f"  seeds {rep['seeds']} ({'pinned' if rep.get('seeds_pinned') else 'the clock'})")
     return out
 
 
@@ -625,6 +676,16 @@ def compare(a, b, slack=0):
         i = min(len(ea), len(eb))
         return i, f"one run has more checkpoints ({len(ea)} vs {len(eb)}); the first {i} match"
     return None, f"all {len(ea)} checkpoints match"
+
+
+def movie_seeds(movie_id, text=None, bizhawk=True):
+    """The seeds to pin: --seeds N,N,..., 'clock' for none, or by default
+    the known movie's (on BizHawk's core)."""
+    if text == "clock":
+        return None
+    if text:
+        return [int(x, 0) for x in text.split(",")]
+    return MOVIES.get(movie_id, {}).get("seeds") if bizhawk else None
 
 
 def parse_frames(text):
@@ -653,6 +714,8 @@ def run_args(ap):
                     help="R4300Emulator: 0 pure interpreter, 1 cached, 2 dynarec (default: the movie's)")
     ap.add_argument("--m64-reset", choices=("hard", "soft"), default="hard",
                     help="a .m64's reset sample: mupen64-rr restarts the ROM (hard, default)")
+    ap.add_argument("--seeds", help="each boot's seed, N,N,... (default: the movie's, MOVIES' seeds, "
+                    "with --bizhawk), or 'clock': the core's own")
 
 
 def main():
@@ -702,6 +765,7 @@ def main():
         flags = [f"--offset={a.offset}", f"--vi={a.vi}", f"--eeprom={a.eeprom}", f"--dp={a.dp}"]
         flags += (["--frames", str(a.frames)] if a.frames else []) + (["--no-raw"] if a.no_raw else [])
         flags += ["--bizhawk", a.bizhawk] if a.bizhawk else []
+        flags += ["--seeds", a.seeds] if a.seeds else []
         with tempfile.TemporaryDirectory() as tmp:
             def one(i_rom):
                 i, rom = i_rom
@@ -723,7 +787,8 @@ def main():
     rep = play(movie, a.rom, a.frames, a.offset, a.vi, not a.no_raw,
                None if a.eeprom == "core" else int(a.eeprom, 16), a.dp, a.elf, a.settings_of,
                a.bizhawk, parse_frames(a.dump), a.dump_dir,
-               quiet=os.environ.get("EMU_VERBOSE") is None, log=sys.stdout, m64_reset=a.m64_reset)
+               quiet=os.environ.get("EMU_VERBOSE") is None, log=sys.stdout, m64_reset=a.m64_reset,
+               seeds=movie_seeds(a.movie, a.seeds, a.bizhawk))
     print("\n".join(summary(rep, expected)))
     if a.json:
         Path(a.json).write_text(json.dumps(rep, indent=1))

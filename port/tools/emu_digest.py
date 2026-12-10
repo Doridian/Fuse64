@@ -28,10 +28,12 @@ which pad, and the port's `--replay OUT` gives each frame the same.
 --movie plays a TAS movie instead (tools/tas.py's ids or a path: its
 input, soft resets and core set up as `tas.py run` does, docs/TAS.md),
 with the seed still pinned.  --bizhawk DIR plays it on BizHawk 2.8's own
-core (tools/bizhawk_core.sh), where 4908M syncs to its end: the seed is
-then the clock's, as the game takes it, and the digest records each
-boot's (`# seed N`, from a breakpoint on 78CA0.c's func_8025E6A4) for the
-port's replay to take.  A soft reset writes `# prenmi VI` where the
+core (tools/bizhawk_core.sh), where the movies sync to their end: the
+seed is then the clock's, as the game takes it, or for the .m64 movies
+the one their own core's clock gave (tas.py's MOVIES "seeds", set at the
+seeding; --movie-seeds), and the digest records each boot's (`# seed N`,
+from a breakpoint on 78CA0.c's func_8025E6A4) for the port's replay to
+take.  A soft reset writes `# prenmi VI` where the
 button is pressed (the game gets OS_EVENT_PRENMI and runs on until the
 NMI) and `# reset VI` before the restarted game's first read (its frame
 count from 0); the port's --replay presses its reset button at the same
@@ -431,6 +433,8 @@ def main():
     ap.add_argument("--movie", help="a TAS movie's id or file (tools/tas.py) instead of --input")
     ap.add_argument("--bizhawk", help="with --movie: BizHawk 2.8's core in this directory "
                     "(tools/bizhawk_core.sh) instead of the system's mupen64plus (tas.py run --bizhawk)")
+    ap.add_argument("--movie-seeds", help="with --bizhawk: each boot's seed, N,N,... (default: the movie's, "
+                    "tas.py's MOVIES \"seeds\"), or 'clock': the core's own")
     ap.add_argument("--request", action="append", default=[],
                     help="DELTA:SCENE:SUB[:FLAGS]: the game asked for that scene DELTA frames after the warp (at the "
                     "first read of a frame where it takes a request), as its own func_8023AE6C call does")
@@ -476,15 +480,14 @@ def main():
             ctypes.c_uint32.from_address(at).value = tas.VI_CLOCK_BIZHAWK
 
         if a.bizhawk:       # its own frame length; its blank EEPROM is zeros
-            # the seed the clock gives each boot, by a breakpoint on the
-            # generator's seeding (78CA0.c), for the port's replay
-            def at_seed(emu):
-                a0 = ctypes.c_uint64.from_address(emu.core.DebugGetCPUDataPtr(2) + 8 * 4).value
-                seeds.append(a0 & 0xFFFFFFFF)
-
+            # each boot's seed, by a breakpoint on the generator's seeding
+            # (78CA0.c), for the port's replay: the clock's, or the one
+            # the movie's own core gave where BizHawk's times the boot
+            # otherwise (the .m64 movies: tas.py's MOVIES "seeds", docs/TAS.md)
+            at_seed = tas.seed_hook(seeds, tas.movie_seeds(a.movie, a.movie_seeds))
             emu = tas.BizHawkSession(a.bizhawk, rom, {k: config[k] for k in ("R4300Emulator", "DisableExtraMem")},
                                      controllers=(movie.present, movie.present),
-                                     breaks={tas.elf_symbol(elf, "func_8025E6A4"): at_seed})
+                                     breaks={tas.elf_symbol(elf, tas.SEED_FN[0]): at_seed})
         else:
             emu = emu_ram.Session(rom, a.m64p, patch, tas.JP_MD5, True, config=config,
                                   eeprom=eep or bytes(0x800), input=True, on_romopen=romopen, wav=a.wav)

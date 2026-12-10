@@ -386,7 +386,13 @@ docs/PORT.md), for accuracy and fidelity alike:
       last bosses' 61% to 72%); ASan and UBSan found two reports in the
       route (ovl_13_02's one float for three, ovl_0B_02's flat table),
       fixed; after them the 243 branch runs (seeds 1-3) report nothing
-      under ASan and UBSan or the scattered check (seed 1). Left: what neither the any% route nor random play reaches
+      under ASan and UBSan or the scattered check (seed 1). Since
+      2026-12-10 jp after the overlays' .bss split reports nothing
+      either (the check build, seed 1: test.py's 7 and the 78 stage runs;
+      i386 ASan and UBSan: the 7 and the monkey's 238), nor do us's check
+      builds' attract runs (seeds 1-3) and samples of the monkey runs the
+      2026-11-22 sweep didn't reach (us 115 of 343, eu i386 80 of 159;
+      docs/PORT.md, "The scattered layout"). Left: what neither the any% route nor random play reaches
       (Rainbow Palace's later rooms, the paths and phases a TAS skips;
       2350M's "100%" now syncs to its end on BizHawk's core, its reset
       a power cycle and each boot's seed its own core's, Mupen64 0.5's

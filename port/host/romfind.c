@@ -7,15 +7,17 @@
  * where there is none of those, a window of the port's own takes it
  * dropped on it.  A ROM is taken only if it is this build's version and
  * gives the build its data (host_rom_fill_check: the asm data's bytes the
- * build was made from); another is refused and it asks again.  The choice is kept in the
+ * build was made from), or a resource pack of this version (pack.c's
+ * pack_is_ours: a zip, or a pack's directory dropped on the window; its
+ * image is checked as a ROM's when it is loaded); another is refused and
+ * it asks again.  The choice is kept in the
  * player's data directory (SDL_GetPrefPath: ~/.local/share/Fuse64,
  * %APPDATA%\Fuse64, ~/Library/Application Support/Fuse64) as
  * rom-path.<v>.txt, and the save goes there too unless --save-dir says
  * otherwise.  Nothing else is looked at.
  *
  * From DozerEncore's port/host/romfind.c (the same author's, AGPL-3.0),
- * without its resource packs and its own font: the drop window says what
- * it wants in its title.
+ * without its own font: the drop window says what it wants in its title.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -24,6 +26,7 @@
 
 #include "port.h"
 #include "host.h"
+#include "pack.h"
 
 #if defined(VERSION_JP)
 #define ROM_NAME "Baku Bomberman (Japan)"
@@ -60,8 +63,10 @@ void host_error_box(const char *msg) {
 }
 
 /* this build's ROM (in any byte order): its game code, and the data the
-   strip took out */
+   strip took out; or a resource pack of this version */
 static int ours(const char *path) {
+    if (pack_is_pack(path))
+        return pack_is_ours(path);
     FILE *f = fopen(path, "rb");
     if (!f)
         return 0;
@@ -81,7 +86,7 @@ static void chomp(char *s) {
         s[--n] = 0;
 }
 
-#define PROMPT "Choose your " ROM_NAME " ROM (.z64, .v64 or .n64)"
+#define PROMPT "Choose your " ROM_NAME " ROM (.z64, .v64 or .n64) or a resource pack (.zip)"
 
 /* the system's file dialog; the path picked (malloc'd), or NULL (*none:
    there is no dialog to ask with) */
@@ -92,7 +97,7 @@ static char *ask(int *none) {
     OPENFILENAMEA ofn;
     memset(&ofn, 0, sizeof ofn);
     ofn.lStructSize = sizeof ofn;
-    ofn.lpstrFilter = "N64 ROMs (*.z64;*.v64;*.n64)\0*.z64;*.v64;*.n64\0All files\0*.*\0";
+    ofn.lpstrFilter = "N64 ROMs and resource packs (*.z64;*.v64;*.n64;*.zip)\0*.z64;*.v64;*.n64;*.zip\0All files\0*.*\0";
     ofn.lpstrFile = path;
     ofn.nMaxFile = sizeof path;
     ofn.lpstrTitle = PROMPT;
@@ -104,8 +109,8 @@ static char *ask(int *none) {
         "osascript -e 'POSIX path of (choose file with prompt \"" PROMPT "\")' 2>/dev/null",
 #else
         "zenity --file-selection --title='" PROMPT "' "
-        "--file-filter='N64 ROMs | *.z64 *.v64 *.n64' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --getopenfilename . 'N64 ROMs (*.z64 *.v64 *.n64)' --title '" PROMPT "' 2>/dev/null",
+        "--file-filter='N64 ROMs and resource packs | *.z64 *.v64 *.n64 *.zip' --file-filter='All files | *' 2>/dev/null",
+        "kdialog --getopenfilename . 'N64 ROMs and resource packs (*.z64 *.v64 *.n64 *.zip)' --title '" PROMPT "' 2>/dev/null",
 #endif
     };
     for (size_t i = 0; i < sizeof cmds / sizeof cmds[0]; i++) {
@@ -140,7 +145,7 @@ static char *drop(const char *err) {
     }
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     char title[512];
-    snprintf(title, sizeof title, "Fuse64: %s%sdrop your %s ROM on this window", err ? err : "",
+    snprintf(title, sizeof title, "Fuse64: %s%sdrop your %s ROM or a resource pack on this window", err ? err : "",
              err ? " " : "", ROM_NAME);
     SDL_Window *win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 720, 300, 0);
     char *got = NULL;
@@ -212,9 +217,9 @@ const char *host_find_rom(const char *def, const char **save_dir) {
             break;
         if (none) {
             const char *base = strrchr(picked, '/');
-            snprintf(err, sizeof err, "%s isn't the %s ROM.", base ? base + 1 : picked, ROM_NAME);
+            snprintf(err, sizeof err, "%s isn't the %s ROM or a pack of it.", base ? base + 1 : picked, ROM_NAME);
         } else {
-            host_error_box("That isn't the " ROM_NAME " ROM this build is for. Choose another.");
+            host_error_box("That isn't the " ROM_NAME " ROM this build is for, or a resource pack of it. Choose another.");
         }
         free(picked);
     }

@@ -18,7 +18,7 @@ As of 2026-11-21:
 | Linux i386 (`-m32`) | yes | the legal screen, title, file select, the opening, the world select, the first stage played; battle mode against three CPU players: `test.py`'s four scenarios, in us, eu and jp (the references are this build's); us's seven scenarios and 77 stage runs under ASan and UBSan too |
 | Windows i386 (zig `x86-windows-gnu`, under wine) | yes | the four scenarios are Linux i386's, in us, eu and jp |
 | WebAssembly (emscripten), node | yes | the seven scenarios and the 77 stage runs are Linux i386's (the digest's hashes too), in us, eu and jp; the three TAS movies every frame the emulator's |
-| WebAssembly, a page (`PORT_WASM_TARGET=web`) | yes | plays in a browser (headless Chromium, us, eu and jp: the legal screen, the opening, the attract demos), the ROM from a file picker or `?rom=`, the save in IndexedDB; gl-fast scaled on WebGL 2 (us through the attract demos, eu and jp their opening, at full speed), soft without a GPU's |
+| WebAssembly, a page (`PORT_WASM_TARGET=web`) | yes | plays in a browser (headless Chromium, us, eu and jp: the legal screen, the opening, the attract demos), the ROM or a resource pack from a file picker, `?rom=` or `?pack=`, the save in IndexedDB; gl-fast scaled on WebGL 2 (us through the attract demos, eu and jp their opening, at full speed), soft without a GPU's |
 | big-endian MIPS and PowerPC, mipsel, armhf (zig, qemu-user) | yes | the four scenarios are Linux i386's, in us, eu and jp; big-endian MIPS: the seven in eu and jp too, and stage runs ("Every stage") |
 | Linux x86-64 | yes | the four scenarios are Linux i386's, in us, eu and jp ("Where pointers are 8 bytes"); under ASan and UBSan too, with the arena and with the host's malloc, in us, eu and jp: the seven scenarios and the 77 stage runs |
 | Windows x64 (zig `x86_64-windows-gnu`, under wine) | yes | the four scenarios are Linux i386's, in us, eu and jp; us's seven |
@@ -211,7 +211,8 @@ cmake --build build-port-web     # fuse64.html, .js, .wasm: serve the three
 
 `port/web/shell.html` (after DozerEncore's): the ROM from a file picker, or
 `?rom=URL` (your own copy on your own server), kept with the save in
-IndexedDB (IDBFS at `/save`); `?args=` adds options (`-v`), `?env=`
+IndexedDB (IDBFS at `/save`), or a resource pack the same ways (the
+picker, `?pack=URL`; "Resource packs"); `?args=` adds options (`-v`), `?env=`
 environment (`?env=PORT_NO_DRAW=1,PORT_AUDIO_SKEW=1.001`). SDL2's canvas,
 keyboard and game controllers. The sound goes to an `AudioWorklet` of
 the port's own (audio.c, DozerEncore's: "Audio", "The page's sound"): the
@@ -566,8 +567,9 @@ file` on macOS, zenity or kdialog on Linux), or, with none of those, a
 window of its own that takes the ROM dropped on it (what it wants in its
 title: there is no font in the port). A ROM is taken only if it is this
 version's and gives the build its data (`host_rom_fill_check`: the asm
-data's bytes, by their checksum, nothing written); another is
-refused with a message box and it asks again. The save then goes in the
+data's bytes, by their checksum, nothing written), or a resource pack
+of this version ("Resource packs"); another is refused with a message
+box and it asks again. The save then goes in the
 data directory too, unless `--save-dir` says otherwise. A fatal error
 while finding or loading the ROM is also shown in a message box. Headless
 runs, and runs given a ROM, are as before. Checked with a scripted
@@ -2155,10 +2157,22 @@ build-port/fuse64 fuse64-us-pack.zip         # or --pack FILE; its directory wor
 ```
 
 A file is a pack when it starts with a zip's signature or is a directory
-with a `pack.yaml`; anything else is taken as a ROM, as before.
+with a `pack.yaml`; anything else is taken as a ROM, as before. The ROM
+finder ("Packages", `host/romfind.c`) takes a pack too, as DozerEncore's
+does: picked in the file dialog (its filter has `*.zip`) or dropped on
+its window (a pack's directory too), it is kept as a ROM is, and taken
+when its `pack.yaml` is this build's version's, format 1 (`pack_is_ours`,
+nothing built: the image is checked as a ROM's when it is loaded).
 make_pack.py needs PyYAML and pypng (`.env`'s, which it runs itself again
 under) and builds `build/tools/libhudson_lzss.so` if it isn't there (the
 check that the archive rebuilds compresses every entry).
+
+**The page** (`port/web/shell.html`, DozerEncore's) takes a pack by the
+same file picker as the ROM (a zip by its `PK`), or from `?pack=URL`,
+and keeps it in IndexedDB beside the ROM (`/save/pack.zip`). With a pack
+there, Play runs it (the game needs no ROM then); with both, a box
+("play the resource pack", ticked when a pack is given) says which, and
+"Forget the pack" drops it.
 
 **At startup** (`host/pack.c`, in `load_rom`, before anything reads the
 ROM) the port makes the ROM's image from the pack, all in C, and then
@@ -2234,8 +2248,8 @@ garbled (every picture from retrace 900 on differs); with
 
 - make_pack.py on us's, eu's and jp's ROMs; from each pack the image is
   the ROM byte for byte (pack.c's builder, linked alone with the eu and
-  jp builds' version, for eu and jp: no eu or jp port build here, "What's
-  left").
+  jp builds' version, and the eu and jp port builds' own, x86-64:
+  `PORT_PACK_DUMP` against the ROM).
 - Edits that move things (model 830 one vertex longer and another
   changed, picture 37 cropped to 150x18, a texture of 830 with other
   texels and colours): pack.c's archive is tools/assets.py's
@@ -2257,10 +2271,10 @@ garbled (every picture from retrace 900 on differs); with
   And every one of us's 345 waves (3.3 million samples) re-encoded from
   their samples: pack.c's 032 and 033 are bm64sound.py's (1.7 s against
   49 s).
-- `test.py run BUILD --pack us.zip` (x86-64, us): legal, menus and battle
-  give the ROM's references in every hash (the pictures, the sound, the
-  save, the gameplay digest).
-- `test.py pack BUILD --pack us.zip`: the same, then from a copy with
+- `test.py run BUILD --pack us.zip` (x86-64, us, eu and jp): legal, menus
+  and battle give the ROM's references in every hash (the pictures, the
+  sound, the save, the gameplay digest).
+- `test.py pack BUILD --pack <v>.zip` (x86-64, us, eu and jp): the same, then from a copy with
   two palettes painted magenta (`PACK_EDIT`: the title's PUSH START banner,
   entry 37, and a texture of model 830, which the menus draw), whose
   sound, save and gameplay digest must be the references' and whose
@@ -2276,6 +2290,16 @@ garbled (every picture from retrace 900 on differs); with
   "Sequences as MIDI" and "The voice scripts as text").
 - The `.wasm` under node (emscripten, `-sNODERAWFS`): the image from
   the zip the ROM's (1.06 s), `test.py run --pack` legal the reference.
+- The page (`port/tools/web_pack.mjs BUILD_DIR PACK ROM`, headless
+  Chromium through playwright-core, eu's page and pack): `?pack=` fetched
+  and kept, Play runs it (`-v`: the image the ROM's); the page again with
+  nothing in the address still has it and runs it; forgotten, then picked
+  in the file picker, it runs; with `?rom=` beside it the box unticked
+  runs the ROM, ticked the pack.
+- The ROM finder (jp, SDL's offscreen video, a scripted zenity, a data
+  directory of its own): eu's pack picked is refused and the dialog asks
+  again, jp's is taken, run (the image the ROM's) and kept, the next run
+  taking it with no dialog; a pack's directory picked is taken too.
 - `rom_free_check.py --max 0` (the x86-64 executable with `--assets`
   too, the `.wasm` with `--objects`): none of the ROM's bytes (the pack
   code holds the formats' layouts only).
@@ -5095,18 +5119,16 @@ digest") and the wait for the NMI in 6BBE0.c ("The reset button").
   Windows x64 has run the seven scenarios in us only, big-endian MIPS
   in eu and jp only (us there: the stage runs), the other cross hosts
   the four.
-- **Resource packs, the rest** ("Resource packs"; DozerEncore has them):
-  the page's pack (its file picker and IndexedDB, `?pack=URL`), the
-  native ROM finder's (romfind.c takes a ROM only); the sequences and
-  T2's voice scripts as something other than bytes (docs/ASSETS.md, "Not
-  yet": pack.c then needs their builders in C; every entry of bank 0x18
-  is already a converted file, none an `NNN.bin`/`NNN.raw`); a pack without the code
-  (DozerEncore's `--no-code`: here `rom/` is the code and the overlay
-  archives as the ROM has them). Not run here (2026-12-04: the host has
-  no 32-bit toolchain and no MIPS binutils, so no i386, eu or jp port
-  build): the quick tier from eu's and jp's packs (their images are their
-  ROMs byte for byte, which is what the port reads), i386, the page and
-  the other hosts (x86-64 natively and the `.wasm` under node were).
+- **Resource packs, the rest** ("Resource packs"; DozerEncore has them;
+  every entry of bank 0x18 is already a converted file, none an
+  `NNN.bin`/`NNN.raw`, and the page and the ROM finder take packs): a
+  pack without the code (DozerEncore's `--no-code`: here `rom/` is the code and the overlay
+  archives as the ROM has them, and the port fills the game's data from
+  the ROM's code image, so it needs the data kept apart, as DozerEncore's
+  `data/`, filled from there, and stand-ins for the overlays the game
+  inflates: not small). Not run from a pack: i386 and the other hosts
+  (x86-64 natively in us, eu and jp, the `.wasm` under node and eu's page
+  in headless Chromium were).
 - **The gameplay digest against the emulator** (docs/ROADMAP.md, phase
   6, ticked 2026-11-28): every set of "Every room" (census, monkey @m1,
   battle setup, extras, `ovl`, 4908M's route) is the same in us, eu and

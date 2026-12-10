@@ -3198,6 +3198,32 @@ int pack_is_pack(const char *path) {
     return f != NULL;
 }
 
+/* a pack this build reads (romfind.c, before taking it): its pack.yaml's
+   format and version, nothing built and nothing fatal */
+int pack_is_ours(const char *path) {
+    char err[512];
+    if (!pack_is_pack(path))
+        return 0;
+    pack_files *pf = pack_open(path, err, sizeof err);
+    if (!pf)
+        return 0;
+    size_t len = 0;
+    uint8_t *text = pack_read(pf, "pack.yaml", &len);
+    pack_close(pf);
+    if (!text)
+        return 0;
+    ynode *y = yaml_parse((const char *)text, len, err, sizeof err);
+    free(text);
+    if (!y)
+        return 0;
+    long long format = 0;
+    const ynode *v = ymap(y, "version");
+    int ok = yint(ymap(y, "format"), &format) && format == 1 && v && v->type == Y_SCALAR &&
+             !strcmp(v->str, PACK_VERSION);
+    yaml_free(y);
+    return ok;
+}
+
 /* ---- higher-resolution textures (gl-fast) ----------------------------------- */
 
 /* hd_register's: each NAME.hd.png beside a picture's or a texture's PNG,

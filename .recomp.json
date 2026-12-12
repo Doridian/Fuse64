@@ -1,6 +1,7 @@
 {
   "$schema": "https://recomp.fyi/schema/v1.json",
   "game": "Bomberman 64",
+  "targets": ["N64", "Linux", "macOS", "Windows", "Browser"],
   "wikidata": "Q2909714",
   "system": "N64",
   "type": ["decomp", "port"],

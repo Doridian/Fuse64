@@ -65,7 +65,7 @@
       <div class="row">
         <label>Room code <input id="np-room" maxlength="64" spellcheck="false" autocomplete="off"></label>
         <button id="np-new" type="button">New room</button>
-        <label>Signaling server <input id="np-server" spellcheck="false" placeholder="wss://host:3536"></label>
+        <label>Signaling server <input id="np-server" spellcheck="false" placeholder="wss://netplay.doridian.net/fuse64"></label>
       </div>
       <div class="row">
         <label>Your name <input id="np-name" maxlength="16" spellcheck="false" autocomplete="off"></label>
@@ -204,7 +204,7 @@
     var q = new URLSearchParams(location.search), kept = {};
     try { kept = JSON.parse(localStorage.getItem('fuse64-netplay') || '{}'); } catch (e) {}
     np.room.value = q.get('room') || kept.room || '';
-    np.server.value = q.get('server') || kept.server || '';
+    np.server.value = q.get('server') || kept.server || 'wss://netplay.doridian.net/fuse64';
     np.name.value = kept.name || '';
     if (q.get('room')) document.getElementById('online').open = true;
   })();

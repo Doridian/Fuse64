@@ -595,8 +595,7 @@ that many.
   or `--online`), a window asks first, as the page's Online match form
   does: the room's code (New room makes one up; Host with none does
   too), the signaling server (the command line's `server=`, else the
-  last one, else `ws://127.0.0.1:3536`, signal_server.py's; the page has
-  none by default, only a placeholder), a name, then Host, Join or
+  last one, else `wss://netplay.doridian.net/fuse64`, the page's too), a name, then Host, Join or
   Watch, checked as the page checks them (letters, digits, - and _; a
   `ws://` or `wss://` address). The keyboard types in the fields (Tab or
   the arrows move, Enter goes on, Backspace, Ctrl+V pastes); a

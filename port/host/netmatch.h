@@ -14,7 +14,8 @@
 #define NM_MAX_ICE 8
 #define NM_ID 40                /* a signaling server's id, at most (matchbox's: a UUID, 36) */
 #define NM_NAME 16
-#define NM_SERVER "ws://127.0.0.1:3536"  /* the signaling server when none is given (signal_server.py's) */
+#define NM_SERVER "wss://netplay.doridian.net/fuse64"  /* the signaling server when none is given */
+#define NM_STUN "stun:netplay.doridian.net:3478"         /* the STUN server when no ice= is given */
 #define NM_MAX_ENTRIES 16       /* the lobby's peers (NT_MAX_LINKS + 1 at most are reachable) */
 
 /* a lobby entry's slot besides a player's 0-3 */

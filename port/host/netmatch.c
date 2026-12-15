@@ -24,7 +24,7 @@
  *   room=NAME     the room (a matchbox room: the path; or the whole url, ws://...);
  *                 room=new: a new room, its code made up (5 letters and digits) and logged;
  *                 none, in a window: the lobby screen's form asks (netscreen.c; --online)
- *   server=URL    the signaling server (default ws://127.0.0.1:3536; the form: the last one)
+ *   server=URL    the signaling server (default wss://netplay.doridian.net/fuse64; the form: the last one)
  *   players=N     the players, one a peer (1 to 4); without it, the lobby (netlobby.c)
  *                 decides them: the host starts the match with the peers in the room
  *   player=K|auto this peer's player, 1 to N, or auto (default): by the
@@ -55,7 +55,7 @@
  *                 eighth of a frame a frame until it isn't (default 1; paced only)
  *   ice=URL       a STUN or TURN server (stun:HOST:PORT, turn:USER:PASS@HOST:PORT; several
  *                 ice= keys for several); ice=none: none, host candidates only (default:
- *                 stun:stun.l.google.com:19302)
+ *                 stun:netplay.doridian.net:3478)
  *   save=blank|own  a blank EEPROM, never written (default), or this peer's own save
  *                 (every peer's must be the same: its SHA-1 is in the hello)
  *   pads=live|gen this peer's pad: the live one (a window's keyboard or first controller:
@@ -250,7 +250,7 @@ static void parse(const char *spec) {
             host_fatal("--netplay: no key %s", p);
     }
     if (!ice_set)
-        opt.ice[opt.nice++] = "stun:stun.l.google.com:19302";
+        opt.ice[opt.nice++] = NM_STUN;
     opt.lobby = !players_set;
     live_spec = opt.live;
     if (!room[0]) {

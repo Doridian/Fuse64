@@ -293,7 +293,9 @@ more of the system than before ("Packages"). The fetched sources'
 licenses go to `BUILD/licenses`, which the packages carry.
 
 The peers meet in a room of a signaling server that speaks
-[matchbox](https://github.com/johanhelsing/matchbox)'s protocol:
+[matchbox](https://github.com/johanhelsing/matchbox)'s protocol. By default
+that's `wss://netplay.doridian.net/fuse64` (FoxDen's, which also answers
+STUN at `stun:netplay.doridian.net:3478`). `server=` names another:
 `matchbox_server` as it is (checked with 0.15.0), or
 `port/tools/signal_server.py`, a stand-in in Python's standard library
 (`--host`, `--port`, default 127.0.0.1:3536). One player hosts a lobby
@@ -309,7 +311,7 @@ fuse64 --online baserom.us.z64                                        # the wind
 In a window, without `room=` (`--online`, or `--netplay` with other keys
 but no room), the lobby screen's form asks first, the page's Online match
 form natively: the room's code (New room makes one up), the signaling
-server (`server=`, else the last one, else `ws://127.0.0.1:3536`), a
+server (`server=`, else the last one, else `wss://netplay.doridian.net/fuse64`), a
 name, then Host, Join or Watch. Keys type in it (Tab and the arrows
 move, Enter goes on, Ctrl+V pastes), a controller's A on a field opens
 an on-screen keyboard; Escape quits. The last room, server and name are
@@ -367,7 +369,7 @@ fuse64 --netplay room=NAME,server=ws://HOST:3536,players=2 baserom.us.z64
 ```
 
 with the same room, the same `players` and `delay`, and the same ROM. Each
-peer connects to every other one directly (ICE: `stun:stun.l.google.com:19302`
+peer connects to every other one directly (ICE: `stun:netplay.doridian.net:3478`
 by default to find its public address, `ice=URL` for others, a TURN
 server as `ice=turn:USER:PASS@HOST:PORT`; `ice=none` on one network).
 Each sends the others a hello: the ROM's game code and SHA-1, the save's

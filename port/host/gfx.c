@@ -24,9 +24,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
 
 #include "gfx.h"
 #include "host.h"
@@ -2092,6 +2089,11 @@ void host_gfx_policy(int enhanced) {
    (SwiftShader, llvmpipe: Chromium's SwiftShader stops its GPU process in
    gl-fast's first frames, and would be slower than soft anyway;
    PORT_WEBGL_SOFTWARE=1 tries it all the same) */
+#ifdef PORT_HAVE_GL
+/* (a canvas of its own, asked what draws: 0 no WebGL 2, 1 the CPU, 2 a GPU;
+   port/host/web/host_web.ts) */
+extern int host_webgl_kind(void);
+#endif
 void host_gfx_webgl(void) {
 #ifdef PORT_HAVE_GL
     if (be != &gfx_gl && be != &gfx_gl_fast)
@@ -2102,19 +2104,7 @@ void host_gfx_webgl(void) {
         host_gfx_scale = 1;
         return;
     }
-    /* (a canvas of its own, asked what draws: 0 no WebGL 2, 1 the CPU, 2 a GPU) */
-    int k = EM_ASM_INT({
-        var g = document.createElement('canvas').getContext('webgl2');
-        if (!g)
-            return 0;
-        var e = g.getExtension('WEBGL_debug_renderer_info');
-        var r = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER));
-        var l = g.getExtension('WEBGL_lose_context');
-        if (l)
-            l.loseContext();
-        console.log('gfx: WebGL 2: ' + r);
-        return /swiftshader|llvmpipe|softpipe|software/i.test(r) ? 1 : 2;
-    });
+    int k = host_webgl_kind();
     const char *e = getenv("PORT_WEBGL_SOFTWARE");
     if (k == 2 || (k == 1 && e && *e == '1'))
         return;

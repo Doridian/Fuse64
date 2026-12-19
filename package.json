@@ -1,9 +1,9 @@
 {
   "name": "fuse64-web",
   "private": true,
-  "description": "Build tools for the TypeScript of the WebAssembly page (port/web, port/net/web) and its headless checks (port/tools/web_*.mts); docs/PORT.md, \"The page\"",
+  "description": "Build tools for the TypeScript of the WebAssembly build (port/web, port/host/web, port/net/web) and its headless checks (port/tools/web_*.mts); docs/PORT.md, \"The page\"",
   "scripts": {
-    "typecheck": "tsc -p port/web && tsc -p port/net/web && tsc -p port/tools"
+    "typecheck": "tsc -p port/web && tsc -p port/host/web && tsc -p port/net/web && tsc -p port/tools"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

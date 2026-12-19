@@ -383,35 +383,23 @@ static void usage(const char *argv0) {
     exit(2);
 }
 
+#if defined(__EMSCRIPTEN__) && !defined(PORT_WASM_WEB)
+/* node's process.exit(STATUS): port/host/web/host_web.ts */
+extern void host_node_exit(int status);
+#endif
+
 #if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
 /* the next animation frame, or a timer if none comes (a hidden page has
    none): the browser draws the canvas and takes input in between (Blast
    Corps' main.c, wait_display) */
-EM_ASYNC_JS(void, wait_display, (void), {
-    return new Promise(function (resolve) {
-        var done = false;
-        function fin() { if (!done) { done = true; resolve(); } }
-        requestAnimationFrame(fin);
-        setTimeout(fin, 50);
-    });
-});
+extern void wait_display(void);   /* (asynchronous: port/host/web/host_web.ts) */
 static double last_yield;
 
 /* the page's turn for a match (netmatch.c's waits, port/host): a timer for
    ms, or with none to wait, or on a hidden page (whose timers the browser
    slows to one a second, which would hold up every other player), the
    next task (a MessageChannel's message: no clamp, not slowed) */
-EM_ASYNC_JS(void, page_wait, (double ms), {
-    return new Promise(function (resolve) {
-        if (ms >= 1 && !document.hidden) {
-            setTimeout(resolve, ms);
-            return;
-        }
-        var c = new MessageChannel();
-        c.port1.onmessage = function () { resolve(); };
-        c.port2.postMessage(0);
-    });
-});
+extern void page_wait(double ms);  /* (asynchronous: port/host/web/host_web.ts) */
 
 void host_page_wait(double ms) {
     page_wait(ms);
@@ -857,7 +845,7 @@ int main(int argc, char **argv) {
        and ends the run with 0 after this; a failed check's status has to
        end the process itself: the output is written, synchronously) */
     if (netplay_status)
-        EM_ASM({ process.exit($0); }, netplay_status);
+        host_node_exit(netplay_status);
 #endif
 #ifdef _WIN32
     if (netplay_mode && !strcmp(netplay_mode, "netplay"))

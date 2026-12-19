@@ -255,10 +255,8 @@ static void clean_name(char *s) {
 }
 
 #if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
-EM_JS(void, lobby_page, (const char *json), {
-    if (Module.netplayLobby)
-        Module.netplayLobby(JSON.parse(UTF8ToString(json)));
-});
+/* the roster (JSON) to the page's form: port/host/web/host_web.ts */
+extern void lobby_page(const char *json);
 #endif
 
 static void show(const NmRoster *r, const char *self, int is_host, int can_start) {

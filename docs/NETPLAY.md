@@ -497,12 +497,14 @@ channel with no retransmits (`ordered: false, maxRetransmits: 0`).
   after a retrace when it hasn't had one) takes the same wait in a match,
   not the next animation frame.
 - **The form**: "Online match" on the page (port/web/shell.html): a
-  room, the signaling server (`wss://` from an https page: browsers
-  refuse a plain `ws://` there but to localhost) and the players; Join
-  runs `--netplay room=NAME,server=URL,players=N` with the keyboard or
-  a gamepad as the pad. "New room" makes a name, and the page shows its
-  address with `?room=&server=&players=` to give the others. A
-  `?args=--netplay ...` still takes every key.
+  room code, the signaling server (`wss://` from an https page: browsers
+  refuse a plain `ws://` there but to localhost) and a name; Host, Join
+  or Watch runs `--netplay room=CODE,server=URL,ready=0` (with `host=1`,
+  `watch=1`, `name=`) with the keyboard or a gamepad as the pad, and
+  shows the lobby ("The lobby": the players, Ready, the host's Start).
+  "New room" makes a code, and the page shows its address with
+  `?room=&server=` to give the others. A `?args=--netplay ...` still
+  takes every key.
 
 `port/tools/web_netplay.mts` plays a match between pages (headless
 Chromium, each in a context of its own) and native peers through

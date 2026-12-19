@@ -14,10 +14,11 @@
 // A library is a classic script (no import or export), and emcc copies each
 // function's source into its output, so everything a function uses is a
 // global of the runtime's (emscripten_library.d.ts) or RTCW's.  The C
-// function pointers are called through getWasmTableEntry (what emcc's
-// makeDynCall macro expands to; tsc can't keep the macro), each with the
-// arguments of the type rtc.h gives it.  (No triple braces anywhere in this
-// file, comments too: emcc expands them as macros in the output.)
+// function pointers are called through the runtime's dynCall (the public
+// form of emcc's makeDynCall macro, which tsc can't keep), each with the
+// signature and arguments rtc.h gives it (wasm32: every argument an i32).
+// (No triple braces anywhere in this file, comments too: emcc expands them
+// as macros in the output.)
 
 /* the events kept for the pump: [id, the callback's name, its arguments] */
 type RtcwEvent =
@@ -123,9 +124,7 @@ addToLibrary({
     },
   } satisfies Rtcw,
 
-  // (getWasmTableEntry, an internal symbol, isn't named here: emcc adds it
-  // for every function that calls it, as for makeDynCall's expansion)
-  rtc_web_pump__deps: ['$RTCW', '$stringToNewUTF8', 'malloc', 'free'],
+  rtc_web_pump__deps: ['$RTCW', '$stringToNewUTF8', '$dynCall', 'malloc', 'free'],
   rtc_web_pump: function () {
     const q = RTCW.queue;
     RTCW.queue = [];
@@ -133,48 +132,48 @@ addToLibrary({
       const id = ev[0];
       if (ev[1] === 'log') {
         const s = stringToNewUTF8(ev[2][1]);
-        getWasmTableEntry(RTCW.logCb)(ev[2][0], s);
+        dynCall('vii', RTCW.logCb, [ev[2][0], s]);    // rtcLogCallbackFunc
         _free(s);
         continue;
       }
       const o = RTCW.objs[id];
       const cb = o && o.cb[ev[1]];
       if (!o || !cb) continue;
-      const f = getWasmTableEntry(cb);
+      const f = (sig: string, ...args: number[]) => dynCall(sig, cb, args);
       const tmp: number[] = [];
       const str = (s: string) => { const p = stringToNewUTF8(s); tmp.push(p); return p; };
       switch (ev[1]) {
         case 'open':
         case 'closed':
-          f(id, o.ptr);                                 // rtcOpenCallbackFunc, rtcClosedCallbackFunc
+          f('vii', id, o.ptr);                         // rtcOpenCallbackFunc, rtcClosedCallbackFunc
           break;
         case 'error':
-          f(id, str(ev[2][0]), o.ptr);                  // rtcErrorCallbackFunc
+          f('viii', id, str(ev[2][0]), o.ptr);          // rtcErrorCallbackFunc
           break;
         case 'message': {
           const data = ev[2][0];
           if (typeof data === 'string') {
-            f(id, str(data), -1, o.ptr);                // rtcMessageCallbackFunc
+            f('viiii', id, str(data), -1, o.ptr);        // rtcMessageCallbackFunc
           } else {
             const b = new Uint8Array(data);
             const p = _malloc(b.length || 1);
             tmp.push(p);
             HEAPU8.set(b, p);
-            f(id, p, b.length, o.ptr);
+            f('viiii', id, p, b.length, o.ptr);
           }
           break;
         }
         case 'desc':                                    // rtcDescriptionCallbackFunc
-          f(id, str(ev[2][0]), str(ev[2][1]), o.ptr);
+          f('viiii', id, str(ev[2][0]), str(ev[2][1]), o.ptr);
           break;
         case 'cand':                                    // rtcCandidateCallbackFunc
-          f(id, str(ev[2][0]), str(ev[2][1]), o.ptr);
+          f('viiii', id, str(ev[2][0]), str(ev[2][1]), o.ptr);
           break;
         case 'state':                                   // rtcStateChangeCallbackFunc
-          f(id, ev[2][0], o.ptr);
+          f('viii', id, ev[2][0], o.ptr);
           break;
         case 'dc':                                      // rtcDataChannelCallbackFunc
-          if (RTCW.objs[ev[2][0]]) f(id, ev[2][0], o.ptr);
+          if (RTCW.objs[ev[2][0]]) f('viii', id, ev[2][0], o.ptr);
           break;
       }
       tmp.forEach((p) => _free(p));

@@ -102,7 +102,7 @@ parser renamed `port_alBnkfParse`), `port/include/libaudio_heap.h`,
 `port/src/ultra.c` (libultra on the host), `port/host/main.c`,
 `port/host/runtime.c`, `port/host/audio.c` (the AI's queue),
 `port/include/port.h`, and the WebAssembly page
-`port/web/shell.html`. Each file's header says where it comes from.
+`port/web/shell.html` (its script now `port/web/shell.ts`). Each file's header says where it comes from.
 
 The OpenGL back end, `port/host/gfx_gl.c`, adapts DozerEncore's
 `port/host/gfx_gl.c` (commit `98fe9a6`, the same author's, AGPL-3.0): its

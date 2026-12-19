@@ -28,3 +28,6 @@ include/macro.inc
 
 # drafts and working files kept across sessions (not tmpfs)
 /scratch/
+
+# the TypeScript compiler and the checks' types (npm ci; package.json)
+/node_modules/

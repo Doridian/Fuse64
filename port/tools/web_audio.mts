@@ -3,7 +3,7 @@
 // port/host/audio.c's AudioWorklet, or SDL's ScriptProcessorNode with
 // --env PORT_AUDIO_SDL=1.  After DozerEncore's port/tools/web_perf.mjs.
 //
-//   node port/tools/web_audio.mjs BUILD_DIR ROM [options]
+//   node port/tools/web_audio.mts BUILD_DIR ROM [options]
 //
 // Serves BUILD_DIR (a -DPORT_WASM_TARGET=web build) and ROM on a free local
 // port, opens fuse64.html in headless Chromium (muted), presses Play, and
@@ -23,7 +23,7 @@
 //                        (interleaved stereo floats at the context's rate)
 //   --wav                the port's --wav too (in the page's memory), saved as
 //                        PREFIX.wav: the samples the game queued in the same run
-//                        (port/tools/web_audio_cmp.mjs compares the two)
+//                        (port/tools/web_audio_cmp.mts compares the two)
 //   --throttle N         CDP's CPU throttling of the page, N times slower (a busier
 //                        page thread: the audio thread isn't throttled)
 //   --gesture            Chromium's default autoplay policy (without it, sound may
@@ -39,13 +39,28 @@
 // PATH), VW and VH (the viewport, default 960x760).
 import { createRequire } from 'module';
 import http from 'http';
+import type { AddressInfo } from 'net';
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 
 const argv = process.argv.slice(2);
-const opt = { 'profile-at': 0, throttle: 1, secs: 60, args: '', env: '', out: 'web_audio', record: '', wav: false };
-const pos = [];
+/* the options: their defaults, then as given (`--NAME VALUE`: a string) */
+interface Opts {
+  'profile-at': number | string;
+  'key-at'?: string;
+  throttle: number | string;
+  secs: number | string;
+  args: string;
+  env: string;
+  out: string;
+  record: string;
+  wav: boolean;
+  gesture?: boolean;
+  insecure?: boolean;
+}
+const opt: Opts & { [name: string]: unknown } = { 'profile-at': 0, throttle: 1, secs: 60, args: '', env: '', out: 'web_audio', record: '', wav: false };
+const pos: string[] = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--wav') opt.wav = true;
@@ -57,15 +72,15 @@ for (let i = 0; i < argv.length; i++) {
 const [dir, rom] = pos;
 const require = createRequire(process.env.PLAYWRIGHT_CORE ? path.resolve(process.env.PLAYWRIGHT_CORE) + '/' : import.meta.url);
 if (pos.length < 2) {
-  console.error('usage: web_audio.mjs BUILD_DIR ROM [options] (see the top of this file)');
+  console.error('usage: web_audio.mts BUILD_DIR ROM [options] (see the top of this file)');
   process.exit(2);
 }
-const pw = require('playwright-core');
+const pw: typeof import('playwright-core') = require('playwright-core');
 const chromium = process.env.CHROMIUM || execSync('readlink -f "$(command -v chromium)"').toString().trim();
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+const types: Record<string, string | undefined> = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 const srv = http.createServer((q, r) => {
-  const u = new URL(q.url, 'http://x');
+  const u = new URL(q.url || '/', 'http://x');
   const f = u.pathname === '/rom.z64' ? rom : path.join(dir, path.normalize(u.pathname));
   fs.readFile(f, (e, d) => {
     if (e) { r.writeHead(404); r.end(); return; }
@@ -73,9 +88,11 @@ const srv = http.createServer((q, r) => {
     r.end(d);
   });
 });
-await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+/* (the port it got: listening on TCP, srv.address() is an AddressInfo) */
+const srvPort = (srv.address() as AddressInfo).port;
 const log = fs.createWriteStream(opt.out + '.log');
-function say(s) { log.write(s + '\n'); if (/^\[|fuse64:|audio:/.test(s)) console.log(s); }
+function say(s: string): void { log.write(s + '\n'); if (/^\[|fuse64:|audio:/.test(s)) console.log(s); }
 
 const b = await pw.chromium.launch({ executablePath: chromium, headless: true,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -92,18 +109,19 @@ await page.addInitScript((record) => {
   for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
     if (!C) continue;
     const f = C.prototype.texSubImage2D;
-    C.prototype.texSubImage2D = function (...a) { window.__tex++; return f.apply(this, a); };
+    C.prototype.texSubImage2D = function (this: WebGLRenderingContextBase, ...a: unknown[]): void { window.__tex++; Reflect.apply(f, this, a); };
   }
   /* SDL's ScriptProcessorNode: each callback's slack and the silences SDL put in */
-  const a = window.__aud = { cb: 0, late: 0, minSlack: 1e9, gaps: 0, gapSamples: 0, rate: 0 };
+  const a: WebAudioSdlCounts = window.__aud = { cb: 0, late: 0, minSlack: 1e9, gaps: 0, gapSamples: 0, rate: 0 };
   const csp = AudioContext.prototype.createScriptProcessor;
-  if (csp) AudioContext.prototype.createScriptProcessor = function (...args) {
+  type OnAudioProcess = (this: ScriptProcessorNode, e: AudioProcessingEvent) => unknown;
+  if (csp) AudioContext.prototype.createScriptProcessor = function (this: AudioContext, ...args: Parameters<typeof csp>) {
     const node = csp.apply(this, args), ctx = this;
-    let fn = null;
+    let fn: OnAudioProcess | null = null;
     a.rate = ctx.sampleRate;
     Object.defineProperty(node, 'onaudioprocess', {
       get() { return fn; },
-      set(f) {
+      set(f: OnAudioProcess) {
         fn = f;
         node.addEventListener('audioprocess', e => {
           const slack = e.playbackTime - ctx.currentTime;
@@ -116,7 +134,8 @@ await page.addInitScript((record) => {
           const d = e.outputBuffer.getChannelData(0);
           for (let i = 0; i < d.length; i++) {
             if (d[i] === 0) { a.run = (a.run || 0) + 1; continue; }
-            if (a.run >= 32 && a.sound) { a.gaps++; a.gapSamples += a.run; }
+            const run = a.run || 0;
+            if (run >= 32 && a.sound) { a.gaps++; a.gapSamples += run; }
             a.run = 0; a.sound = true;
           }
         });
@@ -128,8 +147,10 @@ await page.addInitScript((record) => {
   if (record) {
     window.__rec = [];
     const conn = AudioNode.prototype.connect;
-    AudioNode.prototype.connect = function (dest, ...rest) {
-      const r = conn.call(this, dest, ...rest);
+    /* (connect's to a node, of its two: what the tap is connected with) */
+    const connNode: (this: AudioNode, dest: AudioNode) => AudioNode = conn;
+    AudioNode.prototype.connect = function (this: AudioNode, dest: AudioNode | AudioParam, ...rest: number[]): unknown {
+      const r: unknown = Reflect.apply(conn, this, [dest, ...rest]);
       if (this instanceof AudioWorkletNode && dest === this.context.destination && !this.__tapped) {
         this.__tapped = true;
         const src = this, ctx = this.context;
@@ -142,14 +163,14 @@ await page.addInitScript((record) => {
         ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))).then(() => {
           const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
                                                          channelCount: 2, channelCountMode: 'explicit' });
-          tap.port.onmessage = e => { for (const f of e.data) window.__rec.push(f); };
-          conn.call(src, tap);
+          tap.port.onmessage = (e: MessageEvent<Float32Array[]>) => { for (const f of e.data) window.__rec.push(f); };
+          connNode.call(src, tap);
           const g = ctx.createGain(); g.gain.value = 0;
-          conn.call(tap, g); conn.call(g, ctx.destination);
+          connNode.call(tap, g); connNode.call(g, ctx.destination);
         });
       }
       return r;
-    };
+    } as typeof conn;   // (both of connect's overloads, by what conn returns)
   }
 }, !!opt.record);
 page.on('console', m => say(m.text()));
@@ -159,29 +180,32 @@ if (opt.wav) args = (args + ' --wav /w.wav').trim();
 const q = new URLSearchParams({ rom: '/rom.z64' });
 if (args) q.set('args', args);
 if (opt.env) q.set('env', opt.env);
-await page.goto(`http://${opt.insecure ? 'insecure.test' : '127.0.0.1'}:${srv.address().port}/fuse64.html?${q}`);
+await page.goto(`http://${opt.insecure ? 'insecure.test' : '127.0.0.1'}:${srvPort}/fuse64.html?${q}`);
 if (+opt.throttle > 1) {
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: +opt.throttle });
 }
-await page.waitForFunction(() => !document.getElementById('play').hidden, null, { timeout: 120000 });
+await page.waitForFunction(() => !document.getElementById('play')?.hidden, null, { timeout: 120000 });
 await page.click('#play');
 say(`[web_audio] chromium ${b.version()}, args "${args}", env "${opt.env}", secure ${await page.evaluate(() => isSecureContext)}`);
-const tot = { underruns: 0, silentMs: 0, trims: 0, lows: [], queued: [], speed: [], dip: 1e9 };
+/* each 5 s's: the sound's (the worklet's has its queue, through SDL not) */
+type Delta = { underruns: number; silentMs: number; trims: number } &
+  ({ queued: number; low: number; speed: number; dip: number } | { queued?: undefined });
+const tot = { underruns: 0, silentMs: 0, trims: 0, lows: [] as number[], queued: [] as number[], speed: [] as number[], dip: 1e9 };
 for (let t = 0; t < +opt.secs; t += 5) {
   await page.waitForTimeout(5000);
   const s = await page.evaluate(() => {
     const ac = window.Module && (Module.audioContext || (Module.SDL2 && Module.SDL2.audioContext));
     const st = window.Module && Module.audioStats, au = window.__aud, last = window.__audLast || {};
-    let sound = 'none', d = null;
+    let sound = 'none', d: Delta | null = null;
     if (st) {
       d = { underruns: st.underruns - (last.underruns || 0), silentMs: (st.silentFrames - (last.silentFrames || 0)) / st.rate * 1000,
             trims: st.trimmed - (last.trimmed || 0), queued: st.queuedMs, low: st.lowMs || 0,
-            speed: (st.written - (last.written || 0)) / st.srcRate / ((performance.now() - (window.__audT || performance.now() - 5000)) / 1000) };
+            speed: (st.written - (last.written || 0)) / st.srcRate / ((performance.now() - (window.__audT || performance.now() - 5000)) / 1000),
+            dip: st.dipMs === undefined ? 1e9 : st.dipMs };
       window.__audT = performance.now();
       sound = `game ${(d.speed * 100).toFixed(0)}% of real time; ${d.underruns} underruns (${d.silentMs.toFixed(0)} ms silent), ${d.trims} trims, queued ${st.queuedMs.toFixed(1)} ms ` +
-              `(low points ${(st.lowMs || 0).toFixed(1)}, lowest ${st.dipMs > 1e6 || st.dipMs === undefined ? '-' : st.dipMs.toFixed(1)}), rate x${st.ratio.toFixed(4)}, buffers up to ${(st.apartMs || 0).toFixed(0)} ms apart, ctx ${st.rate} Hz`;
-      d.dip = st.dipMs === undefined ? 1e9 : st.dipMs;
+              `(low points ${(st.lowMs || 0).toFixed(1)}, lowest ${st.dipMs === undefined || st.dipMs > 1e6 ? '-' : st.dipMs.toFixed(1)}), rate x${st.ratio.toFixed(4)}, buffers up to ${(st.apartMs || 0).toFixed(0)} ms apart, ctx ${st.rate} Hz`;
       st.apartMs = 0; st.dipMs = undefined;
       window.__audLast = Object.assign({}, st);
     } else if (au.cb) {
@@ -197,7 +221,7 @@ for (let t = 0; t < +opt.secs; t += 5) {
     return { sound, d, ctx: ac ?`${ac.state} at ${ac.currentTime.toFixed(1)} s` : 'none' };
   });
   say(`[audio] ${t + 5} s: ${s.sound}; context ${s.ctx}`);
-  if (+opt['key-at'] && t + 5 === +opt['key-at']) {
+  if (Number(opt['key-at']) && t + 5 === Number(opt['key-at'])) {
     /* the context suspended (as a browser may), then a key: the page resumes it */
     const state = () => page.evaluate(() => { const ac = Module.audioContext || (Module.SDL2 && Module.SDL2.audioContext); return ac ? ac.state : 'none'; });
     await page.evaluate(() => { const ac = Module.audioContext || (Module.SDL2 && Module.SDL2.audioContext); return ac && ac.suspend(); });
@@ -214,10 +238,12 @@ for (let t = 0; t < +opt.secs; t += 5) {
     await cdp.send('Profiler.start');
     await page.waitForTimeout(5000);
     const { profile } = await cdp.send('Profiler.stop');
-    const self = new Map(), dt = profile.timeDeltas, byId = new Map(profile.nodes.map(n => [n.id, n]));
+    const self = new Map<string, number>(), dt = profile.timeDeltas || [], byId = new Map(profile.nodes.map(n => [n.id, n]));
     let total = 0;
-    profile.samples.forEach((id, i) => {
-      const n = byId.get(id), k = n.callFrame.functionName || '(' + n.callFrame.url.split('/').pop() + ')';
+    (profile.samples || []).forEach((id, i) => {
+      const n = byId.get(id);
+      if (!n) return;
+      const k = n.callFrame.functionName || '(' + n.callFrame.url.split('/').pop() + ')';
       self.set(k, (self.get(k) || 0) + dt[i]); total += dt[i];
     });
     say('[profile] ' + [...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${(v / total * 100).toFixed(1)}%`).join(', '));
@@ -240,7 +266,7 @@ if (opt.record) {
       let len = 0; for (const f of a) len += f.length;
       const all = new Float32Array(len); let o = 0; for (const f of a) { all.set(f, o); o += f.length; }
       let s = ''; const u = new Uint8Array(all.buffer);
-      for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000));
+      for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode(...u.subarray(k, k + 0x8000));
       return btoa(s);
     }, [i]);
     fs.writeSync(out, Buffer.from(chunk, 'base64'));
@@ -251,7 +277,7 @@ if (opt.record) {
 if (opt.wav) {
   const w = await page.evaluate(() => {
     const u = FS.readFile('/w.wav'); let s = '';
-    for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000));
+    for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode(...u.subarray(k, k + 0x8000));
     return btoa(s);
   });
   fs.writeFileSync(opt.out + '.wav', Buffer.from(w, 'base64'));

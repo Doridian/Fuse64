@@ -111,6 +111,21 @@ if(EMSCRIPTEN)
     if(PORT_WASM_TARGET STREQUAL "node")
         set(PORT_SDL OFF CACHE BOOL "" FORCE)
     endif()
+    # The page's script and its WebRTC library are TypeScript (web/shell.ts,
+    # net/web/rtc_web.ts; docs/PORT.md, "The page"): tsc compiles each
+    # project (its tsconfig.json) into BUILD/web-js, the JavaScript the
+    # link takes.  The compiler: `npm ci` in the repository's root, once.
+    function(fuse64_tsc project out)
+        find_program(FUSE64_TSC tsc HINTS ${CMAKE_CURRENT_SOURCE_DIR}/../node_modules/.bin REQUIRED
+            DOC "the TypeScript compiler (npm ci in the repository's root)")
+        file(GLOB ts CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${project}/*.ts)
+        add_custom_command(OUTPUT ${out}
+            COMMAND ${FUSE64_TSC} -p ${CMAKE_CURRENT_SOURCE_DIR}/${project}/tsconfig.json
+                --outDir ${CMAKE_CURRENT_BINARY_DIR}/web-js
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${project}/tsconfig.json ${CMAKE_CURRENT_SOURCE_DIR}/tsconfig.base.json ${ts}
+            COMMENT "Compiling ${project} (TypeScript)"
+            VERBATIM)
+    endfunction()
 endif()
 # pointers may be 4 or 8 bytes (docs/PORT.md, "Where pointers are 8 bytes")
 
@@ -645,11 +660,23 @@ elseif(EMSCRIPTEN)
         # keyboard, game controllers and WebAudio
         target_compile_definitions(fuse64 PRIVATE PORT_WASM_WEB PORT_HAVE_SDL)
         target_compile_options(fuse64 PRIVATE -sUSE_SDL=2)
+        # (the page's script, shell.ts compiled, put into shell.html where it
+        # says @FUSE64_SHELL_JS@: the page stays one file)
+        fuse64_tsc(web ${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.js)
+        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.html
+            COMMAND ${CMAKE_COMMAND} -DHTML=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
+                -DJS=${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.js -DOUT=${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.html
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/web/inline_script.cmake
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html ${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.js
+                ${CMAKE_CURRENT_SOURCE_DIR}/web/inline_script.cmake
+            VERBATIM)
+        add_custom_target(fuse64_shell DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.html)
+        add_dependencies(fuse64 fuse64_shell)
         target_link_options(fuse64 PRIVATE -sUSE_SDL=2 -sENVIRONMENT=web -lidbfs.js -sFORCE_FILESYSTEM
             -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sEXPORTED_RUNTIME_METHODS=callMain,FS,IDBFS,ENV
-            --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+            --shell-file ${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.html)
         set_target_properties(fuse64 PROPERTIES SUFFIX ".html")
-        set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+        set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/web-js/shell.html)
         # the OpenGL renderer's approximate path, scaled, on WebGL 2 (the
         # canvas's context: OpenGL ES 3.0, GLSL ES 3.00; docs/PORT.md "WebGL
         # 2"); without it in the browser, the soft renderer
@@ -703,8 +730,12 @@ elseif(EMSCRIPTEN AND (PORT_NETPLAY STREQUAL "ON" OR (PORT_WASM_TARGET STREQUAL 
     target_sources(fuse64 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/net/web/rtc_web.c)
     target_include_directories(fuse64 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/net/web)
     target_compile_definitions(fuse64 PRIVATE PORT_HAVE_RTC)
-    target_link_options(fuse64 PRIVATE --js-library=${CMAKE_CURRENT_SOURCE_DIR}/net/web/rtc_web.js)
-    set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/net/web/rtc_web.js)
+    # (rtc_web.ts compiled: fuse64_tsc, above)
+    fuse64_tsc(net/web ${CMAKE_CURRENT_BINARY_DIR}/web-js/rtc_web.js)
+    add_custom_target(fuse64_rtc_web DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/web-js/rtc_web.js)
+    add_dependencies(fuse64 fuse64_rtc_web)
+    target_link_options(fuse64 PRIVATE --js-library=${CMAKE_CURRENT_BINARY_DIR}/web-js/rtc_web.js)
+    set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/web-js/rtc_web.js)
     message(STATUS "netplay: the browser's WebRTC (net/web)")
 elseif(NOT EMSCRIPTEN AND PORT_NETPLAY STREQUAL "FETCH")
     enable_language(CXX)

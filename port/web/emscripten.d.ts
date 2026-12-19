@@ -1,5 +1,5 @@
 // The Emscripten runtime the page's script (port/web/shell.ts) runs beside,
-// and what the C side puts on Module for it (EM_JS/EM_ASM in port/host):
+// and what the C side puts on Module for it (port/host/web's libraries):
 // declarations only, the runtime itself is the generated fuse64.js.  The
 // headless checks (port/tools/web_*.mts) read the same from the page.
 
@@ -73,6 +73,7 @@ interface FuseModule extends FusePage {
   _host_retraces(): number;
   // port/host/audio.c's worklet, or SDL2's ScriptProcessorNode; audio.c's counts
   audioContext?: AudioContext;
+  webAudio?: { ctx: AudioContext; node: AudioWorkletNode | null };
   SDL2?: { audioContext?: AudioContext };
   audioStats?: AudioStats;
 }

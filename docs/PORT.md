@@ -166,6 +166,7 @@ retrace 179).
 ### WebAssembly
 
 ```
+npm ci                           # once: the TypeScript compiler (package.json)
 emcmake cmake -S port -B build-port-wasm -G Ninja
 cmake --build build-port-wasm
 node build-port-wasm/fuse64.js --headless --frames 300 baserom.us.z64
@@ -214,13 +215,22 @@ The page's own JavaScript is TypeScript, compiled by tsc in the build
 (`port/CMakeLists.txt`'s `fuse64_tsc`, into `BUILD/web-js`; strict,
 `port/tsconfig.base.json`): the page's script, `port/web/shell.ts`, put
 into `port/web/shell.html`'s `<script>` (`port/web/inline_script.cmake`:
-the page stays one file), and the netplay transport's emcc
-`--js-library`, `port/net/web/rtc_web.ts` (docs/NETPLAY.md, "The page's
-transport"). `npm run typecheck` checks them and the headless checks
-(`port/tools/web_*.mts`, which node runs as they are: node 22.18 or later
-strips the types). The tsc is `npm ci`'s, in `node_modules` at the
-repository's root; a build without the page (native, or WebAssembly under
-node without netplay) needs neither node nor it.
+the page stays one file); the host's calls into the page or node, emcc
+`--js-library`s linked into every WebAssembly build, the page's and
+node's (`port/host/web`: `audio_web.ts`, audio.c's AudioWorklet;
+`host_web.ts`, main.c's waits for the page's turn and node's exit,
+gfx.c's WebGL 2 probe, saves.c's IndexedDB sync, netlobby.c's form);
+and the netplay transport's, `port/net/web/rtc_web.ts` (docs/NETPLAY.md,
+"The page's transport"). The C has no JavaScript of its own (no `EM_JS`
+or `EM_ASM`: CI fails on one): it declares each function `extern` and
+the library defines it (`addToLibrary`, with `__deps` for the runtime's
+functions it uses, `__async: 'auto'` for one the program sleeps in,
+Asyncify; the runtime's globals are declared in `port/web/emscripten.d.ts`
+and `port/net/web/emscripten_library.d.ts`). `npm run typecheck` checks
+them and the headless checks (`port/tools/web_*.mts`, which node runs as
+they are: node 22.18 or later strips the types). The tsc is `npm ci`'s,
+in `node_modules` at the repository's root; every WebAssembly build
+needs it (and node, which emcc needs anyway), a native build neither.
 
 `port/web/shell.html` (after DozerEncore's): the ROM from a file picker, or
 `?rom=URL` (your own copy on your own server), kept with the save in

@@ -111,15 +111,23 @@ if(EMSCRIPTEN)
     if(PORT_WASM_TARGET STREQUAL "node")
         set(PORT_SDL OFF CACHE BOOL "" FORCE)
     endif()
-    # The page's script and its WebRTC library are TypeScript (web/shell.ts,
+    # The page's script, the host's calls into the page or node and the
+    # WebRTC library are TypeScript (web/shell.ts, host/web/*.ts,
     # net/web/rtc_web.ts; docs/PORT.md, "The page"): tsc compiles each
     # project (its tsconfig.json) into BUILD/web-js, the JavaScript the
-    # link takes.  The compiler: `npm ci` in the repository's root, once.
-    function(fuse64_tsc project out)
-        find_program(FUSE64_TSC tsc HINTS ${CMAKE_CURRENT_SOURCE_DIR}/../node_modules/.bin REQUIRED
-            DOC "the TypeScript compiler (npm ci in the repository's root)")
-        file(GLOB ts CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${project}/*.ts)
-        add_custom_command(OUTPUT ${out}
+    # link takes.  Every WebAssembly build links host/web's, so every one
+    # needs the compiler: `npm ci` in the repository's root, once.
+    find_program(FUSE64_TSC tsc HINTS ${CMAKE_CURRENT_SOURCE_DIR}/../node_modules/.bin
+        DOC "the TypeScript compiler (npm ci in the repository's root)")
+    if(NOT FUSE64_TSC)
+        message(FATAL_ERROR "The WebAssembly build needs the TypeScript compiler (tsc): run `npm ci` in the "
+            "repository's root (${CMAKE_CURRENT_SOURCE_DIR}/..) once, then configure again")
+    endif()
+    # (the projects share the runtime's declarations: web/*.d.ts, net/web/*.d.ts)
+    function(fuse64_tsc project)
+        file(GLOB ts CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${project}/*.ts
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/*.d.ts ${CMAKE_CURRENT_SOURCE_DIR}/net/web/*.d.ts)
+        add_custom_command(OUTPUT ${ARGN}
             COMMAND ${FUSE64_TSC} -p ${CMAKE_CURRENT_SOURCE_DIR}/${project}/tsconfig.json
                 --outDir ${CMAKE_CURRENT_BINARY_DIR}/web-js
             DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${project}/tsconfig.json ${CMAKE_CURRENT_SOURCE_DIR}/tsconfig.base.json ${ts}
@@ -651,6 +659,17 @@ elseif(EMSCRIPTEN)
         -sBINARYEN_EXTRA_PASSES=--one-caller-inline-max-function-size=200
         -sASYNCIFY_REMOVE=@${ASYNCIFY_REMOVE})
     set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${ASYNCIFY_REMOVE})
+    # the host's calls into the page or node (host/web: the page's sound,
+    # its waits, the save, the lobby's form; node's exit), compiled by
+    # fuse64_tsc, above: emcc takes the functions the C calls
+    set(HOST_WEB_JS ${CMAKE_CURRENT_BINARY_DIR}/web-js/audio_web.js ${CMAKE_CURRENT_BINARY_DIR}/web-js/host_web.js)
+    fuse64_tsc(host/web ${HOST_WEB_JS})
+    add_custom_target(fuse64_host_web DEPENDS ${HOST_WEB_JS})
+    add_dependencies(fuse64 fuse64_host_web)
+    foreach(js ${HOST_WEB_JS})
+        target_link_options(fuse64 PRIVATE --js-library=${js})
+    endforeach()
+    set_property(TARGET fuse64 APPEND PROPERTY LINK_DEPENDS ${HOST_WEB_JS})
     if(PORT_WASM_TARGET STREQUAL "node")
         target_link_options(fuse64 PRIVATE -sNODERAWFS=1 -sEXIT_RUNTIME=1 -sENVIRONMENT=node)
         set_target_properties(fuse64 PROPERTIES SUFFIX ".js")

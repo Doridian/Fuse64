@@ -1,0 +1,14 @@
+{
+  // the host's JavaScript (audio_web.ts, host_web.ts: emcc --js-libraries,
+  // port/CMakeLists.txt), linked into every WebAssembly build, the page's
+  // and node's: classic scripts, so no import or export in them
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "module": "esnext",
+    "types": [],
+    "rootDir": ".",
+    "outDir": "../../../build/web-js"
+  },
+  "files": ["../../net/web/emscripten_library.d.ts", "../../web/emscripten.d.ts", "host_web.d.ts", "audio_web.ts", "host_web.ts"]
+}

@@ -258,8 +258,11 @@ jobs:
           version: ${{ env.EMSDK_VERSION }}
           actions-cache-folder: emsdk-cache
 
-      # the page's script and WebRTC library are TypeScript (port/web,
-      # port/net/web): the compiler, and the checks' types, from package.json
+      # the page's script, the host's calls into the page and node and the
+      # WebRTC library are TypeScript (port/web, port/host/web,
+      # port/net/web): the compiler, and the checks' types, from
+      # package.json.  Every WebAssembly build needs it: a job that builds
+      # one runs npm ci first.
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -268,8 +271,17 @@ jobs:
       - name: Install the TypeScript compiler
         run: npm ci
 
-      - name: Typecheck (the page, its WebRTC, the headless checks)
+      - name: Typecheck (the page, the host's libraries, its WebRTC, the headless checks)
         run: npm run typecheck
+
+      # no JavaScript in the C: it is TypeScript, in port/host/web's
+      # libraries (docs/PORT.md, "The page")
+      - name: No EM_JS or EM_ASM in the C
+        run: |
+          if git grep -nE '\b(EM_JS|EM_ASYNC_JS|EM_ASM[A-Z_]*|MAIN_THREAD_EM_ASM[A-Z_]*|emscripten_run_script[a-z_]*)\b' -- '*.c' '*.h' '*.cpp' '*.inc'; then
+            echo "JavaScript in the C: put it in a TypeScript library (port/host/web) instead"
+            exit 1
+          fi
 
       - name: Build the WebAssembly page
         run: |

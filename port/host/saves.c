@@ -8,7 +8,8 @@
 
 #include "host.h"
 #if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
-#include <emscripten.h>
+/* Module.syncSave(), if the page has one: port/host/web/host_web.ts */
+extern void host_page_save(void);
 #endif
 
 static uint8_t eeprom[512];
@@ -55,7 +56,7 @@ void host_eeprom_write(int block, const void *src) {
     }
 #if defined(__EMSCRIPTEN__) && defined(PORT_WASM_WEB)
     /* the page keeps it in IndexedDB (port/web/shell.html) */
-    EM_ASM({ if (Module.syncSave) Module.syncSave(); });
+    host_page_save();
 #endif
 }
 

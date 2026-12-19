@@ -1,0 +1,15 @@
+{
+  // the page's script (shell.ts, inlined into shell.html by port/CMakeLists.txt):
+  // a classic script, so no import or export in it; no comments in the
+  // output, as emcc joins the page's lines (shell.ts's header)
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "esnext",
+    "types": [],
+    "removeComments": true,
+    "rootDir": ".",
+    "outDir": "../../build/web-js"
+  },
+  "files": ["emscripten.d.ts", "shell.ts"]
+}

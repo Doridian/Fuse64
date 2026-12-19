@@ -1,0 +1,16 @@
+{
+  // the page's headless checks (web_*.mts), run by node as they are (node
+  // strips the types: node >= 22.18 or 23.6), so only checked here
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true
+  },
+  "files": ["../web/emscripten.d.ts", "page.d.ts", "web_audio.mts", "web_audio_cmp.mts", "web_netplay.mts", "web_pack.mts"]
+}

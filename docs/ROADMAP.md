@@ -539,7 +539,7 @@ after the port runs battle mode correctly.
   WebRTC and WebSocket (port/net/web), so rtc.c is the page's transport
   too, the match's waits the page's turns; an Online match form (room,
   server, players). A page and native peers in one match
-  (port/tools/web_netplay.mjs, headless Chromium): every peer's hash the
+  (port/tools/web_netplay.mts, headless Chromium): every peer's hash the
   loopback harness's.
 - [x] Phase 3 in the packages: CI's Linux, Windows and macOS builds fetch
   libdatachannel and link it with OpenSSL statically
@@ -569,7 +569,7 @@ after the port runs battle mode correctly.
   40040.c's loop, `TARGET_PC`). `test.py netplay`: three players joining
   one after another (the loopback harness's hashes), a late spectator, a
   late player refused, a player killed mid-match in lockstep and with
-  rollback; web_netplay.mjs `--lobby` with a page hosting.
+  rollback; web_netplay.mts `--lobby` with a page hosting.
 - [x] Snapshots (and so rollback) on Windows and macOS: the threads and
   tasks on a context switch of our own (port/host/fiber_ctx.c: x86-64,
   Win64, i386, aarch64; Windows' TIB switched too), the reset's and the

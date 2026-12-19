@@ -1,0 +1,13 @@
+{
+  "name": "fuse64-web",
+  "private": true,
+  "description": "Build tools for the TypeScript of the WebAssembly page (port/web, port/net/web) and its headless checks (port/tools/web_*.mts); docs/PORT.md, \"The page\"",
+  "scripts": {
+    "typecheck": "tsc -p port/web && tsc -p port/net/web && tsc -p port/tools"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

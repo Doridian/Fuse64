@@ -1,0 +1,13 @@
+{
+  // the page's WebRTC (rtc_web.ts, an emcc --js-library: port/CMakeLists.txt):
+  // a classic script, so no import or export in it
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "module": "esnext",
+    "types": [],
+    "rootDir": ".",
+    "outDir": "../../../build/web-js"
+  },
+  "files": ["emscripten_library.d.ts", "rtc_web.ts"]
+}

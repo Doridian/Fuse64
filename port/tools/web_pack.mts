@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The page's resource pack in headless Chromium (docs/PORT.md, "Resource
 // packs"): port/web/shell.html's picker, ?pack=URL and the pack kept in
-// IndexedDB.  After port/tools/web_audio.mjs.
+// IndexedDB.  After port/tools/web_audio.mts.
 //
-//   node port/tools/web_pack.mjs BUILD_DIR PACK ROM
+//   node port/tools/web_pack.mts BUILD_DIR PACK ROM
 //
 // Serves BUILD_DIR (a -DPORT_WASM_TARGET=web build), PACK (make_pack.py's,
 // of the build's version) and ROM on a free local port, and in one browser
@@ -22,23 +22,25 @@
 // playwright-core, if node can't find it), CHROMIUM (default the one on PATH).
 import { createRequire } from 'module';
 import http from 'http';
+import type { AddressInfo } from 'net';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { execSync } from 'child_process';
+import type { Page } from 'playwright-core';
 
 const [dir, packFile, romFile] = process.argv.slice(2);
 if (!romFile) {
-  console.error('usage: web_pack.mjs BUILD_DIR PACK ROM (see the top of this file)');
+  console.error('usage: web_pack.mts BUILD_DIR PACK ROM (see the top of this file)');
   process.exit(2);
 }
 const require = createRequire(process.env.PLAYWRIGHT_CORE ? path.resolve(process.env.PLAYWRIGHT_CORE) + '/' : import.meta.url);
-const pw = require('playwright-core');
+const pw: typeof import('playwright-core') = require('playwright-core');
 const chromium = process.env.CHROMIUM || execSync('readlink -f "$(command -v chromium)"').toString().trim();
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+const types: Record<string, string | undefined> = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 const srv = http.createServer((q, r) => {
-  const u = new URL(q.url, 'http://x');
+  const u = new URL(q.url || '/', 'http://x');
   const f = u.pathname === '/pack.zip' ? packFile : u.pathname === '/rom.z64' ? romFile
     : path.join(dir, path.normalize(u.pathname));
   fs.readFile(f, (e, d) => {
@@ -47,8 +49,10 @@ const srv = http.createServer((q, r) => {
     r.end(d);
   });
 });
-await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
-const base = 'http://127.0.0.1:' + srv.address().port + '/fuse64.html';
+await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+/* (the port it got: listening on TCP, srv.address() is an AddressInfo) */
+const srvPort = (srv.address() as AddressInfo).port;
+const base = 'http://127.0.0.1:' + srvPort + '/fuse64.html';
 
 // one profile for every step: the IndexedDB the page keeps the pack in
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web_pack-'));
@@ -56,27 +60,27 @@ const ctx = await pw.chromium.launchPersistentContext(profile, {
   executablePath: chromium, headless: true, args: ['--mute-audio'], viewport: { width: 960, height: 760 } });
 
 let failed = 0;
-function check(ok, what) {
+function check(ok: boolean, what: string): void {
   console.log((ok ? 'ok: ' : 'FAILED: ') + what);
   if (!ok) failed++;
 }
 
-async function open(query) {
+async function open(query: string): Promise<{ page: Page; log: string[] }> {
   const page = await ctx.newPage();
-  const log = [];
+  const log: string[] = [];
   page.on('console', m => log.push(m.text()));
   page.on('pageerror', e => log.push('pageerror: ' + e.message));
   await page.goto(base + query);
   return { page, log };
 }
-const status = page => page.$eval('#status', e => e.textContent);
-async function waitStatus(page, re, ms = 60000) {
-  await page.waitForFunction(s => new RegExp(s).test(document.getElementById('status').textContent),
+const status = (page: Page) => page.$eval('#status', e => e.textContent);
+async function waitStatus(page: Page, re: RegExp, ms = 60000): Promise<void> {
+  await page.waitForFunction(s => new RegExp(s).test(document.getElementById('status')?.textContent ?? ''),
                              re.source, { timeout: ms });
 }
 // the game running: -v's retraces in its log (host_log's "N retraces" at
 // the overlay loads; the first overlay is loaded at retrace 0)
-async function waitRun(log, ms = 60000) {
+async function waitRun(log: string[], ms = 60000): Promise<boolean> {
   const t = Date.now();
   while (Date.now() - t < ms) {
     if (log.some(s => /^fatal|pageerror/.test(s))) return false;
@@ -85,8 +89,8 @@ async function waitRun(log, ms = 60000) {
   }
   return false;
 }
-const packLine = log => log.find(s => /^pack \/save\/pack\.zip: the image is the ROM's, byte for byte/.test(s));
-const hidden = (page, id) => page.$eval('#' + id, e => e.hidden);
+const packLine = (log: string[]) => log.find(s => /^pack \/save\/pack\.zip: the image is the ROM's, byte for byte/.test(s));
+const hidden = (page: Page, id: string) => page.$eval('#' + id, (e: HTMLElement) => e.hidden !== false);   // (true, or "until-found")
 
 try {
   // 1. ?pack=URL
@@ -130,7 +134,7 @@ try {
   check(await waitRun(log) && !!packLine(log), 'both, ticked: the pack runs');
   await page.close();
 } catch (e) {
-  console.log('FAILED: ' + e.message);
+  console.log('FAILED: ' + (e instanceof Error ? e.message : e));
   failed++;
 }
 await ctx.close();

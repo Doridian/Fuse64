@@ -205,9 +205,22 @@ fast as the native one. What differs from the ELF build:
 ### The page
 
 ```
+npm ci                           # once: the TypeScript compiler (package.json)
 emcmake cmake -S port -B build-port-web -G Ninja -DPORT_WASM_TARGET=web
 cmake --build build-port-web     # fuse64.html, .js, .wasm: serve the three
 ```
+
+The page's own JavaScript is TypeScript, compiled by tsc in the build
+(`port/CMakeLists.txt`'s `fuse64_tsc`, into `BUILD/web-js`; strict,
+`port/tsconfig.base.json`): the page's script, `port/web/shell.ts`, put
+into `port/web/shell.html`'s `<script>` (`port/web/inline_script.cmake`:
+the page stays one file), and the netplay transport's emcc
+`--js-library`, `port/net/web/rtc_web.ts` (docs/NETPLAY.md, "The page's
+transport"). `npm run typecheck` checks them and the headless checks
+(`port/tools/web_*.mts`, which node runs as they are: node 22.18 or later
+strips the types). The tsc is `npm ci`'s, in `node_modules` at the
+repository's root; a build without the page (native, or WebAssembly under
+node without netplay) needs neither node nor it.
 
 `port/web/shell.html` (after DozerEncore's): the ROM from a file picker, or
 `?rom=URL` (your own copy on your own server), kept with the save in
@@ -227,9 +240,11 @@ turn after a retrace when it hasn't had one for 12 ms (the next animation
 frame, or a timer on a hidden page: main.c's `wait_display`), so a game
 that is behind doesn't hold the tab. Checked in headless Chromium
 (scratch: a Playwright script) through the legal screen, the opening and
-the attract demos at full speed. `port/tools/web_audio.mjs` plays the
+the attract demos at full speed. `port/tools/web_audio.mts` plays the
 page in headless Chromium (Playwright's `playwright-core`, muted) and
-prints the sound's underruns and queue every 5 s, and the game's speed.
+prints the sound's underruns and queue every 5 s, and the game's speed
+(the checks find `playwright-core` in `npm ci`'s `node_modules`, or where
+`PLAYWRIGHT_CORE` says).
 
 It draws with the GPU, as a window does: gl-fast scaled on the canvas's
 WebGL 2 context (`-sMIN_WEBGL_VERSION=2`, the window's context through
@@ -423,14 +438,14 @@ to one player), `dielobby=MS` (leave the lobby MS ms in) and
 `script=1` (play `--input`'s script whatever the player). The loopback harness takes `rollback=W` too (`--loopback`,
 docs/NETPLAY.md). `test.py netplay` plays matches between processes over it
 ("Testing", docs/NETPLAY.md "The match over WebRTC"), and
-`port/tools/web_netplay.mjs WEB_BUILD NATIVE_BUILD ROM` matches between
+`port/tools/web_netplay.mts WEB_BUILD NATIVE_BUILD ROM` matches between
 pages in headless Chromium and native peers (its comment has the
 options; docs/NETPLAY.md, "The page's transport"):
 
 ```
-node port/tools/web_netplay.mjs build-port-web build-port-rtc baserom.us.z64 --ref --pages 2 --natives 2
-node port/tools/web_netplay.mjs build-port-web build-port-rtc baserom.us.z64 --lobby --ref --natives 2 --watchers 1
-node port/tools/web_netplay.mjs build-port-web build-port-rtc baserom.us.z64 --lobby --pages 2 --natives 2 --die 1500
+node port/tools/web_netplay.mts build-port-web build-port-rtc baserom.us.z64 --ref --pages 2 --natives 2
+node port/tools/web_netplay.mts build-port-web build-port-rtc baserom.us.z64 --lobby --ref --natives 2 --watchers 1
+node port/tools/web_netplay.mts build-port-web build-port-rtc baserom.us.z64 --lobby --pages 2 --natives 2 --die 1500
 ```
 
 (`--lobby`: the first page hosts a new room through the form and starts
@@ -2379,7 +2394,7 @@ garbled (every picture from retrace 900 on differs); with
   "Sequences as MIDI" and "The voice scripts as text").
 - The `.wasm` under node (emscripten, `-sNODERAWFS`): the image from
   the zip the ROM's (1.06 s), `test.py run --pack` legal the reference.
-- The page (`port/tools/web_pack.mjs BUILD_DIR PACK ROM`, headless
+- The page (`port/tools/web_pack.mts BUILD_DIR PACK ROM`, headless
   Chromium through playwright-core, eu's page and pack): `?pack=` fetched
   and kept, Play runs it (`-v`: the image the ROM's); the page again with
   nothing in the address still has it and runs it; forgotten, then picked
@@ -4740,7 +4755,7 @@ port's exact against. What differs, and the port now does as 2.0I:
   runs are as they were (us's 1,500 frames' `--wav` the same file,
   native x86-64 and node, before and after).
 
-  Measured with `port/tools/web_audio.mjs` in headless Chromium 158 on
+  Measured with `port/tools/web_audio.mts` in headless Chromium 158 on
   Linux (muted; SwiftShader), us, 60 s from the legal screen through the
   opening and the attract demos, counted from 15 s on:
   - Headless Chromium's device takes the worklet's output 42 ms at a
@@ -4763,7 +4778,7 @@ port's exact against. What differs, and the port now does as 2.0I:
     and those are silent whatever the queue (2 and 12 underruns, 5 and
     485 ms, with the skews at 30 ms).
   - Recorded beside the destination (a second worklet) and compared with
-    the same run's `--wav` (`port/tools/web_audio_cmp.mjs`): where no
+    the same run's `--wav` (`port/tools/web_audio_cmp.mts`): where no
     correction runs the output is the game's samples exactly (19% of us's
     30 s, 49% of eu's 60 s; 22-37% is the game's own silence), and the
     corrected stretches follow them continuously (the sound 33 dB over

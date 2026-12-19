@@ -464,7 +464,8 @@ The page (`-DPORT_WASM_TARGET=web`) builds rtc.c as natively, against
 port/net/web/rtc/rtc.h: the part of libdatachannel's C API rtc.c uses,
 its names, arguments and meanings, implemented over the browser's
 `RTCPeerConnection`, `RTCDataChannel` and `WebSocket`
-(port/net/web/rtc_web.js, an emcc `--js-library`, and rtc_web.c, which
+(port/net/web/rtc_web.ts, TypeScript the build compiles into an emcc
+`--js-library`, and rtc_web.c, which
 unpacks the structs; datachannel-wasm, the same author's C++ binding,
 was the reference). So the signaling, the handshake and the session are
 one code path, and the wire is the same: matchbox's JSON over the
@@ -503,7 +504,7 @@ channel with no retransmits (`ordered: false, maxRetransmits: 0`).
   address with `?room=&server=&players=` to give the others. A
   `?args=--netplay ...` still takes every key.
 
-`port/tools/web_netplay.mjs` plays a match between pages (headless
+`port/tools/web_netplay.mts` plays a match between pages (headless
 Chromium, each in a context of its own) and native peers through
 port/tools/signal_server.py, every peer's hash compared at every frame,
 with `--ref` against the native loopback harness's for the same pads.

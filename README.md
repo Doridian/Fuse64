@@ -7,18 +7,24 @@ WebRTC: Fuse64 (`port/`, docs/PORT.md), a port of Bomberman 64 built from
 this decompilation. You need your own ROM. None of the game's code or data is in this
 repository.
 
-Stage 2 is done: all three ROMs rebuild byte for byte from disassembled code
-(boot code, main code, all 95 overlays) and inflated assets, recompressed
-at build time. A shifted build, with every module's code and data moved,
-plays the same as the original in an emulator. Nothing is decompiled yet. docs/ROADMAP.md has the plan,
-and docs/NETPLAY.md the multiplayer design.
+All three ROMs rebuild byte for byte from C (boot code, main code, all 95
+overlays, with libultra and the allocator) and editable assets, recompressed
+at build time. Only the handwritten objects and the microcode stay assembly. A
+shifted build, with every module's code and data moved, plays the same as the
+original in an emulator. The port plays the whole game, natively and in the
+browser, with online battles. docs/ROADMAP.md has what is left,
+and docs/NETPLAY.md the multiplayer.
 
 ## The port
+
+Play it in the browser: <https://doridian.github.io/Fuse64/> (bring your
+own US ROM).
 
 Prebuilt Fuse64 ports (us) are built by `.github/workflows/build.yml` on
 every push, as the run's artifacts, and attached to the GitHub release of
 every `v*` tag, each one file: an AppImage for Linux (x86-64, arm64), an
-`.exe` for Windows (x86-64) and a zip of the browser page, which a push to
+`.exe` for Windows (x86-64), an app in a `.dmg` for macOS (arm64; not played
+on a Mac yet) and a zip of the browser page, which a push to
 `main` also puts on GitHub Pages. They are built from the repository alone
 (`port/snapshot/us`) and hold none of the ROM's data: started without one,
 they ask for your ROM and fill the game's data in from it
@@ -97,7 +103,7 @@ run with it pinned (`tools/shift_check.py` explains).
 | `tools/n64crc.py` | header checksum |
 | `tools/get_ido.sh` | fetches decompals' IDO 5.3 static recompilation (pinned sha256) |
 | `tools/{asm-differ,asm-processor,m2c,decomp-permuter}` | submodules |
-| `docs/` | LAYOUT (ROM map, loaders, the code image), COMPRESSION, ROADMAP, NETPLAY |
+| `docs/` | LAYOUT (ROM map, loaders, the code image), COMPRESSION, DECOMPILING, LIBULTRA, LIBMALLOC, ASSETS, PORT, NETPLAY, TAS, ROADMAP |
 
 ## Credits
 

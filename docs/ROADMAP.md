@@ -329,8 +329,8 @@ meaning the code alone doesn't give (docs/ASSETS.md, "Open questions").
 
 ## Phase 6 — PC port
 
-Started (`port/`; docs/PORT.md, "Status": the game runs on 32-bit hosts,
-x86 natively, big-endian ones under qemu, and in WebAssembly). The same
+Released (`port/`; docs/PORT.md, "Status": the whole game plays on 32-bit
+and 64-bit hosts and in WebAssembly, big-endian ones under qemu). The same
 architecture as DozerEncore's (its docs/PORT.md). What the
 decompilation gave it is docs/PORT.md, "What the decompilation gave the
 port" (`tools/host_check.py`):
@@ -498,7 +498,7 @@ docs/PORT.md), for accuracy and fidelity alike:
       the player's ROM at startup: docs/PORT.md, "The ROM's data").
       Done: CI builds the packages from the snapshot (AppImages for
       x86-64 and aarch64, the Windows `.exe`, the macOS dmg, the page) and
-      a `v*` tag releases them (v0.1.0 to v0.2.1); the page is hosted on
+      a `v*` tag releases them (v0.1.0 to v0.4.0); the page is hosted on
       GitHub Pages (docs/PORT.md, "Releases"). Left: the macOS app played
       on a Mac (CI only starts it with `--help`).
 
